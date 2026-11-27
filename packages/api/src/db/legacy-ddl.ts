@@ -654,4 +654,24 @@ export function applyLegacyDdl(sqlite: Database.Database): void {
       checked_at TEXT NOT NULL
     )`);
   } catch {}
+
+  // listas del generador Favourites (shared/favourites.ts): una fila por puesto, y la
+  // lista es (usuario, tipo, lectura, periodo). Sin tabla padre a propósito: con user_id
+  // en cada fila el borrado de cuenta la descubre sola, y una lista vacía no existe. Sin
+  // FK en item_id, como colecciones y créditos: los merges físicos la repuntan
+  // (reassignTrackRefs, reassignAlbumRefs y el resolver de artistas import:)
+  try {
+    sqlite.exec(`CREATE TABLE IF NOT EXISTS favourite_items (
+      user_id INTEGER NOT NULL REFERENCES users(id),
+      item_type TEXT NOT NULL,
+      basis TEXT NOT NULL,
+      span TEXT NOT NULL,
+      position INTEGER NOT NULL,
+      item_id TEXT NOT NULL,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (user_id, item_type, basis, span, position)
+    )`);
+  } catch {}
+  // un ítem, un puesto por lista: es lo que hace seguro el OR IGNORE de los repuntes
+  try { sqlite.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_favourite_items_item ON favourite_items(user_id, item_type, basis, span, item_id)'); } catch {}
 }

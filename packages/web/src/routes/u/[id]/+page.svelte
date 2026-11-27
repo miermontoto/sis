@@ -2,12 +2,14 @@
   import { isAbortError } from '$lib/utils/errors';
   import { page } from '$app/stores';
   import { goto } from '$app/navigation';
-  import { api, createFetchController, type ProfileResponse, type TimeRange } from '$lib/api';
+  import { api, createFetchController, getFavouritesDefaultRank, type ProfileResponse, type ProfileShowcase, type TimeRange } from '$lib/api';
   import { formatDuration, formatNumber, formatSmartDate } from '$lib/utils/format';
   import { createDurationUnit } from '$lib/utils/duration-unit.svelte';
   import TrackList from '$lib/components/TrackList.svelte';
   import TopCollage from '$lib/components/TopCollage.svelte';
   import TimeRangeSelector from '$lib/components/TimeRangeSelector.svelte';
+  import FavouriteListCard from '$lib/components/FavouriteListCard.svelte';
+  import ProfileRatings from '$lib/components/ProfileRatings.svelte';
   import { toastStore } from '$lib/stores/toast.svelte';
   import { canShare, publicHref, shareEntity } from '$lib/utils/share';
   import IconShare from '$lib/icons/IconShare.svelte';
@@ -22,6 +24,10 @@
   let range = $state<TimeRange>('month');
   let followActing = $state(false);
   const fetchCtrl = createFetchController();
+  // favoritos y valoraciones: no dependen del rango, así que se piden una vez por perfil
+  let showcase = $state<ProfileShowcase | null>(null);
+  let showcaseId = '';
+  const showcaseCtrl = createFetchController();
 
 
   async function loadData(id: string) {
@@ -40,6 +46,17 @@
       if (!signal.aborted) loading = false;
     }
   }
+
+  $effect(() => {
+    const id = $page.params.id;
+    if (!id || id === showcaseId) return;
+    showcaseId = id;
+    showcase = null;
+    const signal = showcaseCtrl.reset();
+    api.profileShowcase(id, getFavouritesDefaultRank(), signal)
+      .then((r) => { if (!signal.aborted) showcase = r; })
+      .catch(() => { /* sin escaparate el perfil sigue con sus cifras */ });
+  });
 
   let prevId = '';
   $effect(() => {
@@ -199,6 +216,20 @@
           <h3 class="section-title">Top tracks</h3>
           <TrackList items={profile.topTracks} showRank />
         </div>
+      </section>
+    {/if}
+
+    <!-- lo que el usuario eligió enseñar: sus listas del generador Favourites (medias,
+         como los collages de arriba) y sus valoraciones de álbum -->
+    {#each showcase?.favourites ?? [] as list (`${list.type}:${list.basis}:${list.span}`)}
+      <section class="detail-section detail-section--half">
+        <FavouriteListCard {list} />
+      </section>
+    {/each}
+
+    {#if showcase?.ratings.length}
+      <section class="detail-section">
+        <ProfileRatings ratings={showcase.ratings} />
       </section>
     {/if}
   </div>

@@ -552,9 +552,9 @@
         </button>
       {/if}
       <div class="hero-actions-end">
-        {#if !mergedInto && !data.collection}
-          <Accolades entityType="album" entityId={albumId} />
-        {/if}
+        <!-- un alias o un miembro de colección no tiene records propios (son del grupo),
+             pero sí puede estar en una lista de favoritos -->
+        <Accolades entityType="album" entityId={albumId} showRecords={!mergedInto && !data.collection} favourites />
         <EntityActionsMenu
           title="Actions"
           actions={[

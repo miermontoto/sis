@@ -280,9 +280,11 @@ const MUTATION_INVALIDATIONS: Array<{ method: string; prefix: string; clear: str
   // salen los candidatos de los modales de merge
   { method: 'PUT',    prefix: '/credits/',                  clear: ['/stats/', '/social/', '/playlists/', '/concerts', '/credits/', '/admin/merge'] },
   { method: 'DELETE', prefix: '/credits/',                  clear: ['/stats/', '/social/', '/playlists/', '/concerts', '/credits/', '/admin/merge'] },
-  // las valoraciones solo se pintan en el detalle del álbum: nada más que invalidar
-  { method: 'PUT',    prefix: '/ratings/album/',            clear: ['/stats/album/'] },
-  { method: 'DELETE', prefix: '/ratings/album/',            clear: ['/stats/album/'] },
+  // las valoraciones se pintan en el detalle del álbum y en el escaparate del perfil
+  { method: 'PUT',    prefix: '/ratings/album/',            clear: ['/stats/album/', '/social/profile/'] },
+  { method: 'DELETE', prefix: '/ratings/album/',            clear: ['/stats/album/', '/social/profile/'] },
+  // las listas de favoritos sólo se leen en el perfil (el generador no las cachea)
+  { method: 'PUT',    prefix: '/favourites/',               clear: ['/social/profile/'] },
   // los conciertos se pintan en el detalle del artista (sección + marcadores),
   // en la página global y en el contador de la tarjeta de perfil. El import de
   // setlist.fm va antes que la regla genérica: applyMutationInvalidation para en

@@ -502,6 +502,7 @@
           entityType="track"
           entityId={trackId}
           showRecords={!mergedInto}
+          favourites
           concerts={data.liveConcerts ?? []}
         />
         <EntityActionsMenu

@@ -8,10 +8,11 @@ import { getRangeStart } from '../db/queries/index.js';
 import type { AggregateRow, ProfileSummaryRow } from '../db/queries/index.js';
 import { findUserBySpotifyId, getUserById } from '../services/user-manager.js';
 import { isUserHidden, hiddenSpotifyIdsSubquery, getSocialNowPlaying, buildProfile, parseTimeRange, publicBase, getProfileSummaryCached, getUserStreaksCached } from '../services/social.js';
+import { withDefaultRanks } from '../services/favourites.js';
 import { SHARE_TOKEN_BYTES, FEED_RECENT_DAYS, FEED_PLAYS_LIMIT, COMPARE_TOP_LIMIT, TIME_RANGES } from '../constants.js';
 import type { TimeRange } from '../constants.js';
 import type { AppVariables } from '../app.js';
-import type { DirectoryUser, FollowListResponse, FeedItem, FeedPlayItem, FeedResponse, ShareLink, CreateShareLinkRequest, CompareResponse } from '@sis/shared';
+import type { DirectoryUser, FollowListResponse, FeedItem, FeedPlayItem, FeedResponse, ShareLink, CreateShareLinkRequest, CompareResponse, ProfileShowcase } from '@sis/shared';
 
 const social = new Hono<{ Variables: AppVariables }>();
 
@@ -85,6 +86,21 @@ social.get('/profile/:spotifyId', async (c) => {
     .get();
 
   return c.json({ ...profile, isFollowing });
+});
+
+// lo que el usuario eligió enseñar de sí mismo: sus listas de favoritos y sus valoraciones
+// de álbum. Aparte del perfil para que cambiar el rango de los tops no lo vuelva a pedir,
+// y fuera de buildProfile para que no viaje en los enlaces públicos (/s/:token)
+social.get('/profile/:spotifyId/showcase', async (c) => {
+  const target = resolveVisibleTarget(c.req.param('spotifyId'), c.get('spotifyId'));
+  if (!target) return c.json({ error: 'perfil no disponible' }, 404);
+  const [lists, ratings] = await Promise.all([
+    dbRead('getFavouriteLists', target.id),
+    dbRead('getProfileRatings', target.id),
+  ]);
+  // el puesto por defecto sólo si quien mira lo enseña (ajuste favouritesDefaultRank)
+  const favourites = c.req.query('ranks') === '1' ? await withDefaultRanks(lists, target.id) : lists;
+  return c.json({ favourites, ratings } satisfies ProfileShowcase);
 });
 
 // --- compare / blend ---

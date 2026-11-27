@@ -1,13 +1,17 @@
 <script lang="ts">
   // Badge de records del hero. Los bolos a los que fuiste van dentro, como una
   // sección más: son otra distinción de la entidad y no merecen un segundo botón
-  // idéntico al lado (el ticket en el trigger ya dice que ahí hay directo).
+  // idéntico al lado (el ticket en el trigger ya dice que ahí hay directo). Lo mismo
+  // las listas del generador Favourites en las que la elegiste (la estrella).
   //
   // Ausencia NO es prueba de lo contrario: un concierto dado de alta a mano no
   // tiene setlist, así que un tema puede haber sonado sin que aquí conste.
-  import { api, createFetchController, getWeekStart, ACCOLADE_RECORD_KEYS, WEEK_SCOPED_ACCOLADES, type Accolade, type ConcertRef, type EntityType, type RankingMetric, type WeekStartOption } from '$lib/api';
+  import { api, createFetchController, getFavouritesDefaultRank, getWeekStart, ACCOLADE_RECORD_KEYS, WEEK_SCOPED_ACCOLADES, type Accolade, type ConcertRef, type EntityType, type FavouritePick, type RankingMetric, type WeekStartOption } from '$lib/api';
+  import { parseSpan } from '@sis/shared';
   import HoverPopover from '$lib/components/HoverPopover.svelte';
   import IconTicket from '$lib/icons/IconTicket.svelte';
+  import IconStar from '$lib/icons/IconStar.svelte';
+  import { defaultRankLabel, favouritesHref, favouritesTitle } from '$lib/utils/favourites';
   import { formatCalendarDate } from '$lib/utils/format';
   import { accoladeLabel, accoladeMedal, formatAccoladeValue } from '$lib/utils/accolades';
   import { toIsoDate, weekDateRange } from '$lib/utils/periods';
@@ -17,6 +21,7 @@
     entityId,
     concerts = [],
     showRecords = true,
+    favourites = false,
   }: {
     entityType: EntityType;
     entityId: string;
@@ -26,6 +31,9 @@
     // una entidad fusionada no tiene records propios (son del target), pero sus
     // bolos sí se muestran: por eso el badge se pinta igual y sólo se salta el fetch
     showRecords?: boolean;
+    // las listas de favoritos piden su propia lectura: sólo los heroes, nunca cada fila
+    // de una lista (TrackList y los álbumes del artista montan este mismo badge)
+    favourites?: boolean;
   } = $props();
 
   // el artista se ve, el tema se escucha
@@ -55,10 +63,12 @@
   }
 
   let accolades = $state<Accolade[]>([]);
+  let picks = $state<FavouritePick[]>([]);
   let metric = $state<RankingMetric>('time');
   let loading = $state(true);
   let open = $state(false);
   const fetchCtrl = createFetchController();
+  const picksCtrl = createFetchController();
 
   const formatValue = (a: Accolade) => formatAccoladeValue(a, metric);
 
@@ -102,7 +112,19 @@
   let triggerLabel = $derived([
     accolades.length > 0 ? `${accolades.length} record${accolades.length !== 1 ? 's' : ''}` : null,
     concerts.length > 0 ? `${liveVerb}${concerts.length > 1 ? ` · ${concerts.length} times` : ''}` : null,
+    picks.length > 0 ? `In ${picks.length} favourites list${picks.length !== 1 ? 's' : ''}` : null,
   ].filter(Boolean).join(' · '));
+
+  $effect(() => {
+    void entityId;
+    picks = [];
+    if (!favourites) return;
+    const signal = picksCtrl.reset();
+    api.favouritePicks(entityType, entityId, getFavouritesDefaultRank(), signal)
+      .then(r => { if (!signal.aborted) picks = r; })
+      .catch(() => { /* sin listas el badge sigue con records y bolos */ });
+    return () => picksCtrl.abort();
+  });
 
   $effect(() => {
     void entityId;
@@ -136,7 +158,7 @@
 
 <!-- los bolos no se esperan: vienen con el detalle, así que el badge ya puede
      pintarse mientras los accolades siguen en vuelo -->
-{#if concerts.length > 0 || (!loading && accolades.length > 0)}
+{#if concerts.length > 0 || picks.length > 0 || (!loading && accolades.length > 0)}
   <HoverPopover label={triggerLabel} tone="gold" bind:open>
     {#snippet trigger()}
       {#each triggerPreview as g}
@@ -148,6 +170,11 @@
       {#if concerts.length > 0}
         <span class="trigger-live">
           <IconTicket size={14} />{#if concerts.length > 1}<span class="trigger-live-count">{concerts.length}</span>{/if}
+        </span>
+      {/if}
+      {#if picks.length > 0}
+        <span class="trigger-live">
+          <IconStar size={13} filled />{#if picks.length > 1}<span class="trigger-live-count">{picks.length}</span>{/if}
         </span>
       {/if}
     {/snippet}
@@ -213,6 +240,28 @@
         {/each}
       </ul>
     {/if}
+
+    {#if picks.length > 0}
+      <div class="popover-title" class:popover-title--gap={regularAccolades.length > 0 || yearEndGroups.length > 0 || concerts.length > 0}>Your favourites</div>
+      <ul class="popover-list">
+        {#each picks as p (`${p.basis}:${p.span}`)}
+          {@const span = parseSpan(p.span)}
+          {#if span}
+            <li>
+              <a class="popover-row popover-row--link" href={favouritesHref(entityType, p.basis, p.span)}>
+                <span class="popover-medal" class:popover-medal--text={p.rank > 3}>{accoladeMedal(p.rank)}</span>
+                <!-- el rótulo de la lista ya es largo: los detalles van debajo y no como
+                     valor a la derecha, que lo partía en tres líneas -->
+                <span class="fav-text">
+                  <span class="popover-label">{favouritesTitle(entityType, span)}</span>
+                  <span class="fav-detail">{[p.basis === 'released' ? 'By release' : 'By listening date', `${p.rank} of ${p.total}`, defaultRankLabel(p.defaultRank)].filter(Boolean).join(' · ')}</span>
+                </span>
+              </a>
+            </li>
+          {/if}
+        {/each}
+      </ul>
+    {/if}
   </HoverPopover>
 {/if}
 
@@ -244,7 +293,8 @@
     margin-left: 0.1rem;
   }
   /* el ticket mantiene el verde aunque el trigger se ponga dorado al hover: es el
-     único distintivo que no es una posición en un ranking, sino haber estado allí */
+     único distintivo que no es una posición en un ranking, sino haber estado allí. La
+     estrella de favoritos lo comparte: tampoco es un ranking de escuchas, es una elección */
   .trigger-live {
     display: inline-flex;
     align-items: center;
@@ -254,6 +304,17 @@
   .trigger-live-count {
     font-size: var(--fs-xs);
     font-variant-numeric: tabular-nums;
+  }
+
+  .fav-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1;
+  }
+  .fav-detail {
+    font-size: var(--fs-xs);
+    color: var(--text-muted);
   }
 
   /* la cabecera de la sección de directo lleva a la derecha el record: la medalla

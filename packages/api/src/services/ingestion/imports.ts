@@ -2,7 +2,7 @@ import { sql } from 'drizzle-orm';
 import { getDb } from '../../db/connection.js';
 import { artists, albums, trackArtists } from '../../db/schema.js';
 import { spotifyFetch, isRateLimited } from '../spotify-client.js';
-import { reassignTrackRefs } from './upsert.js';
+import { reassignTrackRefs, reassignFavouriteItems } from './upsert.js';
 import { rewriteMergeRules, dropOrphanMergeRules } from './merge-rules.js';
 import type { SpotifyTrack, SpotifySearchArtistResult, SpotifySearchAlbumResult } from '../../types/spotify.js';
 import { createLogger } from '../logger.js';
@@ -108,11 +108,13 @@ export function cleanNonMusicImports() {
     + (staleRules ? `, ${staleRules} merge rules colgadas` : ''));
 }
 
-// las listas de créditos corregidos que nombran al artista se van con él. OR IGNORE +
-// limpieza: si una lista ya tenía al destino, queda una sola vez (en su posición)
-function repointCreditArtist(db: ReturnType<typeof getDb>, fromId: string, toId: string) {
+// lo que el usuario escribió nombrando al artista se va con él: sus listas de créditos
+// corregidos y sus favoritos. OR IGNORE + limpieza: si una lista ya tenía al destino,
+// queda una sola vez (en su posición)
+function repointArtistAnnotations(db: ReturnType<typeof getDb>, fromId: string, toId: string) {
   db.run(sql`UPDATE OR IGNORE credit_overrides SET artist_id = ${toId} WHERE artist_id = ${fromId}`);
   db.run(sql`DELETE FROM credit_overrides WHERE artist_id = ${fromId}`);
+  reassignFavouriteItems(db, 'artist', fromId, toId);
 }
 
 // resolver artistas import: buscándolos en spotify por nombre. el que no tiene un
@@ -175,7 +177,7 @@ export async function resolveImportArtists(userId: number) {
           db.run(sql`DELETE FROM track_artists WHERE artist_id = ${row.spotify_id}
             AND track_id IN (SELECT track_id FROM track_artists WHERE artist_id = ${found.id})`);
           db.run(sql`UPDATE track_artists SET artist_id = ${found.id} WHERE artist_id = ${row.spotify_id}`);
-          repointCreditArtist(db, row.spotify_id, found.id);
+          repointArtistAnnotations(db, row.spotify_id, found.id);
           rewriteMergeRules(db, 'artist', row.spotify_id, found.id);
           db.run(sql`DELETE FROM artist_images WHERE artist_id = ${row.spotify_id}`);
           db.run(sql`DELETE FROM artists WHERE spotify_id = ${row.spotify_id}`);
@@ -204,7 +206,7 @@ export async function resolveImportArtists(userId: number) {
           db.run(sql`DELETE FROM track_artists WHERE artist_id = ${row.spotify_id}
             AND track_id IN (SELECT track_id FROM track_artists WHERE artist_id = ${found.id})`);
           db.run(sql`UPDATE track_artists SET artist_id = ${found.id} WHERE artist_id = ${row.spotify_id}`);
-          repointCreditArtist(db, row.spotify_id, found.id);
+          repointArtistAnnotations(db, row.spotify_id, found.id);
           rewriteMergeRules(db, 'artist', row.spotify_id, found.id);
           db.run(sql`DELETE FROM artist_images WHERE artist_id = ${row.spotify_id}`);
           db.run(sql`DELETE FROM artists WHERE spotify_id = ${row.spotify_id}`);

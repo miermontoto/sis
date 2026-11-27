@@ -3,11 +3,12 @@
   // artistas) de un mes, un año o una década, leído por lanzamiento (`released`, ver
   // shared/music-spans) o por escucha (rango custom de días), y lo saca como póster png
   // o como playlist. Los candidatos son su top de ese periodo; el buscador cubre lo que
-  // no esté. Cada lista (tipo × lectura × periodo) se guarda en localStorage, así que
-  // montar los favoritos de varios años no obliga a acabar uno antes de mirar otro
+  // no esté. Cada lista (tipo × lectura × periodo) se guarda en la cuenta y sale en el
+  // perfil (/u/:id): montar los favoritos de varios años no obliga a acabar uno antes de
+  // mirar otro, y la lista es la misma en todos los dispositivos
   import { onMount, untrack } from 'svelte';
-  import { api, createFetchController, getLocale, getRankingMetric, type MeResponse, type RankingMetric } from '$lib/api';
-  import { parseSpan, spanKey, spanAs, shiftSpan, spanDates, DECADE_YEARS, type MusicSpan, type SpanGranularity } from '@sis/shared';
+  import { api, createFetchController, getFavouritesDefaultRank, getRankingMetric, type MeResponse, type RankingMetric } from '$lib/api';
+  import { parseSpan, spanKey, spanAs, shiftSpan, spanDates, isFavouriteBasis, DECADE_YEARS, FAVOURITES_MAX_ITEMS, type FavouriteBasis, type MusicSpan, type SpanGranularity } from '@sis/shared';
   import EntityTypePicker, { toPlural } from '$lib/components/EntityTypePicker.svelte';
   import LibraryPicker from '$lib/components/LibraryPicker.svelte';
   import MetricMeta from '$lib/components/MetricMeta.svelte';
@@ -15,13 +16,15 @@
   import { isAbortError, errorMessage } from '$lib/utils/errors';
   import { formatDuration, formatNumber, getLocalizedMonthNames } from '$lib/utils/format';
   import { fromTopItem, type LibraryItem, type TopItem } from '$lib/utils/library-items';
+  import { FAVOURITE_NOUNS, basisLine as basisLineOf, defaultRankLabel, favouritesTitle, spanLabel, spanPhrase } from '$lib/utils/favourites';
   import type { EntityType } from '$lib/utils/entity-context';
   import { renderPoster } from './poster-canvas';
 
-  type Basis = 'released' | 'listened';
+  type Basis = FavouriteBasis;
+  type ListRef = { tab: EntityType; basis: Basis; span: MusicSpan };
 
-  // 50 es también el tope de la estrategia de playlist (PLAYLIST_PICKS_MAX en la api)
-  const PICK_SIZES = [5, 10, 20, 25, 50] as const;
+  // el mayor es también el tope de la estrategia de playlist (PLAYLIST_PICKS_MAX en la api)
+  const PICK_SIZES = [5, 10, 20, 25, FAVOURITES_MAX_ITEMS] as const;
   const DEFAULT_SIZE = 10;
   // el backend topa el limit de /stats/top-* en 200 (routes/stats/_shared.ts)
   const CANDIDATE_LIMIT = 200;
@@ -32,6 +35,9 @@
   const MIN_RENDER_SCALE = 2;
   const STORAGE_PREFIX = 'sis:favourites';
   const CONFIG_KEY = `${STORAGE_PREFIX}:config`;
+  // cada edición se guarda tras esta pausa (varios clicks seguidos son un solo PUT); cambiar
+  // de lista o salir de la página guarda la pendiente sin esperar
+  const SAVE_DEBOUNCE_MS = 600;
   const MISSING_SCOPES = 'missing_scopes';
 
   const GRANULARITIES: { value: SpanGranularity; label: string }[] = [
@@ -45,7 +51,6 @@
   ];
   // un artista no tiene "sus temas de este periodo" que mandar a spotify sin inventarlos
   const PLAYLIST_TYPES = new Set<EntityType>(['track', 'album']);
-  const NOUNS: Record<EntityType, string> = { track: 'tracks', album: 'albums', artist: 'artists' };
   const TOP_FETCHERS = { tracks: api.topTracks, albums: api.topAlbums, artists: api.topArtists };
 
   const today = new Date();
@@ -57,15 +62,19 @@
   const MONTH_NAMES = getLocalizedMonthNames();
 
   // ssr está apagado: la configuración se lee al arrancar el componente y no en onMount,
-  // que si no el primer efecto pediría los candidatos de los valores por defecto
+  // que si no el primer efecto pediría los candidatos de los valores por defecto. Un
+  // enlace a una lista (?type&by&span, el de los accolades del hero) manda sobre lo
+  // recordado en localStorage
   function readConfig(): { tab: EntityType; basis: Basis; span: MusicSpan; size: number } {
     const fallback = { tab: 'album' as EntityType, basis: 'released' as Basis, span: spanAs(CURRENT, 'year'), size: DEFAULT_SIZE };
     try {
-      const raw = JSON.parse(localStorage.getItem(CONFIG_KEY) ?? 'null');
+      const query = new URLSearchParams(location.search);
+      const stored = JSON.parse(localStorage.getItem(CONFIG_KEY) ?? 'null');
+      const raw = query.has('span') ? { ...stored, tab: query.get('type'), basis: query.get('by'), span: query.get('span') } : stored;
       const span = parseSpan(raw?.span);
       return {
-        tab: raw?.tab === 'track' || raw?.tab === 'album' || raw?.tab === 'artist' ? raw.tab : fallback.tab,
-        basis: raw?.basis === 'listened' ? 'listened' : fallback.basis,
+        tab: isEntityType(raw?.tab) ? raw.tab : fallback.tab,
+        basis: isFavouriteBasis(raw?.basis) ? raw.basis : fallback.basis,
         span: span && !isFuture(span) && span.year >= MIN_YEAR ? span : fallback.span,
         size: PICK_SIZES.find((n) => n === raw?.size) ?? fallback.size,
       };
@@ -74,16 +83,27 @@
     }
   }
 
-  // la lista guardada se filtra por forma y tipo: viene de localStorage, no se fía
-  function readPicks(key: string, kind: EntityType): LibraryItem[] {
-    try {
-      const raw = JSON.parse(localStorage.getItem(key) ?? '[]');
-      return Array.isArray(raw)
-        ? raw.filter((i): i is LibraryItem => typeof i?.key === 'string' && typeof i?.id === 'string' && typeof i?.name === 'string' && i?.kind === kind)
+  const isEntityType = (v: unknown): v is EntityType => v === 'track' || v === 'album' || v === 'artist';
+
+  // las listas vivieron unas horas sólo en localStorage (`sis:favourites:<tipo>:<lectura>:
+  // <periodo>`, 2026-11-27): se suben una vez, salvo que la cuenta ya tenga esa lista (otro
+  // dispositivo llegó antes, y su versión manda), y se borran de aquí
+  async function migrateLocalLists() {
+    const legacy = Object.keys(localStorage).flatMap((key) => {
+      const [, , tab, basis, spanKeyText] = key.split(':');
+      const parsed = parseSpan(spanKeyText);
+      return key.startsWith(`${STORAGE_PREFIX}:`) && isEntityType(tab) && isFavouriteBasis(basis) && parsed
+        ? [{ key, tab, basis, span: spanKey(parsed) }]
         : [];
-    } catch {
-      return [];
-    }
+    });
+    await Promise.all(legacy.map(async ({ key, tab, basis, span }) => {
+      try {
+        const items = JSON.parse(localStorage.getItem(key) ?? '[]') as { id?: unknown }[];
+        const ids = Array.isArray(items) ? items.map((i) => i?.id).filter((id): id is string => typeof id === 'string') : [];
+        if (ids.length && !(await api.favouriteList(tab, basis, span))) await api.saveFavouriteList(tab, basis, span, ids);
+        localStorage.removeItem(key);
+      } catch { /* sin red se reintenta en la próxima visita */ }
+    }));
   }
 
   // claves de la misma granularidad ordenan como texto ('2019-03' < '2026-11', '2010s' < '2020s')
@@ -93,6 +113,9 @@
 
   const initial = readConfig();
   const metric: RankingMetric = getRankingMetric();
+  // el puesto por escucha de cada elección (ajuste favouritesDefaultRank): aquí sale de los
+  // candidatos, que son ese mismo top; fuera de ellos no se sabe (más abajo de 200)
+  const showDefaultRank = getFavouritesDefaultRank();
   const fetchCtrl = createFetchController();
 
   let tab = $state<EntityType>(initial.tab);
@@ -104,6 +127,15 @@
   let loading = $state(false);
   let loadError = $state<string | null>(null);
   let me = $state<MeResponse | null>(null);
+  // la subida de las listas locales va antes de leer ninguna de la cuenta
+  let migrated = $state(false);
+  // mientras llega la lista guardada no se edita: su respuesta pisaría lo que se tocase
+  let listLoading = $state(true);
+  let listError = $state<string | null>(null);
+  let saveError = $state<string | null>(null);
+  let listSeq = 0;
+  let pendingSave: { list: ListRef; ids: string[] } | null = null;
+  let saveTimer: ReturnType<typeof setTimeout> | null = null;
 
   let rootEl = $state<HTMLElement | null>(null);
   let dragKey = $state<string | null>(null);
@@ -121,24 +153,22 @@
   let createdHref = $state<string | null>(null);
   let playlistError = $state<string | null>(null);
 
-  const listKey = $derived(`${STORAGE_PREFIX}:${tab}:${basis}:${spanKey(span)}`);
   const pickIndex = $derived(new Map(picks.map((p, i) => [p.key, i])));
   // las cifras de una elección salen del periodo actual, no de cuando se eligió: una
   // añadida desde el buscador que no está entre los candidatos no tiene cifra aquí
   const statsByKey = $derived(new Map(candidates.map((c) => [c.key, c])));
+  const candidateRank = $derived(new Map(candidates.map((c, i) => [c.key, i + 1])));
   const full = $derived(picks.length >= size);
+  const locked = $derived(listLoading || listError !== null);
   // lo que no está entre los candidatos: si la lista llegó al tope puede ser del periodo
   // pero estar más abajo; si no llegó, seguro que no sonó (o no salió) en él
   const outsideLabel = $derived(candidates.length < CANDIDATE_LIMIT ? 'not in this period' : `not in your top ${CANDIDATE_LIMIT}`);
 
-  const periodLabel = $derived(
-    span.granularity === 'decade' ? `${span.year}s`
-      : span.granularity === 'year' ? String(span.year)
-      : new Date(Date.UTC(span.year, (span.month ?? 1) - 1, 1)).toLocaleDateString(getLocale(), { month: 'long', year: 'numeric', timeZone: 'UTC' }),
-  );
-  const periodPhrase = $derived(`${span.granularity === 'decade' ? 'the ' : ''}${periodLabel}`);
-  const listTitle = $derived(`Favourite ${NOUNS[tab]} of ${periodPhrase}`);
-  const basisLine = $derived(basis === 'released' ? `Released in ${periodPhrase}` : `Played in ${periodPhrase}`);
+  const periodLabel = $derived(spanLabel(span));
+  const periodPhrase = $derived(spanPhrase(span));
+  const listTitle = $derived(favouritesTitle(tab, span));
+  const basisLine = $derived(basisLineOf(basis, span));
+  const profileHref = $derived(me?.spotifyId ? `/u/${encodeURIComponent(me.spotifyId)}` : null);
   const canPlaylist = $derived(PLAYLIST_TYPES.has(tab) && picks.length > 0);
 
   const figureOf = (item: LibraryItem): string => {
@@ -195,16 +225,34 @@
     }
   }
 
-  // cambiar de lista (tipo, lectura o periodo) trae la guardada y sus candidatos. todo
-  // dentro de untrack: lo que escribe (picks, size, candidates) no debe relanzar el efecto
-  $effect(() => {
-    const key = listKey;
-    const req = { tab, basis, span };
-    untrack(() => {
-      picks = readPicks(key, req.tab);
+  async function loadList(req: ListRef) {
+    const seq = ++listSeq;
+    listLoading = true;
+    listError = null;
+    picks = [];
+    try {
+      const list = await api.favouriteList(req.tab, req.basis, spanKey(req.span));
+      if (seq !== listSeq) return;
+      picks = (list?.items ?? []).map((r) => fromTopItem(r, toPlural(req.tab))).filter((i): i is LibraryItem => i !== null);
       if (picks.length > size) size = PICK_SIZES.find((n) => n >= picks.length) ?? PICK_SIZES[PICK_SIZES.length - 1];
+    } catch (e) {
+      if (seq === listSeq) listError = errorMessage(e, 'Could not load your list');
+    } finally {
+      if (seq === listSeq) listLoading = false;
+    }
+  }
+
+  // cambiar de lista (tipo, lectura o periodo) guarda la anterior si tenía algo pendiente
+  // y trae la nueva con sus candidatos. todo dentro de untrack: lo que escribe (picks,
+  // size, candidates) no debe relanzar el efecto
+  $effect(() => {
+    if (!migrated) return;
+    const req: ListRef = { tab, basis, span };
+    untrack(() => {
+      flushSave();
       createdHref = null;
       playlistError = null;
+      loadList(req);
       loadCandidates(req);
     });
   });
@@ -216,10 +264,25 @@
   // --- elecciones ---
 
   function setPicks(next: LibraryItem[]) {
+    if (locked) return;
     picks = next;
-    if (next.length) localStorage.setItem(listKey, JSON.stringify(next));
-    else localStorage.removeItem(listKey);
     createdHref = null;
+    pendingSave = { list: { tab, basis, span }, ids: next.map((p) => p.id) };
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(flushSave, SAVE_DEBOUNCE_MS);
+  }
+
+  // un fallo se avisa en la lista y la siguiente edición lo reintenta (manda la lista entera)
+  function flushSave() {
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = null;
+    const pending = pendingSave;
+    pendingSave = null;
+    if (!pending) return;
+    const { list, ids } = pending;
+    api.saveFavouriteList(list.tab, list.basis, spanKey(list.span), ids)
+      .then(() => { saveError = null; })
+      .catch((e) => { saveError = errorMessage(e, 'Could not save your list'); });
   }
 
   function toggle(item: LibraryItem) {
@@ -321,7 +384,7 @@
   // --- salida ---
 
   const posterSpec = () => ({
-    label: `Favourite ${NOUNS[tab]}`,
+    label: `Favourite ${FAVOURITE_NOUNS[tab]}`,
     title: periodLabel,
     subtitle: [basisLine, me?.displayName ?? me?.spotifyId].filter(Boolean).join(' · '),
     footer: `Top ${picks.length}`,
@@ -347,7 +410,7 @@
 
   async function download() {
     const r = await renderPoster(posterSpec(), EXPORT_SCALE);
-    if (r) await downloadCanvasPng(r.canvas, `favourite-${NOUNS[tab]}-${spanKey(span)}.png`);
+    if (r) await downloadCanvasPng(r.canvas, `favourite-${FAVOURITE_NOUNS[tab]}-${spanKey(span)}.png`);
   }
 
   async function createPlaylist() {
@@ -377,6 +440,9 @@
 
   onMount(() => {
     api.me().then((r) => { me = r; }).catch(() => { me = null; });
+    migrateLocalLists().finally(() => { migrated = true; });
+    // salir de la página (navegación de la app) no espera a la pausa del guardado
+    return flushSave;
   });
 </script>
 
@@ -453,11 +519,14 @@
       <h2 class="section-title">{listTitle}</h2>
       <span class="counter">{picks.length}/{size}</span>
     </div>
-    <p class="basis-line">{basisLine}{basis === 'released' ? ', ranked over all your listening' : ''}</p>
+    <p class="basis-line">
+      {basisLine}{basis === 'released' ? ', ranked over all your listening' : ''}
+      {#if profileHref && picks.length > 0}· <a href={profileHref}>shown on your profile</a>{/if}
+    </p>
 
     <div class="board-actions">
-      <button class="ghost-btn" onclick={fill} disabled={full || candidates.length === 0}>Fill from top</button>
-      <button class="ghost-btn" onclick={() => setPicks([])} disabled={picks.length === 0}>Clear</button>
+      <button class="ghost-btn" onclick={fill} disabled={locked || full || candidates.length === 0}>Fill from top</button>
+      <button class="ghost-btn" onclick={() => setPicks([])} disabled={locked || picks.length === 0}>Clear</button>
       <button class="ghost-btn" onclick={() => (showPreview = !showPreview)} disabled={picks.length === 0}>{showPreview ? 'Hide preview' : 'Preview'}</button>
       <button class="ghost-btn" onclick={download} disabled={picks.length === 0}>Download PNG</button>
       {#if PLAYLIST_TYPES.has(tab)}
@@ -469,54 +538,64 @@
       {/if}
     </div>
     {#if playlistError}<div class="notice notice--error">{playlistError}</div>{/if}
+    {#if saveError}<div class="notice notice--error">{saveError}</div>{/if}
 
-    <div class="picks" class:is-dragging={dragging} bind:this={rootEl}>
-      {#each picks as item, i (item.key)}
-        {@const stats = statsByKey.get(item.key)}
-        {#if markIndex === i}<span class="drop-mark"></span>{/if}
-        <!-- el arrastre es una mejora para ratón y dedo: el camino de teclado son las flechas de la fila -->
-        <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <div
-          class="row"
-          class:dragging={dragKey === item.key}
-          data-row={item.key}
-          onpointerdown={(e) => onRowDown(e, item.key)}
-          onpointermove={onRowMove}
-          onpointerup={onRowUp}
-          onpointercancel={endDrag}
-        >
-          <span class="rank">{i + 1}</span>
-          <span class="thumb" class:thumb--round={item.kind === 'artist'}>
-            {#if item.imageUrl}
-              <img src={item.imageUrl} alt="" draggable="false" loading="lazy" />
-            {:else}
-              <span class="thumb-ph">{item.name.charAt(0).toUpperCase()}</span>
+    {#if listLoading}
+      <div class="loading"><div class="spinner"></div></div>
+    {:else if listError}
+      <div class="empty-state">{listError}</div>
+    {:else}
+      <div class="picks" class:is-dragging={dragging} bind:this={rootEl}>
+        {#each picks as item, i (item.key)}
+          {@const stats = statsByKey.get(item.key)}
+          {#if markIndex === i}<span class="drop-mark"></span>{/if}
+          <!-- el arrastre es una mejora para ratón y dedo: el camino de teclado son las flechas de la fila -->
+          <!-- svelte-ignore a11y_no_static_element_interactions -->
+          <div
+            class="row"
+            class:dragging={dragKey === item.key}
+            data-row={item.key}
+            onpointerdown={(e) => onRowDown(e, item.key)}
+            onpointermove={onRowMove}
+            onpointerup={onRowUp}
+            onpointercancel={endDrag}
+          >
+            <span class="rank">{i + 1}</span>
+            <span class="thumb" class:thumb--round={item.kind === 'artist'}>
+              {#if item.imageUrl}
+                <img src={item.imageUrl} alt="" draggable="false" loading="lazy" />
+              {:else}
+                <span class="thumb-ph">{item.name.charAt(0).toUpperCase()}</span>
+              {/if}
+            </span>
+            <span class="names">
+              <span class="name">{item.name}</span>
+              {#if item.subtitle}<span class="subtitle">{item.subtitle}</span>{/if}
+            </span>
+            {#if showDefaultRank && candidateRank.has(item.key)}
+              <span class="default-rank">{defaultRankLabel(candidateRank.get(item.key))}</span>
             {/if}
-          </span>
-          <span class="names">
-            <span class="name">{item.name}</span>
-            {#if item.subtitle}<span class="subtitle">{item.subtitle}</span>{/if}
-          </span>
-          {#if stats}
-            <span class="track-meta"><MetricMeta playCount={stats.playCount} totalMs={stats.totalMs} {metric} /></span>
-          {:else if !loading}
-            <span class="outside" title="Added from search: not among the candidates of this period">{outsideLabel}</span>
-          {/if}
-          <span class="row-tools">
-            <button class="mini-btn" onclick={() => nudge(item.key, -1)} disabled={i === 0} aria-label="Move up">↑</button>
-            <button class="mini-btn" onclick={() => nudge(item.key, 1)} disabled={i === picks.length - 1} aria-label="Move down">↓</button>
-            <button class="mini-btn" onclick={() => toggle(item)} aria-label="Remove">×</button>
-          </span>
-        </div>
-      {/each}
-      {#if markIndex === picks.length}<span class="drop-mark"></span>{/if}
-      {#if !full}
-        <div class="slot-empty">
-          <span class="rank">{picks.length + 1}</span>
-          <span>{picks.length === 0 ? `Pick your favourite ${NOUNS[tab]} from the candidates` : 'Next pick'}</span>
-        </div>
-      {/if}
-    </div>
+            {#if stats}
+              <span class="track-meta"><MetricMeta playCount={stats.playCount} totalMs={stats.totalMs} {metric} /></span>
+            {:else if !loading}
+              <span class="outside" title="Added from search: not among the candidates of this period">{outsideLabel}</span>
+            {/if}
+            <span class="row-tools">
+              <button class="mini-btn" onclick={() => nudge(item.key, -1)} disabled={i === 0} aria-label="Move up">↑</button>
+              <button class="mini-btn" onclick={() => nudge(item.key, 1)} disabled={i === picks.length - 1} aria-label="Move down">↓</button>
+              <button class="mini-btn" onclick={() => toggle(item)} aria-label="Remove">×</button>
+            </span>
+          </div>
+        {/each}
+        {#if markIndex === picks.length}<span class="drop-mark"></span>{/if}
+        {#if !full}
+          <div class="slot-empty">
+            <span class="rank">{picks.length + 1}</span>
+            <span>{picks.length === 0 ? `Pick your favourite ${FAVOURITE_NOUNS[tab]} from the candidates` : 'Next pick'}</span>
+          </div>
+        {/if}
+      </div>
+    {/if}
   </section>
 
   <section class="card candidates-card">
@@ -531,7 +610,7 @@
     {:else if loadError}
       <div class="empty-state">{loadError}</div>
     {:else if candidates.length === 0}
-      <div class="empty-state">No {NOUNS[tab]} {basis === 'released' ? 'released' : 'played'} in {periodPhrase} in your history. Search above to add any.</div>
+      <div class="empty-state">No {FAVOURITE_NOUNS[tab]} {basis === 'released' ? 'released' : 'played'} in {periodPhrase} in your history. Search above to add any.</div>
     {:else}
       <div class="cand-grid">
         {#each candidates as item, i (item.key)}
@@ -540,7 +619,7 @@
             class="cand"
             class:picked={at !== undefined}
             aria-pressed={at !== undefined}
-            disabled={full && at === undefined}
+            disabled={locked || (full && at === undefined)}
             title={full && at === undefined ? `Your top ${size} is full` : item.subtitle ? `${item.name} — ${item.subtitle}` : item.name}
             onclick={() => toggle(item)}
           >
@@ -651,6 +730,8 @@
     font-size: var(--fs-sm);
     color: var(--text-muted);
   }
+  .basis-line a { color: var(--accent); text-decoration: none; }
+  .basis-line a:hover { text-decoration: underline; }
 
   .board-actions {
     display: flex;
@@ -785,6 +866,14 @@
   .name { color: var(--text); font-weight: 600; font-size: var(--fs-md); }
   .subtitle { font-size: var(--fs-xs); color: var(--text-muted); }
 
+  .default-rank {
+    flex-shrink: 0;
+    font-family: var(--font-mono);
+    font-size: var(--fs-xs);
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+
   .outside {
     flex-shrink: 0;
     font-size: var(--fs-xs);
@@ -899,6 +988,6 @@
   @media (max-width: 640px) {
     .control-row { gap: 0.85rem; }
     .cand-grid { grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); }
-    .track-meta, .outside { display: none; }
+    .track-meta, .outside, .default-rank { display: none; }
   }
 </style>

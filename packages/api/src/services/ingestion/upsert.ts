@@ -342,6 +342,7 @@ export function reassignTrackRefs(db: ReturnType<typeof getDb>, sourceTrackId: s
     WHERE last_currently_playing_track_id = ${sourceTrackId}`);
   reassignCreditOverrides(db, 'track', sourceTrackId, targetTrackId);
   reassignCollectionMembers(db, 'track', sourceTrackId, targetTrackId);
+  reassignFavouriteItems(db, 'track', sourceTrackId, targetTrackId);
   rewriteMergeRules(db, 'track', sourceTrackId, targetTrackId);
   db.run(sql`DELETE FROM tracks WHERE spotify_id = ${sourceTrackId}`);
 }
@@ -353,6 +354,14 @@ export function reassignTrackRefs(db: ReturnType<typeof getDb>, sourceTrackId: s
 function reassignCollectionMembers(db: ReturnType<typeof getDb>, type: 'album' | 'track', sourceId: string, targetId: string) {
   db.run(sql`UPDATE OR IGNORE album_collection_members SET member_id = ${targetId} WHERE member_type = ${type} AND member_id = ${sourceId}`);
   db.run(sql`DELETE FROM album_collection_members WHERE member_type = ${type} AND member_id = ${sourceId}`);
+}
+
+/** Puestos de las listas de favoritos: sin repuntarlos, el ítem nombra una fila borrada
+ *  y desaparece de la lista (y del perfil) sin avisar. Si la lista ya tenía el destino se
+ *  queda en su puesto y el del origen se va (el índice único descarta el repunte). */
+export function reassignFavouriteItems(db: ReturnType<typeof getDb>, type: 'track' | 'album' | 'artist', sourceId: string, targetId: string) {
+  db.run(sql`UPDATE OR IGNORE favourite_items SET item_id = ${targetId} WHERE item_type = ${type} AND item_id = ${sourceId}`);
+  db.run(sql`DELETE FROM favourite_items WHERE item_type = ${type} AND item_id = ${sourceId}`);
 }
 
 // re-apunta al álbum destino todo lo que cuelga del origen y lo borra: tracks, historial
@@ -375,6 +384,7 @@ export function reassignAlbumRefs(db: ReturnType<typeof getDb>, sourceAlbumId: s
   db.run(sql`UPDATE single_folds SET album_id = ${targetAlbumId} WHERE album_id = ${sourceAlbumId}`);
   reassignCreditOverrides(db, 'album', sourceAlbumId, targetAlbumId);
   reassignCollectionMembers(db, 'album', sourceAlbumId, targetAlbumId);
+  reassignFavouriteItems(db, 'album', sourceAlbumId, targetAlbumId);
   rewriteMergeRules(db, 'album', sourceAlbumId, targetAlbumId);
   db.run(sql`DELETE FROM albums WHERE spotify_id = ${sourceAlbumId}`);
 }

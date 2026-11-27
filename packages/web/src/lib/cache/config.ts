@@ -143,7 +143,11 @@ export const HISTORY_BOUND_PREFIXES = ['/stats/card/', '/stats/rankings/'];
 // la respuesta vieja. Mismo motivo por el que /lastfm y /mierid no se cachean.
 // De paso, la respuesta lleva importedIds (estado por usuario) y es un proxy en
 // vivo de una API de terceros: nada de esto se gana cacheándolo.
-const NO_CACHE_PREFIXES = ['/concerts/setlistfm/'];
+//
+// Una lista de favoritos la lee el generador para seguir editándola, y cada edición la
+// reescribe ENTERA: servida del cache, una lista tocada en otro dispositivo se pintaba
+// vieja y el siguiente click la guardaba encima de la nueva. Es una lectura de ~1ms.
+const NO_CACHE_PREFIXES = ['/concerts/setlistfm/', '/favourites/'];
 
 export function isNoCache(path: string): boolean {
   return NO_CACHE_PATHS.has(path) || NO_CACHE_PREFIXES.some(prefix => path.startsWith(prefix));

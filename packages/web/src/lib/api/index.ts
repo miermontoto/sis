@@ -29,6 +29,7 @@ export type {
   ProjectedRankingsResponse, ProjectionResult, RankProjection,
   RecentRankChange, RecentRankChangeItem, RecentRankChangesResponse,
   ProfileSummary, SocialNowPlaying, ProfileResponse, SharedRankedItem, StreaksSummary, CompareResponse,
+  FavouriteBasis, FavouriteList, FavouritePick, ProfileRating, ProfileShowcase,
   DirectoryUser, DirectoryResponse, FollowUser, FollowListResponse, FeedItem, FeedPlayItem, FeedResponse,
   ShareLink, ShareLinkListResponse, CreateShareLinkRequest, TimeRange,
   Concert, ConcertSong, ConcertRef, ConcertStats, ConcertListResponse, ConcertInput, SetlistfmShow, SetlistfmSearchResponse,
@@ -38,7 +39,7 @@ export type {
   UpcomingRef, UpcomingLinkResult,
   CreditSubjectType, CreditArtist, EntityCredits,
 } from '@sis/shared';
-export { LOCALE_OPTIONS, ALBUM_RATING_MIN, ALBUM_RATING_MAX, ALBUM_REVIEW_MAX_CHARS, CONCERT_TEXT_MAX_CHARS, CONCERT_NOTES_MAX_CHARS, CONCERT_YEAR_OPTIONS, SETLISTFM_AUTO_PAGES, ACCOLADE_RECORD_KEYS, WEEK_SCOPED_ACCOLADES, REPORT_TOP_LIMIT, REPORT_INDEX_HISTORY, COLLECTION_ID_PREFIX, collectionKey, isCollectionKey, parseCollectionKey, COLLECTION_NAME_MAX_CHARS, COLLECTION_NOTES_MAX_CHARS, COLLECTION_CANDIDATES_LIMIT, CREDITS_MAX_ARTISTS } from '@sis/shared';
+export { LOCALE_OPTIONS, ALBUM_RATING_MIN, ALBUM_RATING_MAX, ALBUM_REVIEW_MAX_CHARS, CONCERT_TEXT_MAX_CHARS, CONCERT_NOTES_MAX_CHARS, CONCERT_YEAR_OPTIONS, SETLISTFM_AUTO_PAGES, ACCOLADE_RECORD_KEYS, WEEK_SCOPED_ACCOLADES, REPORT_TOP_LIMIT, REPORT_INDEX_HISTORY, COLLECTION_ID_PREFIX, collectionKey, isCollectionKey, parseCollectionKey, COLLECTION_NAME_MAX_CHARS, COLLECTION_NOTES_MAX_CHARS, COLLECTION_CANDIDATES_LIMIT, CREDITS_MAX_ARTISTS, FAVOURITES_MAX_ITEMS } from '@sis/shared';
 
 // --- client / settings / endpoints ---
 export { apiBase, apiFetch, apiMutate, publicFetch, PublicShareError, rangeParams, createFetchController, invalidateCache, invalidateHistoryBoundCache, invalidateRankingHistory } from './client.js';
@@ -55,6 +56,7 @@ export {
   getShowAccolades, setShowAccolades,
   getShowGlobalRanks, setShowGlobalRanks,
   getShowPlaylistBadges, setShowPlaylistBadges,
+  getFavouritesDefaultRank, setFavouritesDefaultRank,
   getArtistBackdrop, setArtistBackdrop,
   getSocialVisibility, setSocialVisibility,
   getAutoMergeSingles, setAutoMergeSingles,

@@ -18,6 +18,7 @@ import type {
   AlbumCollectionSummary, CollectionDetail, CollectionMember, CollectionMemberType, CollectionInput, CollectionCandidates, CollectionIndexItem,
   UpcomingLinkResult,
   CreditSubjectType, EntityCredits, MemoriesResponse,
+  FavouriteBasis, FavouriteList, FavouritePick, ProfileShowcase,
 } from '@sis/shared';
 import { UPLOAD_MAX_BYTES, UPLOAD_TOO_LARGE_ERROR } from '@sis/shared';
 import { apiFetch, apiFetchStream, apiMutate, publicFetch, rangeParams, applyMutationInvalidation, apiBase } from './client.js';
@@ -58,6 +59,17 @@ export const api = {
   // shared/music-spans) sobre toda la escucha: mismo contrato que top-*
   topReleased: (tab: 'tracks' | 'albums' | 'artists', released: string, limit = 50, sort: RankingMetric = 'time', signal?: AbortSignal) =>
     apiFetch<(TopTrackItem | TopArtistItem | TopAlbumItem)[]>(`/stats/top-${tab}`, { range: 'all', released, limit: String(limit), sort }, signal),
+
+  // lista del generador Favourites (null si aún no existe) y su reemplazo entero; una
+  // lista vacía es borrarla. Sin cache: ver NO_CACHE_PREFIXES
+  favouriteList: (type: EntityType, basis: FavouriteBasis, span: string, signal?: AbortSignal) =>
+    apiFetch<FavouriteList | null>(`/favourites/${type}/${basis}/${span}`, undefined, signal),
+  saveFavouriteList: (type: EntityType, basis: FavouriteBasis, span: string, ids: string[]) =>
+    apiMutate<{ count: number }>('PUT', `/favourites/${type}/${basis}/${span}`, { ids }),
+  // las listas en las que está una entidad, con su puesto (accolades del hero)
+  // `ranks` añade el puesto por escucha de cada elección (ajuste favouritesDefaultRank)
+  favouritePicks: (type: EntityType, id: string, ranks: boolean, signal?: AbortSignal) =>
+    apiFetch<FavouritePick[]>(`/favourites/entity/${type}/${encodeURIComponent(id)}`, ranks ? { ranks: '1' } : undefined, signal),
 
   topGenres: (range = 'month', limit = 20, dates?: DateRangeParams, signal?: AbortSignal) =>
     apiFetch<GenreItem[]>('/stats/top-genres', { ...rangeParams(range, dates), limit: String(limit) }, signal),
@@ -439,6 +451,11 @@ export const api = {
 
   socialProfile: (spotifyId: string, range: TimeRange = 'month', signal?: AbortSignal) =>
     apiFetch<ProfileResponse>(`/social/profile/${encodeURIComponent(spotifyId)}`, { range }, signal),
+
+  // listas de favoritos y valoraciones del usuario: aparte del perfil, que se relee al
+  // cambiar de rango y viaja también en los enlaces públicos
+  profileShowcase: (spotifyId: string, ranks: boolean, signal?: AbortSignal) =>
+    apiFetch<ProfileShowcase>(`/social/profile/${encodeURIComponent(spotifyId)}/showcase`, ranks ? { ranks: '1' } : undefined, signal),
 
   socialCompare: (spotifyId: string, range: TimeRange = 'all', signal?: AbortSignal) =>
     apiFetch<CompareResponse>(`/social/compare/${encodeURIComponent(spotifyId)}`, { range }, signal),

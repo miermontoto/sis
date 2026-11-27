@@ -12,6 +12,7 @@ export { getProjectionSession } from './projections.js';
 // queries específicas
 export { getArtistTopTracks, getArtistTopAlbums, getArtistOverlap, getArtistScopedRank, getArtistReleases } from './artist.js';
 export { getAlbumArtists, getAlbumTracks, getAlbumRelatedSingles, getAlbumRating } from './album.js';
+export { getFavouriteList, getFavouriteLists, getEntityFavouritePicks, getFavouriteDefaultRanks, getProfileRatings } from './favourites.js';
 export { enrichTrack, enrichTracksBatch, getTrackAlbumBreakdown, getTrackVersions } from './track.js';
 export { getRecords } from './records.js';
 export type { EntityTypeFilter } from './records.js';

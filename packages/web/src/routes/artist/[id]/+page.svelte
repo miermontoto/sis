@@ -446,6 +446,7 @@
             entityType="artist"
             entityId={artistId}
             showRecords={!mergedInto}
+            favourites
             concerts={(d.concerts ?? []).map(c => ({
               id: c.id, artistId: c.artistId, artistName: c.artistName, date: c.date, venue: c.venue, city: c.city,
             }))}

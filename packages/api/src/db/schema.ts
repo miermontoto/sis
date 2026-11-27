@@ -451,6 +451,21 @@ export const creditOverrides = sqliteTable('credit_overrides', {
   index('idx_credit_overrides_artist').on(table.userId, table.subjectType, table.artistId),
 ]);
 
+// listas del generador Favourites: una fila por puesto; la lista es (usuario, tipo,
+// lectura, periodo). item_id sin FK: los merges físicos la repuntan (ver legacy-ddl)
+export const favouriteItems = sqliteTable('favourite_items', {
+  userId: integer('user_id').notNull().references(() => users.id),
+  itemType: text('item_type').notNull(), // 'track' | 'album' | 'artist'
+  basis: text('basis').notNull(), // 'released' | 'listened'
+  span: text('span').notNull(), // clave de shared/music-spans
+  position: integer('position').notNull(),
+  itemId: text('item_id').notNull(),
+  updatedAt: text('updated_at').notNull().$defaultFn(() => new Date().toISOString()),
+}, (table) => [
+  primaryKey({ columns: [table.userId, table.itemType, table.basis, table.span, table.position] }),
+  uniqueIndex('idx_favourite_items_item').on(table.userId, table.itemType, table.basis, table.span, table.itemId),
+]);
+
 // singles que el barrido automático (services/single-fold.ts) ya plegó en su álbum para
 // un usuario. Es la memoria que impide repetirlo: deshacer el merge a mano tiene que
 // durar, y sin esta fila la pasada siguiente lo volvería a crear. Sin FK en los ids por
