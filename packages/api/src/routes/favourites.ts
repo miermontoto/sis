@@ -7,6 +7,7 @@ import type { AppVariables } from '../app.js';
 import { getDb } from '../db/connection.js';
 import { dbRead } from '../db/read-pool.js';
 import { entityTableName } from '../db/queries/helpers.js';
+import { canNameAlbum } from '../db/queries/collections.js';
 import { picksWithDefaultRanks } from '../services/favourites.js';
 import { FAVOURITES_MAX_ITEMS, isFavouriteBasis, parseSpan, spanKey, type EntityType, type FavouriteBasis } from '@sis/shared';
 
@@ -51,12 +52,13 @@ favourites.put('/:type/:basis/:span', async (c) => {
   const userId = c.get('userId');
   const db = getDb();
   const wanted = [...new Set(body.ids as string[])].slice(0, FAVOURITES_MAX_ITEMS);
-  // sólo entidades que existen: un id inventado ocuparía un puesto que el perfil no pinta
+  // sólo entidades que existen (un id inventado ocuparía un puesto que el perfil no pinta)
+  // y, de las colecciones, sólo las propias (ver canNameAlbum)
   const known = new Set(wanted.length === 0 ? [] : (db.all(sql`
     SELECT spotify_id FROM ${sql.raw(entityTableName(list.type))}
     WHERE spotify_id IN (${sql.join(wanted.map(id => sql`${id}`), sql`, `)})
   `) as { spotify_id: string }[]).map(r => r.spotify_id));
-  const ids = wanted.filter(id => known.has(id));
+  const ids = wanted.filter(id => known.has(id) && (list.type !== 'album' || canNameAlbum(db, id, userId)));
 
   db.transaction(() => {
     db.run(sql`DELETE FROM favourite_items

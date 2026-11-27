@@ -6,6 +6,7 @@ import { Hono } from 'hono';
 import type { AppVariables } from '../app.js';
 import { getDb } from '../db/connection.js';
 import { getEntityMergeGroup } from '../db/queries/merge.js';
+import { canNameAlbum } from '../db/queries/collections.js';
 import { ALBUM_RATING_MIN, ALBUM_RATING_MAX, ALBUM_REVIEW_MAX_CHARS } from '@sis/shared';
 
 const ratings = new Hono<{ Variables: AppVariables }>();
@@ -30,8 +31,9 @@ ratings.put('/album/:id', async (c) => {
   const review = typeof body.review === 'string' ? body.review.trim().slice(0, ALBUM_REVIEW_MAX_CHARS) || null : null;
 
   const db = getDb();
+  // la colección de otro usuario no existe para éste (las valoraciones salen en el perfil)
   const album = db.all(sql`SELECT spotify_id FROM albums WHERE spotify_id = ${albumId}`)[0];
-  if (!album) return c.json({ error: 'album not found' }, 404);
+  if (!album || !canNameAlbum(db, albumId, userId)) return c.json({ error: 'album not found' }, 404);
 
   // la valoración pertenece al grupo de merge, no al id suelto: sin esta limpieza
   // una fila vieja en otro miembro del grupo resucitaría al borrar la nueva

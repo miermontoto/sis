@@ -14,7 +14,7 @@
 import { sql } from 'drizzle-orm';
 import type { Db, Sort, SqlChunk, StatsRow, SeriesRow, RecentPlayRow } from './helpers.js';
 import { rangeWhere, userFilter, getDateTrunc, getDateTruncForDays, playDuration, resolvedPlayJoins, artistCreditedAlbums, trackArtistsFor } from './helpers.js';
-import { collectionKey, COLLECTION_ID_PREFIX } from '@sis/shared';
+import { collectionKey, parseCollectionKey, COLLECTION_ID_PREFIX } from '@sis/shared';
 import type { AlbumCollectionSummary, CollectionCandidate, CollectionIndexItem, CollectionMember, CollectionMemberType, CollectionRef, UpcomingRef } from '@sis/shared';
 import type { TimeRange } from '../../constants.js';
 
@@ -126,6 +126,16 @@ function scopeDrive(scope: CollectionScope, userId: number): SqlChunk {
 }
 
 // --- lectura ---
+
+/** ¿Puede el usuario nombrar este álbum en algo suyo que otros ven (favoritos, valoración
+ *  del perfil)? Un id real, siempre; un `collection:N` sólo si la colección es suya: es
+ *  un álbum privado con un id entero que se adivina, y sin esto bastaba meterlo en una
+ *  lista propia para enseñar en el perfil el nombre y la portada de la de otro. */
+export function canNameAlbum(db: Db, albumId: string, userId: number): boolean {
+  const collectionId = parseCollectionKey(albumId);
+  return collectionId === null
+    || db.get(sql`SELECT 1 AS ok FROM album_collections WHERE id = ${collectionId} AND user_id = ${userId}`) !== undefined;
+}
 
 export function getCollectionRow(db: Db, collectionId: number, userId: number): CollectionRow | undefined {
   return db.all(sql`${COLLECTION_SELECT} WHERE ac.id = ${collectionId} AND ac.user_id = ${userId}`)[0] as CollectionRow | undefined;

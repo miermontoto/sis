@@ -3,6 +3,7 @@ import type { Db, Sort } from './helpers.js';
 import { formatTopAlbumRow, formatTopArtistRow, formatTopTrackRows } from './formatters.js';
 import { getEntityMergeGroup } from './merge.js';
 import { getTopEntities } from './entity.js';
+import { canNameAlbum } from './collections.js';
 import { parseSpan, releaseBounds, spanDates } from '@sis/shared';
 import type { EntityType, FavouriteBasis, FavouriteList, FavouritePick, ProfileRating } from '@sis/shared';
 
@@ -28,7 +29,8 @@ interface FavouriteRow {
 function formatItems(db: Db, type: EntityType, ids: string[], userId: number): FavouriteList['items'] {
   const rows = ids.map(id => ({ entity_id: id, ...NO_STATS }));
   if (type === 'track') return formatTopTrackRows(db, rows, userId).filter(i => i.track).map(i => ({ ...i, ...NO_RANK_CHANGE }));
-  if (type === 'album') return rows.map(r => formatTopAlbumRow(db, r, userId)).filter(i => i.album).map(i => ({ ...i, ...NO_RANK_CHANGE }));
+  // la colección de otro no se pinta aunque una fila vieja la nombre (ver canNameAlbum)
+  if (type === 'album') return rows.filter(r => canNameAlbum(db, r.entity_id, userId)).map(r => formatTopAlbumRow(db, r, userId)).filter(i => i.album).map(i => ({ ...i, ...NO_RANK_CHANGE }));
   return rows.map(r => formatTopArtistRow(db, r)).filter(i => i.artist).map(i => ({ ...i, ...NO_RANK_CHANGE }));
 }
 
@@ -118,6 +120,7 @@ export function getProfileRatings(db: Db, userId: number): ProfileRating[] {
     ORDER BY updated_at DESC
   `) as { album_id: string; rating: number; review: string | null; updated_at: string }[];
   return rows.flatMap(r => {
+    if (!canNameAlbum(db, r.album_id, userId)) return [];
     const { albumId, album, artists } = formatTopAlbumRow(db, { entity_id: r.album_id, ...NO_STATS }, userId);
     return album ? [{ albumId, album, artists, rating: r.rating, review: r.review, updatedAt: r.updated_at }] : [];
   });
