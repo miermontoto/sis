@@ -11,7 +11,7 @@
   import HoverPopover from '$lib/components/HoverPopover.svelte';
   import IconTicket from '$lib/icons/IconTicket.svelte';
   import IconStar from '$lib/icons/IconStar.svelte';
-  import { defaultRankLabel, favouritesHref, favouritesTitle } from '$lib/utils/favourites';
+  import { defaultRankLabel, favouritesHref, favouritesTitle, spanLabel } from '$lib/utils/favourites';
   import { formatCalendarDate } from '$lib/utils/format';
   import { accoladeLabel, accoladeMedal, formatAccoladeValue } from '$lib/utils/accolades';
   import { toIsoDate, weekDateRange } from '$lib/utils/periods';
@@ -248,14 +248,17 @@
           {@const span = parseSpan(p.span)}
           {#if span}
             <li>
-              <a class="popover-row popover-row--link" href={favouritesHref(entityType, p.basis, p.span)}>
+              <!-- una línea, como las de records: el tipo ya lo dice la página y "Your
+                   favourites" la sección, así que el rótulo es el periodo y su lectura; el
+                   valor, el tamaño de la lista o su puesto por escucha si se pidió -->
+              <a
+                class="popover-row popover-row--link"
+                href={favouritesHref(entityType, p.basis, p.span)}
+                title={[favouritesTitle(entityType, span), p.basis === 'released' ? 'by release' : 'by listening date', `${p.rank} of ${p.total}`, defaultRankLabel(p.defaultRank)].filter(Boolean).join(' · ')}
+              >
                 <span class="popover-medal" class:popover-medal--text={p.rank > 3}>{accoladeMedal(p.rank)}</span>
-                <!-- el rótulo de la lista ya es largo: los detalles van debajo y no como
-                     valor a la derecha, que lo partía en tres líneas -->
-                <span class="fav-text">
-                  <span class="popover-label">{favouritesTitle(entityType, span)}</span>
-                  <span class="fav-detail">{[p.basis === 'released' ? 'By release' : 'By listening date', `${p.rank} of ${p.total}`, defaultRankLabel(p.defaultRank)].filter(Boolean).join(' · ')}</span>
-                </span>
+                <span class="popover-label fav-label">{spanLabel(span)} · {p.basis === 'released' ? 'released' : 'played'}</span>
+                <span class="popover-value">{p.defaultRank !== undefined ? defaultRankLabel(p.defaultRank) : `of ${p.total}`}</span>
               </a>
             </li>
           {/if}
@@ -306,15 +309,11 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .fav-text {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    flex: 1;
-  }
-  .fav-detail {
-    font-size: var(--fs-xs);
-    color: var(--text-muted);
+  /* el periodo en una línea, recortado si no cabe, como un rótulo de record */
+  .fav-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   /* la cabecera de la sección de directo lleva a la derecha el record: la medalla
