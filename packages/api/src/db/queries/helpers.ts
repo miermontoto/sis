@@ -3,7 +3,7 @@ import { getDb } from '../connection.js';
 import { TIME_RANGES, DEFAULT_TIME_RANGE, isTimeRange } from '../../constants.js';
 import type { TimeRange } from '../../constants.js';
 import { COLLECTION_ID_PREFIX, UTC_TIME_ZONE, WEEK_START_SHIFT_DAYS, weekShiftModifier, zoneSegments } from '@sis/shared';
-import type { EntityType, RankingMetric, CreditSubjectType, Granularity, PeriodCalendar, ZoneSegment } from '@sis/shared';
+import type { EntityType, RankingMetric, CreditSubjectType, Granularity, PeriodCalendar, ZoneSegment, ReleaseBounds } from '@sis/shared';
 
 export type Db = ReturnType<typeof getDb>;
 export type SqlChunk = ReturnType<typeof sql>;
@@ -422,6 +422,33 @@ export function albumPlaysPredicate(albumIds: string[], userId: number): SqlChun
     UNION
     SELECT mr_p.source_id FROM merge_rules mr_p JOIN tracks t_p ON t_p.spotify_id = mr_p.target_id
     WHERE mr_p.entity_type = 'track' AND mr_p.user_id = ${userId} AND t_p.album_id ${idCmp(albumIds)}
+  )`;
+}
+
+/** Plays de música publicada en [from, to) (ver shared/music-spans: prefijos de
+ *  release_date). La fecha es la del álbum del track CANÓNICO con sus merges de álbum
+ *  resueltos —la misma ancla que las décadas del report—, así que un single plegado en
+ *  su disco cuenta con la fecha del disco, y un track que es source de un merge se juzga
+ *  por su target, no por su álbum propio. Una colección no tiene fecha: rankea con los
+ *  plays de los miembros publicados en el periodo. A diferencia de los predicados de
+ *  arriba es un conjunto EXACTO, no un superset, y va por idx_lh_user_track: top tracks
+ *  de toda una década ~210ms en local (349k plays), de un mes ~80ms, la mitad de ellos
+ *  en armar el conjunto (barrido de los 23k álbumes). */
+export function releasedPlaysPredicate(bounds: ReleaseBounds, userId: number): SqlChunk {
+  return sql`AND lh.track_id IN (
+    WITH rel_albums AS (
+      SELECT al_rs.spotify_id AS id FROM albums al_rs
+      LEFT JOIN merge_rules mr_rs ON mr_rs.entity_type = 'album' AND mr_rs.source_id = al_rs.spotify_id AND mr_rs.user_id = ${userId}
+      JOIN albums al_rd ON al_rd.spotify_id = COALESCE(mr_rs.target_id, al_rs.spotify_id)
+      WHERE al_rd.release_date >= ${bounds.from} AND al_rd.release_date < ${bounds.to}
+    ), rel_tracks AS (
+      SELECT spotify_id AS id FROM tracks WHERE album_id IN (SELECT id FROM rel_albums)
+    )
+    SELECT id FROM rel_tracks
+    WHERE id NOT IN (SELECT source_id FROM merge_rules WHERE entity_type = 'track' AND user_id = ${userId})
+    UNION
+    SELECT mr_rt.source_id FROM merge_rules mr_rt
+    WHERE mr_rt.entity_type = 'track' AND mr_rt.user_id = ${userId} AND mr_rt.target_id IN (SELECT id FROM rel_tracks)
   )`;
 }
 

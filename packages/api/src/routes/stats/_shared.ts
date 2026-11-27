@@ -4,7 +4,7 @@ import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import type { AppVariables } from '../../app.js';
 import { dbReadCancellable, RequestAbortedError, type QueryName, type QueryArgs, type QueryResult } from '../../db/read-pool.js';
 import type { WeekStartOption, EntityType, RankingMetric, PeriodCalendar } from '@sis/shared';
-import { resolveTimeZone } from '@sis/shared';
+import { resolveTimeZone, parseSpan, releaseBounds } from '@sis/shared';
 import { getDb } from '../../db/connection.js';
 import { storedTimeZone } from '../../services/user-settings.js';
 import type { TimeRange } from '../../constants.js';
@@ -78,6 +78,11 @@ export function parseParams(c: any) {
   const sortRaw = c.req.query('sort');
   const sort = (sortRaw === 'plays' ? 'plays' : sortRaw === 'natural' ? 'natural' : 'time') as Sort;
 
+  // `released` = mes, año o década de lanzamiento (shared/music-spans); una clave que no
+  // lo es se ignora, como un `range` desconocido
+  const span = parseSpan(c.req.query('released'));
+  const released = span ? releaseBounds(span) : null;
+
   const startDate = c.req.query('startDate');
   const endDate = c.req.query('endDate');
 
@@ -85,7 +90,7 @@ export function parseParams(c: any) {
     const rangeStart = startDate + 'T00:00:00.000Z';
     const rangeEnd = endDate + 'T23:59:59.999Z';
     const customDays = Math.ceil((new Date(endDate).getTime() - new Date(startDate).getTime()) / (1000 * 60 * 60 * 24));
-    return { range: 'custom' as const, limit, rangeStart, rangeEnd, sort, customDays };
+    return { range: 'custom' as const, limit, rangeStart, rangeEnd, sort, customDays, released };
   }
 
   // sin startDate/endDate, un `range=custom` (o cualquier valor no reconocido)
@@ -94,7 +99,7 @@ export function parseParams(c: any) {
   const rangeRaw = c.req.query('range') || DEFAULT_TIME_RANGE;
   const range: TimeRange = isTimeRange(rangeRaw) ? rangeRaw : DEFAULT_TIME_RANGE;
   const rangeStart = getRangeStart(range);
-  return { range, limit, rangeStart, rangeEnd: null as string | null, sort, customDays: undefined as number | undefined };
+  return { range, limit, rangeStart, rangeEnd: null as string | null, sort, customDays: undefined as number | undefined, released };
 }
 
 // helper: calcular rank changes entre periodo actual y anterior

@@ -1,10 +1,10 @@
 import { sql } from 'drizzle-orm';
 import type { Db, EntityType, Sort, StatsRow, AggregateRow, SeriesRow, RecentPlayRow, SqlChunk } from './helpers.js';
-import { entityGroupCol, entityWhereCol, rangeWhere, orderByCol, getDateTrunc, getDateTruncForDays, resolvedEntityId, userFilter, albumIdIn, tracksWithArtistIn, albumPlaysPredicate, resolvedPlayJoins, albumNullFilter, trackJoinResolvingMerges, playDuration, trackArtistPairs, localPlayedAt } from './helpers.js';
+import { entityGroupCol, entityWhereCol, rangeWhere, orderByCol, getDateTrunc, getDateTruncForDays, resolvedEntityId, userFilter, albumIdIn, tracksWithArtistIn, albumPlaysPredicate, releasedPlaysPredicate, resolvedPlayJoins, albumNullFilter, trackJoinResolvingMerges, playDuration, trackArtistPairs, localPlayedAt } from './helpers.js';
 import type { TimeRange } from '../../constants.js';
 import { resolveEntityIds } from './merge.js';
 import { getCollectionSeries } from './collections.js';
-import { parseCollectionKey, UTC_TIME_ZONE, type HistorySource } from '@sis/shared';
+import { parseCollectionKey, UTC_TIME_ZONE, type HistorySource, type ReleaseBounds } from '@sis/shared';
 
 /** Stats agregados para cualquier entidad. Para álbumes y artistas, pasar IDs pre-resueltos. */
 export function getEntityStats(db: Db, entityType: EntityType, entityId: string, rangeStart: string | null, rangeEnd: string | null | undefined, entityIds: string[] | undefined, userId: number): StatsRow {
@@ -68,13 +68,14 @@ function topArtistsAggregate(db: Db, playsWhere: SqlChunk, ob: SqlChunk, limit: 
   `) as AggregateRow[];
 }
 
-/** Top entidades con agregados de reproducciones */
-export function getTopEntities(db: Db, entityType: EntityType, rangeStart: string | null, sort: Sort, limit: number, rangeEnd: string | null | undefined, userId: number): AggregateRow[] {
+/** Top entidades con agregados de reproducciones. `released` acota además a la música
+ *  publicada en un periodo (generador Favourites), independiente del rango de escucha. */
+export function getTopEntities(db: Db, entityType: EntityType, rangeStart: string | null, sort: Sort, limit: number, rangeEnd: string | null | undefined, userId: number, released: ReleaseBounds | null = null): AggregateRow[] {
   const groupCol = entityGroupCol(entityType);
   const ob = orderByCol(sort);
   const uf = userFilter(userId);
 
-  const wr = rangeWhere(rangeStart, rangeEnd);
+  const wr = sql`${rangeWhere(rangeStart, rangeEnd)} ${released ? releasedPlaysPredicate(released, userId) : sql``}`;
 
   if (entityType === 'artist') {
     return topArtistsAggregate(db, sql`lh.user_id = ${userId} ${wr}`, ob, limit, userId);

@@ -18,14 +18,15 @@ const LOOKBACK_QUALIFYING_RANGES = new Set<string>(['3months', '6months', 'year'
 type FormatTopRows = (rows: AggregateRow[], userId: number) => Promise<object[]>;
 
 async function handleTopEntities(c: Context, entityType: EntityType, format: FormatTopRows) {
-  const { range, limit, rangeStart, rangeEnd, sort } = parseParams(c);
+  const { range, limit, rangeStart, rangeEnd, sort, released } = parseParams(c);
   const userId = c.get('userId');
 
-  const rows = await dbRead('getTopEntities', entityType, rangeStart, sort, limit, rangeEnd, userId);
+  const rows = await dbRead('getTopEntities', entityType, rangeStart, sort, limit, rangeEnd, userId, released);
 
   const lookbackParam = c.req.query('lookback');
   const lookbackDays = lookbackParam === '7d' ? 7 : lookbackParam === '30d' ? 30 : null;
-  const qualifies = range !== 'custom' && LOOKBACK_QUALIFYING_RANGES.has(range);
+  // el periodo anterior se compara sin el filtro de lanzamiento: con él, el delta mezclaría dos poblaciones
+  const qualifies = range !== 'custom' && !released && LOOKBACK_QUALIFYING_RANGES.has(range);
 
   const prev = (lookbackDays && qualifies)
     ? getLookbackPreviousPeriodRange(range as TimeRange, lookbackDays)
