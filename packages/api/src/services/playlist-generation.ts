@@ -5,7 +5,7 @@
 import { sql } from 'drizzle-orm';
 import { getDb } from '../db/connection.js';
 import { generatedPlaylistTracks } from '../db/schema.js';
-import { PLAYLIST_SCOPES, PLAYLIST_CUSTOM_MAX_TRACKS } from '../constants.js';
+import { PLAYLIST_SCOPES, PLAYLIST_CUSTOM_MAX_TRACKS, PLAYLIST_PICKS_MAX, PLAYLIST_PICKS_TRACKS_PER_ALBUM } from '../constants.js';
 import { hasRequiredScopes } from './token-manager.js';
 import { spotifyFetch } from './spotify-client.js';
 import { getCachedRecords } from './records-cache.js';
@@ -15,7 +15,7 @@ import {
   strategyTopRange, strategyTopArtist, strategyTopGenre,
   strategyDeepCuts, strategyTimeVibes, strategyRediscovery,
   strategyTop, strategyChart,
-  resolveEntitiesToTracks,
+  resolveEntitiesToTracks, getCollectionPlayOrder,
 } from '../db/queries/index.js';
 import type {
   TopRangeParams, TopArtistParams, TopGenreParams,
@@ -24,11 +24,12 @@ import type {
 } from '../db/queries/index.js';
 import type { Sort } from '../db/queries/helpers.js';
 import type { RecordEntry, ArtistRecordEntry, WeekStartOption, RankingMetric, GeneratedPlaylist } from '@sis/shared';
-import { resolveTimeZone } from '@sis/shared';
+import { resolveTimeZone, parseCollectionKey } from '@sis/shared';
+import { isNonSpotifyId } from './ids.js';
 
 type Db = ReturnType<typeof getDb>;
 
-export type Strategy = 'top_range' | 'top_artist' | 'top_genre' | 'deep_cuts' | 'time_vibes' | 'rediscovery' | 'record' | 'top' | 'chart' | 'custom';
+export type Strategy = 'top_range' | 'top_artist' | 'top_genre' | 'deep_cuts' | 'time_vibes' | 'rediscovery' | 'record' | 'top' | 'chart' | 'custom' | 'picks';
 
 export const STRATEGY_LABELS: Record<Strategy, string> = {
   top_range: 'Top Tracks',
@@ -41,6 +42,7 @@ export const STRATEGY_LABELS: Record<Strategy, string> = {
   top: 'Top',
   chart: 'Chart',
   custom: 'Custom',
+  picks: 'Favourites',
 };
 
 const RECORD_KEY_TITLES: Record<string, string> = {
@@ -129,6 +131,24 @@ function strategyCustom(params: Record<string, unknown>): string[] {
     .slice(0, PLAYLIST_CUSTOM_MAX_TRACKS);
 }
 
+// favoritos ordenados a mano (generador Favourites): temas tal cual o álbumes, cada uno
+// expandido POR SEPARADO para conservar el orden del usuario (un lote saldría ordenado
+// por escuchas). Una colección no tiene temas propios: aporta los primeros de su
+// tracklist natural, el mismo orden que su Play. Los sintéticos (import:, local:) no
+// existen en spotify: un uri suyo tumbaría el lote entero al escribir la playlist
+function strategyPicks(db: Db, userId: number, params: Record<string, unknown>): string[] {
+  const ids = (Array.isArray(params.ids) ? params.ids : [])
+    .filter((id): id is string => typeof id === 'string' && id.length > 0)
+    .slice(0, PLAYLIST_PICKS_MAX);
+  const tracks = params.entityType !== 'album' ? ids : ids.flatMap(id => {
+    const collectionId = parseCollectionKey(id);
+    return collectionId !== null
+      ? getCollectionPlayOrder(db, collectionId, userId).slice(0, PLAYLIST_PICKS_TRACKS_PER_ALBUM)
+      : resolveEntitiesToTracks(db, userId, 'album', [id], PLAYLIST_PICKS_TRACKS_PER_ALBUM);
+  });
+  return tracks.filter(id => !isNonSpotifyId(id));
+}
+
 function runStrategy(db: Db, userId: number, strategy: Strategy, params: Record<string, unknown>): string[] {
   const sort = getUserSort(db, userId);
   const p = { ...params, sort };
@@ -156,6 +176,8 @@ function runStrategy(db: Db, userId: number, strategy: Strategy, params: Record<
       return strategyChart(db, userId, p as unknown as ChartParams);
     case 'custom':
       return strategyCustom(params);
+    case 'picks':
+      return strategyPicks(db, userId, params);
     default:
       return [];
   }

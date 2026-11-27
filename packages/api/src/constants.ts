@@ -1,5 +1,5 @@
 // versión snapshot (formato minecraft: YYwWWx)
-export const VERSION = '26w48j';
+export const VERSION = '26w48k';
 
 // scheme del deep link de la app android (oauth móvil): debe coincidir con el
 // intent-filter de AndroidManifest.xml y con el listener del cliente web
@@ -57,6 +57,11 @@ export const PLAYLIST_SCOPES = ['playlist-modify-private', 'playlist-modify-publ
 // tope de tracks de una playlist con lista explícita (estrategia custom): evita
 // que un cliente mande una lista arbitrariamente larga a Spotify
 export const PLAYLIST_CUSTOM_MAX_TRACKS = 500;
+
+// estrategia picks (generador Favourites): tope de favoritos por playlist y temas que
+// aporta cada álbum elegido (sus más escuchados, como los records de álbum)
+export const PLAYLIST_PICKS_MAX = 50;
+export const PLAYLIST_PICKS_TRACKS_PER_ALBUM = 3;
 
 // URLs de la API de spotify
 export const SPOTIFY_AUTH_URL = 'https://accounts.spotify.com/authorize';

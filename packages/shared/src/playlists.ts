@@ -2,7 +2,7 @@ import type { TrackInfo } from './entities.js';
 
 // `custom` la usan los generators que construyen su propia lista de tracks
 // (params.trackIds) en vez de delegar la selección en una consulta
-export type PlaylistStrategy = 'top_range' | 'top_artist' | 'top_genre' | 'deep_cuts' | 'time_vibes' | 'rediscovery' | 'record' | 'top' | 'chart' | 'custom';
+export type PlaylistStrategy = 'top_range' | 'top_artist' | 'top_genre' | 'deep_cuts' | 'time_vibes' | 'rediscovery' | 'record' | 'top' | 'chart' | 'custom' | 'picks';
 
 export interface GeneratedPlaylist {
   id: number;

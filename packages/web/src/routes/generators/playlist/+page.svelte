@@ -33,8 +33,8 @@
     { key: 'rediscovery', label: 'Rediscovery', desc: 'Old favourites you have stopped playing.', icon: '~' },
   ];
   const STRATEGY_KEYS = new Set(STRATEGIES.map(s => s.key));
-  // las playlists creadas desde /top, /charts y /records llegan con sus propias estrategias
-  const EXTRA_LABELS: Partial<Record<PlaylistStrategy, string>> = { top: 'Top', chart: 'Chart', record: 'Record', custom: 'Custom' };
+  // las playlists creadas desde /top, /charts, /records y los generators llegan con sus propias estrategias
+  const EXTRA_LABELS: Partial<Record<PlaylistStrategy, string>> = { top: 'Top', chart: 'Chart', record: 'Record', custom: 'Custom', picks: 'Favourites' };
   const STRATEGY_LABEL = new Map<PlaylistStrategy, string>([...STRATEGIES.map(s => [s.key, s.label] as const), ...Object.entries(EXTRA_LABELS) as [PlaylistStrategy, string][]]);
 
   // las estrategias de descubrimiento sobre-muestrean y barajan por defecto (variedad al
