@@ -54,6 +54,11 @@ export const api = {
   topAlbums: (range = 'month', limit = 50, sort: RankingMetric = 'time', dates?: DateRangeParams, lookback?: string, signal?: AbortSignal) =>
     apiFetch<TopAlbumItem[]>('/stats/top-albums', { ...rangeParams(range, dates), limit: String(limit), sort, ...(lookback && lookback !== 'disabled' ? { lookback } : {}) }, signal),
 
+  // top de la música publicada en un mes, año o década (`released`, clave de
+  // shared/music-spans) sobre toda la escucha: mismo contrato que top-*
+  topReleased: (tab: 'tracks' | 'albums' | 'artists', released: string, limit = 50, sort: RankingMetric = 'time', signal?: AbortSignal) =>
+    apiFetch<(TopTrackItem | TopArtistItem | TopAlbumItem)[]>(`/stats/top-${tab}`, { range: 'all', released, limit: String(limit), sort }, signal),
+
   topGenres: (range = 'month', limit = 20, dates?: DateRangeParams, signal?: AbortSignal) =>
     apiFetch<GenreItem[]>('/stats/top-genres', { ...rangeParams(range, dates), limit: String(limit) }, signal),
 

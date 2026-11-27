@@ -1,6 +1,6 @@
 <script lang="ts">
   // índice de generators: cada tarjeta enseña una miniatura de lo que produce, dibujada
-  // con los datos del usuario. Las diez previews salen de UN conjunto compartido (top
+  // con los datos del usuario. Todas las previews salen de UN conjunto compartido (top
   // albums, artists y tracks all-time), tres peticiones para toda la página, no una
   // por tarjeta; cada preview es css/svg sobre esas listas, sin echarts ni canvas
   import { onMount } from 'svelte';
@@ -24,6 +24,8 @@
   const TIER_S = 2;
   const RECEIPT_LINES = 3;
   const BRACKET_SEEDS = 4;
+  // favoritos: el nº 1 en grande y los siguientes en una rejilla 3×2
+  const FAVOURITES_GRID = 6;
 
   const generators = [
     { href: '/generators/playlist', icon: '♫', name: 'Playlist', description: 'Spotify playlist from your data: top tracks of a range, artist or genre, deep cuts, what you play at a given hour, or favourites you have dropped. Can regenerate itself on a schedule.' },
@@ -36,6 +38,7 @@
     { href: '/generators/march-madness', icon: '⑂', name: 'March Madness', description: 'Tournament of your artists, tracks, or albums: knockout, double elimination, groups, Swiss or king of the hill. Seed the top ones, draw a random field or pick your own, then pick your way to a champion.' },
     { href: '/generators/rerank', icon: '⇅', name: 'Rerank', description: 'Drag your top artists, albums or tracks into the order you wish they had, and see the listening time, plays and playlist it would take to get there.' },
     { href: '/generators/tier-list', icon: '≡', name: 'Tier List', description: 'Drag your artists, albums or tracks into custom tiers. Pull them from your top, a random draw, a search, or a whole discography.' },
+    { href: '/generators/favourites', icon: '★', name: 'Favourites', description: 'Pick and rank your favourite tracks, albums or artists of a month, a year or a decade, by release date or by when you listened. Export the list as an image or a playlist.' },
   ] as const;
   type GeneratorKey = typeof generators[number]['href'];
 
@@ -193,6 +196,18 @@
         </div>
       {/each}
     </div>
+  {:else if key === '/generators/favourites'}
+    <div class="pv-favs">
+      <span class="pv-favs-hero">
+        {@render cover(albumCovers[0] ?? null)}
+        <span class="pv-favs-rank">#1</span>
+      </span>
+      <div class="pv-favs-grid">
+        {#each albumCovers.slice(1, 1 + FAVOURITES_GRID) as url, i (i)}
+          <span class="pv-favs-cell">{@render cover(url)}</span>
+        {/each}
+      </div>
+    </div>
   {:else if key === '/generators/tier-list'}
     <div class="pv-tiers">
       <div class="pv-tier"><span class="pv-tier-label pv-tier-label--s">S</span>{#each albumCovers.slice(0, TIER_S) as url, i (i)}{@render cover(url)}{/each}</div>
@@ -342,6 +357,39 @@
     font-size: 3.6cqw;
     color: var(--text-muted);
   }
+
+  .pv-favs {
+    display: flex;
+    align-items: center;
+    gap: 3cqw;
+    width: 100%;
+    height: 100%;
+  }
+  .pv-favs-hero {
+    position: relative;
+    height: 100%;
+    aspect-ratio: 1;
+    flex-shrink: 0;
+  }
+  .pv-favs-rank {
+    position: absolute;
+    top: 2cqw;
+    left: 2cqw;
+    padding: 0.3cqw 1.2cqw;
+    border-radius: 2px;
+    background: var(--accent);
+    color: var(--on-accent);
+    font-family: var(--font-mono);
+    font-size: 3.2cqw;
+    font-weight: 700;
+  }
+  .pv-favs-grid {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1.5cqw;
+  }
+  .pv-favs-cell { aspect-ratio: 1; }
 
   .pv-quilt {
     display: grid;

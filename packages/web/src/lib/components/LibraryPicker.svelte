@@ -1,9 +1,11 @@
 <script lang="ts">
   // selector de elementos sueltos de la biblioteca: búsqueda libre o
   // discografía completa de un artista. lo comparten los generators que dejan
-  // montar un campo a mano (tier list, march madness)
+  // montar un campo a mano (tier list, march madness, favourites). `kinds` acota los
+  // grupos de resultados para los que sólo admiten un tipo, y `discography` quita la
+  // pestaña donde añadir un disco a granel no tiene sentido
   import { api, type SearchResults } from '$lib/api';
-  import { itemKey, type LibraryItem } from '$lib/utils/library-items';
+  import { itemKey, type ItemKind, type LibraryItem } from '$lib/utils/library-items';
   import { formatNumber } from '$lib/utils/format';
 
   const SEARCH_DEBOUNCE_MS = 250;
@@ -13,10 +15,19 @@
 
   type PickerMode = 'search' | 'artist';
 
-  let { onadd, mode = $bindable('search' as PickerMode) }: {
+  const ALL_KINDS: readonly ItemKind[] = ['artist', 'album', 'track'];
+
+  let { onadd, mode = $bindable('search' as PickerMode), kinds = ALL_KINDS, discography = true }: {
     onadd: (items: LibraryItem[]) => void;
     mode?: PickerMode;
+    kinds?: readonly ItemKind[];
+    discography?: boolean;
   } = $props();
+
+  const shows = (kind: ItemKind) => kinds.includes(kind);
+  const placeholder = $derived(mode === 'artist'
+    ? 'Search an artist to pull their releases…'
+    : `Search ${kinds.length === ALL_KINDS.length ? 'artists, albums or tracks' : kinds.map((k) => `${k}s`).join(' or ')}…`);
 
   let query = $state('');
   let results = $state<SearchResults | null>(null);
@@ -67,24 +78,26 @@
 </script>
 
 <div class="picker">
-  <div class="picker-head">
-    <div class="toggle-group">
-      <button class="toggle-btn" class:active={mode === 'search'} onclick={() => mode = 'search'}>Search</button>
-      <button class="toggle-btn" class:active={mode === 'artist'} onclick={() => mode = 'artist'}>Discography</button>
-    </div>
-
-    {#if mode === 'artist'}
-      <div class="check-row">
-        <label><input type="checkbox" bind:checked={includeAlbums} /> Albums</label>
-        <label><input type="checkbox" bind:checked={includeSingles} /> Singles</label>
+  {#if discography}
+    <div class="picker-head">
+      <div class="toggle-group">
+        <button class="toggle-btn" class:active={mode === 'search'} onclick={() => mode = 'search'}>Search</button>
+        <button class="toggle-btn" class:active={mode === 'artist'} onclick={() => mode = 'artist'}>Discography</button>
       </div>
-    {/if}
-  </div>
+
+      {#if mode === 'artist'}
+        <div class="check-row">
+          <label><input type="checkbox" bind:checked={includeAlbums} /> Albums</label>
+          <label><input type="checkbox" bind:checked={includeSingles} /> Singles</label>
+        </div>
+      {/if}
+    </div>
+  {/if}
 
   <input
     class="search-input"
     type="search"
-    placeholder={mode === 'artist' ? 'Search an artist to pull their releases…' : 'Search artists, albums or tracks…'}
+    {placeholder}
     bind:value={query}
     oninput={runSearch}
   />
@@ -104,21 +117,21 @@
           <div class="hint">No artists found.</div>
         {/each}
       {:else}
-        {#each results.artists as a (a.id)}
+        {#each shows('artist') ? results.artists : [] as a (a.id)}
           <button class="result" onclick={() => onadd([{ key: itemKey('artist', a.id), kind: 'artist', id: a.id, name: a.name, subtitle: 'artist', imageUrl: a.imageUrl, playCount: a.playCount, totalMs: 0 }])}>
             {#if a.imageUrl}<img src={a.imageUrl} alt="" />{:else}<div class="result-ph">{a.name.charAt(0)}</div>{/if}
             <span class="result-name">{a.name}</span>
             <span class="result-meta">artist</span>
           </button>
         {/each}
-        {#each results.albums as al (al.id)}
+        {#each shows('album') ? results.albums : [] as al (al.id)}
           <button class="result" onclick={() => onadd([{ key: itemKey('album', al.id), kind: 'album', id: al.id, name: al.name, subtitle: al.artistName ?? '', imageUrl: al.imageUrl, playCount: al.playCount, totalMs: 0 }])}>
             {#if al.imageUrl}<img src={al.imageUrl} alt="" />{:else}<div class="result-ph">{al.name.charAt(0)}</div>{/if}
             <span class="result-name">{al.name}</span>
             <span class="result-meta">{al.artistName ?? 'album'}</span>
           </button>
         {/each}
-        {#each results.tracks as t (t.id)}
+        {#each shows('track') ? results.tracks : [] as t (t.id)}
           <button class="result" onclick={() => onadd([{ key: itemKey('track', t.id), kind: 'track', id: t.id, name: t.name, subtitle: t.artistName ?? '', imageUrl: t.albumImageUrl, playCount: t.playCount, totalMs: 0 }])}>
             {#if t.albumImageUrl}<img src={t.albumImageUrl} alt="" />{:else}<div class="result-ph">{t.name.charAt(0)}</div>{/if}
             <span class="result-name">{t.name}</span>

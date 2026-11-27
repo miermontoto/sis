@@ -65,9 +65,11 @@ export function fromTopItem(raw: TopItem, tab: EntityTab): LibraryItem | null {
   }
   const al = raw as TopAlbumItem;
   if (!al.album) return null;
+  // álbum → sus artistas (la convención de las filas) y el año, que es lo que traía antes
+  const year = al.album.releaseDate?.slice(0, 4);
   return {
     key: itemKey('album', al.albumId), kind: 'album', id: al.albumId, name: al.album.name,
-    subtitle: al.album.releaseDate?.slice(0, 4) ?? '', imageUrl: al.album.imageUrl,
+    subtitle: [al.artists?.map((a) => a.name).join(', '), year].filter(Boolean).join(' · '), imageUrl: al.album.imageUrl,
     playCount: al.playCount, totalMs: al.totalMs,
   };
 }
