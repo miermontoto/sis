@@ -74,6 +74,14 @@ export function releaseBounds(span: MusicSpan): ReleaseBounds {
   return { from: bound(span), to: bound(shiftSpan(span, 1)) };
 }
 
+/** Orden de lectura de periodos de granularidades mezcladas (las listas de un perfil): el
+ *  más reciente primero, por su último día, y si acaban el mismo día el más amplio
+ *  delante (los 2010s, 2019 y diciembre de 2019 acaban los tres el 31-12-2019). */
+export function compareSpansDesc(a: MusicSpan, b: MusicSpan): number {
+  const [da, db] = [spanDates(a), spanDates(b)];
+  return db.endDate.localeCompare(da.endDate) || da.startDate.localeCompare(db.startDate);
+}
+
 /** Primer y último día del periodo (YYYY-MM-DD, inclusivos): el startDate/endDate de un
  *  rango custom de /stats/top-*, que corta en días UTC como el resto de rangos genéricos. */
 export function spanDates(span: MusicSpan): { startDate: string; endDate: string } {

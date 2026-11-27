@@ -23,8 +23,9 @@
   type Basis = FavouriteBasis;
   type ListRef = { tab: EntityType; basis: Basis; span: MusicSpan };
 
-  // el mayor es también el tope de la estrategia de playlist (PLAYLIST_PICKS_MAX en la api)
-  const PICK_SIZES = [5, 10, 20, 25, FAVOURITES_MAX_ITEMS] as const;
+  // del nº 1 a secas a un top 50; el mayor es también el tope de la estrategia de
+  // playlist (PLAYLIST_PICKS_MAX en la api)
+  const PICK_SIZES = [1, 3, 5, 10, 20, 25, FAVOURITES_MAX_ITEMS] as const;
   const DEFAULT_SIZE = 10;
   // el backend topa el limit de /stats/top-* en 200 (routes/stats/_shared.ts)
   const CANDIDATE_LIMIT = 200;
@@ -86,24 +87,16 @@
   const isEntityType = (v: unknown): v is EntityType => v === 'track' || v === 'album' || v === 'artist';
 
   // las listas vivieron unas horas sólo en localStorage (`sis:favourites:<tipo>:<lectura>:
-  // <periodo>`, 2026-11-27): se suben una vez, salvo que la cuenta ya tenga esa lista (otro
-  // dispositivo llegó antes, y su versión manda), y se borran de aquí
-  async function migrateLocalLists() {
-    const legacy = Object.keys(localStorage).flatMap((key) => {
-      const [, , tab, basis, spanKeyText] = key.split(':');
-      const parsed = parseSpan(spanKeyText);
-      return key.startsWith(`${STORAGE_PREFIX}:`) && isEntityType(tab) && isFavouriteBasis(basis) && parsed
-        ? [{ key, tab, basis, span: spanKey(parsed) }]
-        : [];
-    });
-    await Promise.all(legacy.map(async ({ key, tab, basis, span }) => {
-      try {
-        const items = JSON.parse(localStorage.getItem(key) ?? '[]') as { id?: unknown }[];
-        const ids = Array.isArray(items) ? items.map((i) => i?.id).filter((id): id is string => typeof id === 'string') : [];
-        if (ids.length && !(await api.favouriteList(tab, basis, span))) await api.saveFavouriteList(tab, basis, span, ids);
-        localStorage.removeItem(key);
-      } catch { /* sin red se reintenta en la próxima visita */ }
-    }));
+  // <periodo>`, 2026-11-27). Se descartan sin subirlas (Juan pidió empezar de cero): si se
+  // subieran, cada dispositivo que no hubiese abierto el generador desde entonces
+  // devolvería a la cuenta las listas de pruebas. La configuración (`…:config`) se queda
+  function dropLocalLists() {
+    Object.keys(localStorage)
+      .filter((key) => {
+        const [, , tab, basis, spanKeyText] = key.split(':');
+        return key.startsWith(`${STORAGE_PREFIX}:`) && isEntityType(tab) && isFavouriteBasis(basis) && parseSpan(spanKeyText) !== null;
+      })
+      .forEach((key) => localStorage.removeItem(key));
   }
 
   // claves de la misma granularidad ordenan como texto ('2019-03' < '2026-11', '2010s' < '2020s')
@@ -111,6 +104,7 @@
     return spanKey(s) > spanKey(spanAs(CURRENT, s.granularity));
   }
 
+  dropLocalLists();
   const initial = readConfig();
   const metric: RankingMetric = getRankingMetric();
   // el puesto por escucha de cada elección (ajuste favouritesDefaultRank): aquí sale de los
@@ -127,8 +121,6 @@
   let loading = $state(false);
   let loadError = $state<string | null>(null);
   let me = $state<MeResponse | null>(null);
-  // la subida de las listas locales va antes de leer ninguna de la cuenta
-  let migrated = $state(false);
   // mientras llega la lista guardada no se edita: su respuesta pisaría lo que se tocase
   let listLoading = $state(true);
   let listError = $state<string | null>(null);
@@ -246,7 +238,6 @@
   // y trae la nueva con sus candidatos. todo dentro de untrack: lo que escribe (picks,
   // size, candidates) no debe relanzar el efecto
   $effect(() => {
-    if (!migrated) return;
     const req: ListRef = { tab, basis, span };
     untrack(() => {
       flushSave();
@@ -440,7 +431,6 @@
 
   onMount(() => {
     api.me().then((r) => { me = r; }).catch(() => { me = null; });
-    migrateLocalLists().finally(() => { migrated = true; });
     // salir de la página (navegación de la app) no espera a la pausa del guardado
     return flushSave;
   });

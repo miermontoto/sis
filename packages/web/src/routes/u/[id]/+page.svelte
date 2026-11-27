@@ -8,7 +8,9 @@
   import TrackList from '$lib/components/TrackList.svelte';
   import TopCollage from '$lib/components/TopCollage.svelte';
   import TimeRangeSelector from '$lib/components/TimeRangeSelector.svelte';
-  import FavouriteListCard from '$lib/components/FavouriteListCard.svelte';
+  import FavouriteListBlock from '$lib/components/FavouriteListBlock.svelte';
+  import { ENTITY_TYPES } from '$lib/components/EntityTypePicker.svelte';
+  import { FAVOURITE_NOUNS } from '$lib/utils/favourites';
   import ProfileRatings from '$lib/components/ProfileRatings.svelte';
   import { toastStore } from '$lib/stores/toast.svelte';
   import { canShare, publicHref, shareEntity } from '$lib/utils/share';
@@ -27,6 +29,11 @@
   // favoritos y valoraciones: no dependen del rango, así que se piden una vez por perfil
   let showcase = $state<ProfileShowcase | null>(null);
   let showcaseId = '';
+  // una tarjeta por tipo, en el orden fijo de la app; dentro, el orden del servidor
+  // (del periodo más reciente al más antiguo)
+  const favouriteGroups = $derived(ENTITY_TYPES
+    .map((type) => ({ type, lists: (showcase?.favourites ?? []).filter((l) => l.type === type) }))
+    .filter((g) => g.lists.length > 0));
   const showcaseCtrl = createFetchController();
 
 
@@ -219,11 +226,21 @@
       </section>
     {/if}
 
-    <!-- lo que el usuario eligió enseñar: sus listas del generador Favourites (medias,
-         como los collages de arriba) y sus valoraciones de álbum -->
-    {#each showcase?.favourites ?? [] as list (`${list.type}:${list.basis}:${list.span}`)}
-      <section class="detail-section detail-section--half">
-        <FavouriteListCard {list} />
+    <!-- lo que el usuario eligió enseñar: sus listas del generador Favourites, agrupadas
+         en una tarjeta por tipo, y sus valoraciones de álbum -->
+    {#each favouriteGroups as group (group.type)}
+      <section class="detail-section">
+        <div class="card">
+          <div class="section-header">
+            <h3 class="section-title">Favourite {FAVOURITE_NOUNS[group.type]}</h3>
+            <span class="fav-group-count">{group.lists.length} {group.lists.length === 1 ? 'list' : 'lists'}</span>
+          </div>
+          <div class="fav-blocks">
+            {#each group.lists as list (`${list.basis}:${list.span}`)}
+              <FavouriteListBlock {list} />
+            {/each}
+          </div>
+        </div>
       </section>
     {/each}
 
@@ -298,4 +315,20 @@
     margin-bottom: 1.5rem;
   }
 
+
+  /* listas de un mismo tipo: a pares desde 1024px, el mismo umbral que las medias de
+     .section-grid (por debajo el collage se queda en celdas ilegibles) */
+  .fav-blocks {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--detail-gap);
+  }
+  @media (min-width: 1024px) {
+    .fav-blocks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  .fav-group-count {
+    font-family: var(--font-mono);
+    font-size: var(--fs-sm);
+    color: var(--text-muted);
+  }
 </style>

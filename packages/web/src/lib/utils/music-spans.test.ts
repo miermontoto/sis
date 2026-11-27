@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { DatabaseSync } from 'node:sqlite';
-import { parseSpan, spanKey, spanAs, shiftSpan, releaseBounds, spanDates } from '@sis/shared';
+import { parseSpan, spanKey, spanAs, shiftSpan, releaseBounds, spanDates, compareSpansDesc } from '@sis/shared';
 import type { MusicSpan } from '@sis/shared';
 
 // la verdad es la comparación de texto de sqlite, la misma que hace el filtro `released`
@@ -87,5 +87,13 @@ describe('shiftSpan / spanAs', () => {
     expect(spanKey(spanAs(month(2017, 5), 'year'))).toBe('2017');
     expect(spanKey(spanAs(year(2017), 'month', 8))).toBe('2017-08');
     expect(spanKey(spanAs(decade(2010), 'year'))).toBe('2010');
+  });
+});
+
+describe('compareSpansDesc', () => {
+  it('el periodo más reciente primero y, si acaban el mismo día, el más amplio delante', () => {
+    const keys = ['2019-03', '2010s', '2024-03', '2019', '2019-12', '1990s', '2024'];
+    const sorted = keys.map((k) => parseSpan(k)!).sort(compareSpansDesc).map(spanKey);
+    expect(sorted).toEqual(['2024', '2024-03', '2010s', '2019', '2019-12', '2019-03', '1990s']);
   });
 });

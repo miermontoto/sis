@@ -1,14 +1,15 @@
 <script lang="ts">
-  // una lista del generador Favourites en el perfil: rótulo, cómo se lee el periodo y los
-  // ítems en el orden que eligió su dueño. Los cinco primeros van en el mismo collage que
-  // los tops del perfil (dos listas comparten fila) y el resto en filas, plegadas. Sólo
-  // lectura: la lista se edita en el generador
+  // una lista del generador Favourites dentro de la tarjeta de su tipo en el perfil
+  // ("Favourite albums" agrupa las de álbumes): el periodo como cabecera, cómo se lee
+  // (lanzamiento o escucha) y los ítems en el orden que eligió su dueño. Los cinco
+  // primeros van en el mismo collage que los tops del perfil y el resto en filas,
+  // plegadas. Sólo lectura: la lista se edita en el generador
   import { parseSpan, type FavouriteList } from '@sis/shared';
   import TopCollage from './TopCollage.svelte';
   import TrackItem from './TrackItem.svelte';
   import { toPlural } from './EntityTypePicker.svelte';
   import { fromTopItem, type LibraryItem } from '$lib/utils/library-items';
-  import { basisLine, defaultRankLabel, favouritesTitle } from '$lib/utils/favourites';
+  import { basisLine, defaultRankLabel, spanLabel } from '$lib/utils/favourites';
 
   // los que caben en el collage (uno grande y cuatro pequeños)
   const COLLAGE_SIZE = 5;
@@ -28,12 +29,12 @@
 </script>
 
 {#if span && items.length > 0}
-  <div class="card">
-    <div class="section-header">
-      <h3 class="section-title">{favouritesTitle(list.type, span)}</h3>
+  <div class="fav-block">
+    <div class="fav-head" title={basisLine(list.basis, span)}>
+      <span class="fav-period">{spanLabel(span)}</span>
+      <span class="fav-basis">{list.basis === 'released' ? 'released' : 'played'}</span>
       <span class="fav-count">{items.length}</span>
     </div>
-    <p class="fav-basis">{basisLine(list.basis, span)}</p>
     <TopCollage items={items.slice(0, COLLAGE_SIZE).map((item, i) => ({
       href: hrefOf(item),
       rank: i + 1,
@@ -73,20 +74,33 @@
 {/if}
 
 <style>
-  .fav-count {
-    font-family: var(--font-mono);
-    font-size: var(--fs-sm);
-    color: var(--text-muted);
-    flex-shrink: 0;
+  .fav-block { min-width: 0; }
+  /* cabecera del bloque: el periodo manda, la lectura y el recuento van en muted */
+  .fav-head {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    margin-bottom: 0.6rem;
   }
-  .section-title {
+  .fav-period {
+    font-size: var(--fs-md);
+    font-weight: 600;
+    color: var(--text);
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   .fav-basis {
-    margin: -0.4rem 0 0.75rem;
+    font-family: var(--font-mono);
+    font-size: var(--fs-xs);
+    letter-spacing: var(--track-wide);
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+  .fav-count {
+    margin-left: auto;
+    font-family: var(--font-mono);
     font-size: var(--fs-sm);
     color: var(--text-muted);
   }

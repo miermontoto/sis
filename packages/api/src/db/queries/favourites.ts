@@ -4,7 +4,7 @@ import { formatTopAlbumRow, formatTopArtistRow, formatTopTrackRows } from './for
 import { getEntityMergeGroup } from './merge.js';
 import { getTopEntities } from './entity.js';
 import { canNameAlbum } from './collections.js';
-import { parseSpan, releaseBounds, spanDates } from '@sis/shared';
+import { compareSpansDesc, parseSpan, releaseBounds, spanDates } from '@sis/shared';
 import type { EntityType, FavouriteBasis, FavouriteList, FavouritePick, ProfileRating } from '@sis/shared';
 
 // listas del generador Favourites y valoraciones de álbum, tal como las enseña el perfil.
@@ -15,6 +15,17 @@ import type { EntityType, FavouriteBasis, FavouriteList, FavouritePick, ProfileR
 const NO_STATS = { play_count: 0, total_ms: 0 };
 // hasta dónde se busca el puesto por defecto de un favorito: más abajo sale sin puesto
 const DEFAULT_RANK_DEPTH = 1000;
+// orden de las listas en el perfil: por tipo (el orden fijo de la app), después por
+// periodo y, para el mismo periodo, la de lanzamiento delante
+const TYPE_ORDER: Record<EntityType, number> = { track: 0, album: 1, artist: 2 };
+const BASIS_ORDER: Record<FavouriteBasis, number> = { released: 0, listened: 1 };
+
+function compareLists(a: FavouriteList, b: FavouriteList): number {
+  const [sa, sb] = [parseSpan(a.span), parseSpan(b.span)];
+  return TYPE_ORDER[a.type] - TYPE_ORDER[b.type]
+    || (sa && sb ? compareSpansDesc(sa, sb) : Number(!sa) - Number(!sb))
+    || BASIS_ORDER[a.basis] - BASIS_ORDER[b.basis];
+}
 const NO_RANK_CHANGE = { rankChange: null, previousRank: null, isNew: false };
 
 interface FavouriteRow {
@@ -61,14 +72,15 @@ export function getFavouriteList(db: Db, userId: number, type: EntityType, basis
   return groupLists(db, rows, userId)[0] ?? null;
 }
 
-/** Todas las listas del usuario, la última que tocó primero. */
+/** Todas las listas del usuario agrupadas como las enseña el perfil: por tipo, y dentro
+ *  de cada tipo del periodo más reciente al más antiguo (ver compareLists). */
 export function getFavouriteLists(db: Db, userId: number): FavouriteList[] {
   const rows = db.all(sql`
     SELECT item_type, basis, span, item_id, updated_at FROM favourite_items
     WHERE user_id = ${userId}
-    ORDER BY updated_at DESC, item_type, basis, span, position
+    ORDER BY item_type, basis, span, position
   `) as FavouriteRow[];
-  return groupLists(db, rows, userId);
+  return groupLists(db, rows, userId).sort(compareLists);
 }
 
 /** Las listas del usuario en las que está la entidad, con su puesto: los accolades del

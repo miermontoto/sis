@@ -98,7 +98,7 @@ export { periodForDate, periodBounds, adjacentPeriod, isClosedPeriod, isGranular
 export type { PeriodBounds, PeriodCalendar } from './periods.js';
 
 // mes, año o década del generador Favourites: por lanzamiento o por escucha
-export { parseSpan, spanKey, spanAs, shiftSpan, releaseBounds, spanDates, DECADE_YEARS } from './music-spans.js';
+export { parseSpan, spanKey, spanAs, shiftSpan, releaseBounds, spanDates, compareSpansDesc, DECADE_YEARS } from './music-spans.js';
 export type { MusicSpan, SpanGranularity, ReleaseBounds } from './music-spans.js';
 
 // listas de favoritos y valoraciones que enseña el perfil
