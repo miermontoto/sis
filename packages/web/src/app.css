@@ -76,6 +76,8 @@
   --detail-gap: 1.5rem;
   /* separación entre filas de .track-list: las filas live la cancelan para pegarse */
   --track-list-gap: 0.5rem;
+  /* hueco entre las líneas de texto del hero de detalle (título, subtítulo, meta) */
+  --hero-line-gap: 0.5rem;
   /* densidad: relleno de .card y la fila de lista (.track-item: relleno, hueco entre
      columnas y carátula). el layout móvil los redefine abajo, no cada componente */
   --card-pad: 1.25rem;
@@ -1378,9 +1380,22 @@ a.track-item {
   border-radius: 50%;
 }
 
+/* cabecera del hero: el hueco entre líneas es SUYO (gap) y ninguna línea trae margen propio.
+   Todas comparten un interlineado corto (el título, más corto aún) para que el hueco visible
+   no dependa del tamaño de letra de cada una: con un margen por línea y el 1.6 heredado salían
+   22/17/16px entre título, subtítulo y meta en escritorio, y una meta partida se leía como
+   líneas sueltas */
+.detail-header-info {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hero-line-gap);
+  line-height: 1.3;
+}
+
 .detail-header-info h1 {
   font-size: var(--fs-display);
   font-weight: 700;
+  line-height: 1.2;
   word-break: break-word;
 }
 
@@ -1394,11 +1409,9 @@ a.track-item {
 
 .detail-subtitle {
   color: var(--text-muted);
-  margin-top: 0.25rem;
 }
 
 .detail-album {
-  margin-top: 0.25rem;
   font-size: var(--fs-md);
 }
 
@@ -1409,7 +1422,6 @@ a.track-item {
 .detail-meta-line {
   font-size: var(--fs-md);
   color: var(--text-muted);
-  margin: 0.15rem 0 0;
 }
 
 /* cifra de la valoración del álbum (★4): enlaza a su sección, sin pintarse como enlace */
@@ -2238,6 +2250,7 @@ a.like-popover-item-link:hover { background: var(--bg-hover); }
     --row-gap: 0.75rem;
     --row-art: 44px;
     --track-list-gap: 0.125rem;
+    --hero-line-gap: 0.25rem;
   }
 
   /* la cifra de la fila a tamaño de subtítulo: a 16px bold "23.213 min" eran ~100px */
@@ -2307,26 +2320,12 @@ a.like-popover-item-link:hover { background: var(--bg-hover); }
     height: 88px;
   }
 
-  /* líneas del texto del hero: el hueco entre ellas lo pone la cabecera y todas comparten un
-     interlineado corto, así el hueco visible sale igual entre título, artistas y cifras, y una
-     línea partida se lee como un bloque. Con un margen por línea y el 1.6 heredado el hueco
-     dependía del tamaño de letra de cada una y la meta partida parecían tres líneas sueltas.
-     Sólo en móvil: el escritorio conserva sus huecos (ver CLAUDE.md, Hero de detalle) */
   .detail-header-info {
     min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-    line-height: 1.3;
-  }
-
-  .detail-header-info > * {
-    margin: 0;
   }
 
   .detail-header-info h1 {
     font-size: var(--fs-lg);
-    line-height: 1.2;
   }
 
   .detail-subtitle {
