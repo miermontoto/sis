@@ -129,7 +129,7 @@
       <div class="detail-header-info">
         <h1>{displayName}</h1>
         {#if profile.nowPlaying}
-          <p class="profile-np">
+          <p class="detail-subtitle profile-np">
             <span class="live-dot"></span>
             {profile.nowPlaying.name} — {profile.nowPlaying.artists}
           </p>
@@ -263,13 +263,12 @@
     object-fit: cover;
   }
 
+  /* color y hueco los pone .detail-subtitle, como el subtítulo de cualquier hero */
   .profile-np {
     display: flex;
     align-items: center;
     gap: 0.4rem;
-    color: var(--text-muted);
     font-size: var(--fs-md);
-    margin-top: 0.25rem;
   }
 
   .profile-actions {
