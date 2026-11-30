@@ -200,7 +200,6 @@
   .changes-empty {
     font-size: var(--fs-sm);
     color: var(--text-muted, #666);
-    margin: 0;
   }
 
   .changes-list {

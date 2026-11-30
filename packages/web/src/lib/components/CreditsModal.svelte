@@ -237,7 +237,6 @@
     justify-content: space-between;
   }
   .credits-header h3 {
-    margin: 0;
     font-size: var(--fs-base);
   }
   .credits-close {

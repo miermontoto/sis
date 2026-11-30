@@ -385,23 +385,27 @@
         <!-- el scan no depende de haber mergeado álbumes: un álbum suelto puede tener
              duplicados del mismo tema entre sus propias pistas -->
         {#if entityType === 'album'}
-          <button class="merge-remerge-btn" onclick={loadRemergePreview} disabled={remergeLoading}>
-            {remergeLoading ? 'Scanning...' : 'Scan for duplicate tracks'}
-          </button>
+          <div class="merge-inset">
+            <button class="merge-remerge-btn" onclick={loadRemergePreview} disabled={remergeLoading}>
+              {remergeLoading ? 'Scanning...' : 'Scan for duplicate tracks'}
+            </button>
+          </div>
         {/if}
 
         {#if loading}
           <div class="merge-loading"><div class="spinner"></div></div>
         {:else if pool.length > 0}
           <div class="merge-section-title">{searchQuery.length > 0 ? 'Search results' : (showOnlySimilar ? 'Suggested matches' : 'Available to merge')}</div>
-          <input
-            class="merge-search"
-            type="text"
-            placeholder={labels.placeholder}
-            bind:value={searchQuery}
-            autocomplete="off"
-            spellcheck="false"
-          />
+          <div class="merge-inset">
+            <input
+              class="merge-search"
+              type="text"
+              placeholder={labels.placeholder}
+              bind:value={searchQuery}
+              autocomplete="off"
+              spellcheck="false"
+            />
+          </div>
           {#if matches.length === 0}
             <div class="merge-empty">
               {searchQuery.length > 0 ? 'No matches found' : labels.noSuggested}
@@ -628,7 +632,6 @@
   }
 
   .merge-header h3 {
-    margin: 0;
     font-size: var(--fs-base);
     font-weight: 600;
   }
@@ -715,9 +718,12 @@
     color: var(--text-muted);
   }
 
+  /* un control suelto entre secciones, con el sangrado lateral del modal */
+  .merge-inset {
+    padding: 0.4rem 1.25rem;
+  }
   .merge-search {
-    width: calc(100% - 2.5rem);
-    margin: 0.4rem 1.25rem;
+    width: 100%;
     padding: 0.45rem 0.7rem;
     background: var(--bg);
     border: 1px solid var(--border);
@@ -1026,8 +1032,7 @@
 
   .merge-remerge-btn {
     display: block;
-    width: calc(100% - 2.5rem);
-    margin: 0.4rem 1.25rem;
+    width: 100%;
     padding: 0.4rem 0.7rem;
     background: transparent;
     border: 1px dashed var(--border);

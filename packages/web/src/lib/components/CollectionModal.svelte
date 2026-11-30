@@ -314,7 +314,6 @@
     justify-content: space-between;
   }
   .col-header h3 {
-    margin: 0;
     font-size: var(--fs-base);
   }
   .col-close {
@@ -353,7 +352,6 @@
   .col-hint {
     font-size: var(--fs-sm);
     color: var(--text-muted);
-    margin: 0;
   }
   .col-error {
     font-size: var(--fs-sm);

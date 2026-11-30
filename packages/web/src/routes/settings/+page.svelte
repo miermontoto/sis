@@ -1790,7 +1790,8 @@
   }
 
   @media (max-width: 768px) {
-    .pref-row {
+    /* las apiladas (--stack) ya van en columna y estiran su control al ancho de la fila */
+    .pref-row:not(.pref-row--stack) {
       flex-direction: column;
       align-items: flex-start;
       gap: 0.75rem;

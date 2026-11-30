@@ -268,10 +268,11 @@
     display: flex;
     flex-direction: column;
   }
+  /* la línea, sangrada: el relleno lateral es de la propia pieza y el fondo sólo pinta el contenido */
   .user-menu-sep {
     height: 1px;
-    margin-inline: 0.35rem;
-    background: var(--fg-a05);
+    padding-inline: 0.35rem;
+    background: var(--fg-a05) content-box;
   }
 
   .user-menu-item--danger {

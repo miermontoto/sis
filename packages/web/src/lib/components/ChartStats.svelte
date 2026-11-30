@@ -203,7 +203,6 @@
     -webkit-appearance: none;
     appearance: none;
     text-align: center;
-    margin: 0;
     transition: border-color 0.08s, background 0.08s;
   }
   button.cs-badge--clickable:hover,

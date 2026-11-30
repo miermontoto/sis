@@ -397,7 +397,6 @@
     border-bottom: 1px solid var(--border);
   }
   .concert-header h3 {
-    margin: 0;
     font-size: var(--fs-base);
     font-weight: 600;
   }

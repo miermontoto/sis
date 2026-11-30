@@ -59,6 +59,7 @@
     display: flex;
     flex-direction: column;
     align-items: center;
+    gap: 0.25rem;
     min-width: 0;
     text-decoration: none;
     color: var(--text-muted);
@@ -89,7 +90,6 @@
     width: 100%;
     display: flex;
     align-items: flex-end;
-    margin: 0.25rem 0;
   }
   .week-bar {
     display: block;

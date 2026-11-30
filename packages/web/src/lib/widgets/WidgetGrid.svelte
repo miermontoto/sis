@@ -312,7 +312,6 @@
   }
   /* cabecera de sección: un nivel por encima de los títulos de los widgets */
   .wsec-header {
-    margin: 0;
     font: inherit;
   }
   .wsec-toggle {

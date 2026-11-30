@@ -453,9 +453,10 @@ a:hover {
   text-align: left;
 }
 
-/* la etiqueta crece y deja el chevron al final de la fila */
+/* la etiqueta crece y deja el chevron al final de la fila (a la izquierda: va en un botón) */
 .sidebar-nav-label {
   flex: 1;
+  text-align: left;
 }
 
 .sidebar-nav-chevron {
@@ -1216,9 +1217,11 @@ a.track-item {
   color: var(--text-muted);
 }
 
-/* la identidad crece y deja los puntos del menú al final del badge */
+/* la identidad crece y deja los puntos del menú al final del badge; alineada a la izquierda,
+   que un botón centra su texto */
 .sidebar-user-info {
   flex: 1;
+  text-align: left;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -1326,6 +1329,14 @@ a.track-item {
   color: var(--text-muted);
 }
 
+/* spinner y, si lo hay, su texto: centrados y apilados por el contenedor */
+.loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+}
+
 .spinner {
   width: 32px;
   height: 32px;
@@ -1333,7 +1344,9 @@ a.track-item {
   border-top-color: var(--accent);
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
-  margin: 0 auto;
+  /* en línea: lo centra el text-align de su contenedor, como cualquier contenido */
+  display: inline-block;
+  vertical-align: middle;
 }
 
 /* detail pages */
@@ -2581,7 +2594,8 @@ html.native-tabrail :is(.sidebar-search, .mobile-header) {
   width: calc((100% - var(--list-cols-gap)) / 2);
 }
 .w-empty {
-  margin: auto 0;
+  flex: 1;
+  align-content: center;
   color: var(--text-muted);
   font-size: var(--fs-sm);
   line-height: 1.45;

@@ -504,7 +504,4 @@
     flex-wrap: wrap;
     gap: 0.5rem;
   }
-  .chart-header h3 {
-    margin: 0;
-  }
 </style>

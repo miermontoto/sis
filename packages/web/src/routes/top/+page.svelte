@@ -1132,6 +1132,12 @@
     position: relative;
   }
 
+  /* el spinner de la página siguiente, centrado */
+  .scroll-sentinel {
+    display: flex;
+    justify-content: center;
+  }
+
   .chart-controls {
     position: absolute;
     top: 0.5rem;

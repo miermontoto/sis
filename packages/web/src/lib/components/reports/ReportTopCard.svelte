@@ -46,12 +46,14 @@
   {:else}
     <div class="report-top-img report-top-img--empty" class:report-top-img--round={round}></div>
   {/if}
-  <span class="report-top-name">{name}</span>
-  <!-- siempre en el flujo: sin subtítulo la tarjeta sería más baja que sus vecinas -->
-  <span class="report-top-sub">{sub}</span>
-  <span class="report-top-value">
-    <MetricMeta {playCount} {totalMs} {metric} />
-    <RankChange {rankChange} {isNew} {isReentry} />
+  <span class="report-top-text">
+    <span class="report-top-name">{name}</span>
+    <!-- siempre en el flujo: sin subtítulo la tarjeta sería más baja que sus vecinas -->
+    <span class="report-top-sub">{sub}</span>
+    <span class="report-top-value">
+      <MetricMeta {playCount} {totalMs} {metric} />
+      <RankChange {rankChange} {isNew} {isReentry} />
+    </span>
   </span>
 </a>
 
@@ -61,10 +63,19 @@
     flex-direction: column;
     align-items: center;
     text-align: center;
-    gap: 0.4rem;
+    gap: 0.65rem;
     color: inherit;
     text-decoration: none;
     transition: border-color 0.05s;
+  }
+  /* nombre, subtítulo y cifra: más juntos entre sí que la imagen */
+  .report-top-text {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.4rem;
+    max-width: 100%;
+    min-width: 0;
   }
   .report-top-card:hover {
     border-color: var(--accent);
@@ -76,7 +87,6 @@
     object-fit: cover;
     border-radius: var(--radius);
     background: var(--border);
-    margin: 0.25rem 0;
   }
   .report-top-img--round { border-radius: 50%; }
   .report-top-name {

@@ -160,7 +160,9 @@
       {/if}
 
       <div class="relate-section-title">Add a relation</div>
-      <input class="relate-search" type="text" placeholder="Search all artists..." bind:value={search} />
+      <div class="relate-inset">
+        <input class="relate-search" type="text" placeholder="Search all artists..." bind:value={search} />
+      </div>
 
       {#if loading && suggestions.length === 0}
         <div class="relate-empty">Loading...</div>
@@ -222,7 +224,6 @@
     border-bottom: 1px solid var(--border);
   }
   .relate-header h3 {
-    margin: 0;
     font-size: var(--fs-base);
     font-weight: 600;
   }
@@ -295,9 +296,12 @@
     color: var(--text-muted);
   }
 
+  /* el buscador con el sangrado lateral del modal, que pone su contenedor */
+  .relate-inset {
+    padding: 0.4rem 1.25rem;
+  }
   .relate-search {
-    width: calc(100% - 2.5rem);
-    margin: 0.4rem 1.25rem;
+    width: 100%;
     padding: 0.45rem 0.7rem;
     background: var(--bg);
     border: 1px solid var(--border);

@@ -96,7 +96,6 @@
     color: var(--text-muted);
   }
   .wsf-empty {
-    margin: 0;
     color: var(--text-muted);
     font-size: var(--fs-sm);
   }

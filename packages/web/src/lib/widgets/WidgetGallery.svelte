@@ -162,7 +162,6 @@
     font-size: var(--fs-lg);
   }
   .wg-desc {
-    margin: 0;
     color: var(--text-muted);
     font-size: var(--fs-sm);
     line-height: 1.45;
@@ -177,15 +176,16 @@
     min-height: 12rem;
     display: flex;
     justify-content: center;
+    /* centrada si cabe; si no (un tall), arriba y con scroll: safe no la deja salirse */
+    align-items: flex-start;
+    align-items: safe center;
     padding: 1rem 0;
     border-radius: var(--radius);
     background: var(--fg-a03);
     overflow-y: auto;
   }
-  /* centrada si cabe; si no (un tall), arriba y con scroll */
   .wg-preview-card {
     flex-shrink: 0;
-    margin: auto 0;
   }
   .wg-actions {
     display: flex;

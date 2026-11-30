@@ -263,10 +263,12 @@
   /* el título y su recuento en una fila con su hueco */
   .merge-title {
     display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
-    gap: 0.5rem;
+    column-gap: 0.5rem;
   }
   .merge-count {
+    white-space: nowrap;
     font-size: var(--fs-md);
     font-weight: 400;
     text-transform: none;
@@ -293,7 +295,6 @@
 
   .merge-groups {
     list-style: none;
-    margin: 0;
     padding: 0;
     display: flex;
     flex-direction: column;

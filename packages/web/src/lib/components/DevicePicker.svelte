@@ -263,6 +263,5 @@
     width: 18px;
     height: 18px;
     border-width: 2px;
-    margin: 0 auto;
   }
 </style>

@@ -123,6 +123,5 @@
     width: 20px;
     height: 20px;
     border-width: 2px;
-    margin: 0;
   }
 </style>

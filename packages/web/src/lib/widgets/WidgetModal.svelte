@@ -76,9 +76,6 @@
     gap: 1rem;
     padding: 0.9rem 1rem 0;
   }
-  .wm-header .section-title {
-    margin: 0;
-  }
   .wm-close {
     background: none;
     border: none;

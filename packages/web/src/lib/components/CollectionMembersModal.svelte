@@ -133,7 +133,6 @@
     gap: 0.5rem;
   }
   .cm-header h3 {
-    margin: 0;
     font-size: var(--fs-base);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -151,7 +150,6 @@
   .cm-empty {
     font-size: var(--fs-sm);
     color: var(--text-muted);
-    margin: 0;
   }
   .cm-error {
     font-size: var(--fs-sm);

@@ -638,7 +638,6 @@
     color: var(--text-muted);
   }
   .vs-empty {
-    margin: 0;
     padding: 1rem 0;
     font-size: var(--fs-md);
     color: var(--text-muted);

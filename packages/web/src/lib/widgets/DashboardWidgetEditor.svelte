@@ -90,7 +90,6 @@
   }
   .dwe-list {
     list-style: none;
-    margin: 0;
     padding: 0;
     display: flex;
     flex-direction: column;
@@ -148,7 +147,6 @@
   }
   .dwe-actions a.range-btn { text-decoration: none; }
   .dwe-empty {
-    margin: 0;
     color: var(--text-muted);
     font-size: var(--fs-sm);
   }

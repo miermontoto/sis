@@ -374,7 +374,6 @@
   }
 
   .concert-notes {
-    margin: 0;
     font-size: var(--fs-md);
     line-height: 1.5;
     white-space: pre-wrap;

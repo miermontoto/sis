@@ -482,7 +482,6 @@
 
   .hint-text {
     padding: 0.2rem 1.25rem;
-    margin: 0;
     font-size: var(--fs-sm);
     color: var(--text-muted);
   }

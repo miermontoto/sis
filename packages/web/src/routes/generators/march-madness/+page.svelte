@@ -902,7 +902,6 @@
   .hint {
     color: var(--text-muted);
     font-size: var(--fs-md);
-    margin: 0;
     line-height: 1.5;
   }
 
