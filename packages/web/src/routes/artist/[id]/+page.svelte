@@ -423,7 +423,7 @@
           onUploadBackground={handleBackgroundUpload}
         />
         <div class="detail-header-info">
-          <h1>{d.artist.name}{#if nowPlayingStore.isLive('artist', artistId)} <span class="live-badge"><span class="live-dot"></span> Live</span>{/if}{#if mergedInto}<AliasBadge entityType="artist" target={mergedInto} />{/if}</h1>
+          <h1>{d.artist.name}{#if nowPlayingStore.isLive('artist', artistId)}<span class="live-badge"><span class="live-dot"></span> Live</span>{/if}{#if mergedInto}<AliasBadge entityType="artist" target={mergedInto} />{/if}</h1>
         </div>
       </div>
       <div class="hero-actions">

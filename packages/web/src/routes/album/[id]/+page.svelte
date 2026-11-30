@@ -510,7 +510,7 @@
       <div class="detail-header-info">
         <!-- una colección del barrido de álbumes que vienen ES ese álbum hasta que sale -->
         {#if collectionId !== null}<div class="data-label">{data.upcoming ? 'Upcoming album' : 'Collection'}</div>{/if}
-        <h1>{data.album.name}{#if nowPlayingStore.isLive('album', albumId)} <span class="live-badge"><span class="live-dot"></span> Live</span>{/if}{#if mergedInto}<AliasBadge entityType="album" target={mergedInto} />{/if}</h1>
+        <h1>{data.album.name}{#if nowPlayingStore.isLive('album', albumId)}<span class="live-badge"><span class="live-dot"></span> Live</span>{/if}{#if mergedInto}<AliasBadge entityType="album" target={mergedInto} />{/if}</h1>
         <p class="detail-subtitle">
           {#each data.artists as artist, i}
             <a href="/artist/{artist.id}">{artist.name}</a>{#if i < data.artists.length - 1}{', '}{/if}
@@ -528,9 +528,9 @@
             {#if data.rating}
               {@const ratingTitle = `Your rating: ${data.rating.rating}/${ALBUM_RATING_MAX}`}
               {#if sectionShown('review')}
-                <a class="meta-stat meta-rating" href="#{REVIEW_ANCHOR}" title={ratingTitle}><IconStar size={12} filled />{data.rating.rating}</a>
+                <a class="meta-stat meta-rating" href="#{REVIEW_ANCHOR}" title={ratingTitle}><span class="icon-text"><IconStar size={12} filled />{data.rating.rating}</span></a>
               {:else}
-                <span class="meta-stat meta-rating" title={ratingTitle}><IconStar size={12} filled />{data.rating.rating}</span>
+                <span class="meta-stat meta-rating" title={ratingTitle}><span class="icon-text"><IconStar size={12} filled />{data.rating.rating}</span></span>
               {/if}
             {/if}
           </p>

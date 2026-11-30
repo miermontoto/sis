@@ -119,7 +119,7 @@
       </a>
     {/if}
     <div class="detail-header-info">
-      <h1><a class="nps-title" href="/track/{track.id}">{track.name}</a> <span class="live-badge"><span class="live-dot"></span> Live</span></h1>
+      <h1><a class="nps-title" href="/track/{track.id}">{track.name}</a><span class="live-badge"><span class="live-dot"></span> Live</span></h1>
       <p class="detail-subtitle">
         {#each track.artists as artist, i (artist.id)}
           <a href="/artist/{artist.id}">{artist.name}</a>{#if i < track.artists.length - 1}{', '}{/if}
