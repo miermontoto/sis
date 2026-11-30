@@ -94,48 +94,60 @@
     <ol class="guide-steps">
       <li>
         <h3>Create a Spotify app</h3>
-        <p>
-          In the <a href={LINKS.spotifyDashboard} target="_blank" rel="noopener">Spotify developer dashboard</a>,
-          create an app that uses the Web API and add <code>{callbackUrl}</code> as its redirect URI, with
-          your address instead of {exampleHost}. Keep its client ID and client secret at hand. Then, under
-          User Management, add the name and Spotify email of each person who will sign in with Spotify.
-        </p>
+        <div class="guide-step-body">
+          <p>
+            In the <a href={LINKS.spotifyDashboard} target="_blank" rel="noopener">Spotify developer dashboard</a>,
+            create an app that uses the Web API and add <code>{callbackUrl}</code> as its redirect URI, with
+            your address instead of {exampleHost}. Keep its client ID and client secret at hand. Then, under
+            User Management, add the name and Spotify email of each person who will sign in with Spotify.
+          </p>
+        </div>
       </li>
       <li>
         <h3>Get sis and configure it</h3>
-        {@render code(CLONE)}
-        <p>Fill in these three lines of <code>.env</code>; every other setting in it is optional.</p>
-        {@render code(ENV)}
+        <div class="guide-step-body">
+          {@render code(CLONE)}
+          <p>Fill in these three lines of <code>.env</code>; every other setting in it is optional.</p>
+          {@render code(ENV)}
+        </div>
       </li>
       <li>
         <h3>Start it</h3>
-        {@render code(START)}
-        <p>
-          The first build compiles everything and takes a few minutes. sis answers on port {HOST_PORT} of the
-          host (change the mapping in <code>docker-compose.yml</code> if it is taken) and keeps its database in
-          the <code>sis-data</code> Docker volume.
-        </p>
+        <div class="guide-step-body">
+          {@render code(START)}
+          <p>
+            The first build compiles everything and takes a few minutes. sis answers on port {HOST_PORT} of the
+            host (change the mapping in <code>docker-compose.yml</code> if it is taken) and keeps its database in
+            the <code>sis-data</code> Docker volume.
+          </p>
+        </div>
       </li>
       <li>
         <h3>Publish it over https</h3>
-        <p>
-          Point your reverse proxy or tunnel for {exampleHost} at <code>http://localhost:{HOST_PORT}</code>.
-        </p>
+        <div class="guide-step-body">
+          <p>
+            Point your reverse proxy or tunnel for {exampleHost} at <code>http://localhost:{HOST_PORT}</code>.
+          </p>
+        </div>
       </li>
       <li>
         <h3>Sign in</h3>
-        <p>
-          Open your address and sign in with Spotify. The first account to sign in becomes the admin, and from
-          then on the instance is invite-only.
-        </p>
+        <div class="guide-step-body">
+          <p>
+            Open your address and sign in with Spotify. The first account to sign in becomes the admin, and from
+            then on the instance is invite-only.
+          </p>
+        </div>
       </li>
       <li>
         <h3>Invite people</h3>
-        <p>
-          In <a href="/settings?tab=account">Settings → Account</a> → User management, add each person by
-          Spotify user ID (the username on their Spotify account page) or Last.fm username. People who sign
-          in with Spotify also need to be in your Spotify app's User Management.
-        </p>
+        <div class="guide-step-body">
+          <p>
+            In <a href="/settings?tab=account">Settings → Account</a> → User management, add each person by
+            Spotify user ID (the username on their Spotify account page) or Last.fm username. People who sign
+            in with Spotify also need to be in your Spotify app's User Management.
+          </p>
+        </div>
       </li>
     </ol>
   </DocSection>
@@ -215,18 +227,21 @@
 <style>
   /* pasos numerados: el número en una celda mono con el acento, como el resto de cifras de sis */
   .guide-steps {
+    display: flex;
+    flex-direction: column;
+    gap: 1.75rem;
     padding: 0;
     list-style: none;
     counter-reset: guide-step;
   }
+  /* título y cuerpo del paso apilados; dentro del cuerpo manda el flujo de prosa de DocPage */
   .guide-steps > li {
     position: relative;
-    margin-bottom: 1.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
     padding-left: 2.6rem;
     counter-increment: guide-step;
-  }
-  .guide-steps > li:last-child {
-    margin-bottom: 0;
   }
   .guide-steps > li::before {
     content: counter(guide-step);
@@ -245,8 +260,13 @@
     color: var(--accent);
   }
   .guide-steps h3 {
-    margin: 0 0 0.4rem;
     line-height: 1.65rem;
+  }
+  /* los pasos son un bloque maquetado dentro de la prosa: fuera de los márgenes de prosa de
+     DocPage (platform) para h3 y li, que se sumarían al hueco de su columna */
+  .guide-steps > li,
+  .guide-steps h3 {
+    margin: 0;
   }
 
   /* aviso: lo que en las apps de la store depende de la instancia oficial */

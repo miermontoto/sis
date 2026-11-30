@@ -155,12 +155,15 @@
 {/if}
 
 <style>
-  /* small: el nº 1 a sangre, con la caption sobre un degradado */
+  /* small: el nº 1 a sangre, con la caption sobre un degradado. El cuerpo del widget
+     suelta su relleno para él: el sangrado lo decide el contenedor */
+  :global(.widget-body:has(> .top-lead)) {
+    padding: 0;
+  }
   .top-lead {
     position: relative;
     flex: 1;
     min-height: 0;
-    margin: calc(var(--widget-pad) * -1);
     display: flex;
     align-items: flex-end;
     text-decoration: none;
@@ -197,14 +200,12 @@
 
   .top-collage {
     flex-shrink: 0;
-    margin-bottom: 0.6rem;
   }
   /* el collage es un 2:1; en un slot que no lo es (medium, xl con cabecera) llena
      el hueco y las teselas dejan de ser cuadradas, que con object-fit no se nota */
   .top-collage--fill {
     flex: 1;
     min-height: 0;
-    margin-bottom: 0;
     display: flex;
   }
   .top-collage--fill :global(.collage) {

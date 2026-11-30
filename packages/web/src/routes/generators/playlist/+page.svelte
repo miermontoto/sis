@@ -474,7 +474,6 @@
     justify-content: space-between;
     gap: 0.75rem;
     padding: 0.75rem 1rem;
-    margin-bottom: 1rem;
     border: 1px solid var(--accent-a40);
     border-radius: var(--radius);
     background: var(--accent-a05);
@@ -487,7 +486,6 @@
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
     gap: 0.75rem;
-    margin-bottom: 1rem;
   }
   .strategy-card {
     display: flex;
@@ -529,7 +527,6 @@
     gap: 0.4rem;
   }
   .control-group--wide { flex-basis: 100%; }
-  .control-group :global(.time-range-selector) { margin-bottom: 0; }
   .group-label {
     font-family: var(--font-mono);
     font-size: var(--fs-xs);

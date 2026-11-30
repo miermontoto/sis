@@ -505,14 +505,17 @@
 
 <div class="workspace">
   <section class="card picks-card">
-    <div class="section-header">
-      <h2 class="section-title">{listTitle}</h2>
-      <span class="counter">{picks.length}/{size}</span>
+    <!-- la línea de lectura es el subtítulo del título: va pegada a él, no a la lista -->
+    <div class="picks-head">
+      <div class="section-header">
+        <h2 class="section-title">{listTitle}</h2>
+        <span class="counter">{picks.length}/{size}</span>
+      </div>
+      <p class="basis-line">
+        {basisLine}{basis === 'released' ? ', ranked over all your listening' : ''}
+        {#if profileHref && picks.length > 0}· <a href={profileHref}>shown on your profile</a>{/if}
+      </p>
     </div>
-    <p class="basis-line">
-      {basisLine}{basis === 'released' ? ', ranked over all your listening' : ''}
-      {#if profileHref && picks.length > 0}· <a href={profileHref}>shown on your profile</a>{/if}
-    </p>
 
     <div class="board-actions">
       <button class="ghost-btn" onclick={fill} disabled={locked || full || candidates.length === 0}>Fill from top</button>
@@ -637,7 +640,6 @@
 {/if}
 
 <style>
-  .sources { margin-bottom: 1rem; }
 
   /* arriba y no abajo: los grupos no miden lo mismo (el selector de periodo es más alto)
      y alineados por la base las etiquetas quedaban a alturas distintas */
@@ -715,8 +717,17 @@
     flex-shrink: 0;
   }
 
+  .picks-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--section-gap);
+  }
+  .picks-head {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
   .basis-line {
-    margin: -0.4rem 0 0.75rem;
     font-size: var(--fs-sm);
     color: var(--text-muted);
   }
@@ -728,7 +739,6 @@
     flex-wrap: wrap;
     gap: 0.4rem;
     align-items: center;
-    margin-bottom: 0.75rem;
   }
 
   .ghost-btn {
@@ -765,7 +775,6 @@
     padding: 0.5rem 0.8rem;
     color: var(--text-muted);
     font-size: var(--fs-sm);
-    margin-bottom: 0.75rem;
   }
   .notice--error { border-color: var(--danger-a30); color: var(--danger); }
 
@@ -895,7 +904,6 @@
   .mini-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
   .mini-btn:disabled { opacity: 0.3; cursor: default; }
 
-  .candidates-card :global(.picker) { margin-bottom: 0.75rem; }
 
   .cand-grid {
     display: grid;
@@ -956,7 +964,6 @@
   .cand-meta { font-family: var(--font-mono); font-size: var(--fs-2xs); color: var(--text-muted); }
 
   .preview-wrap {
-    margin-top: 1rem;
     display: flex;
     justify-content: center;
   }

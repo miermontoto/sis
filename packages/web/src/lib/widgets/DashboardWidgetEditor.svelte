@@ -24,27 +24,31 @@
 </script>
 
 <div class="dwe">
-  {#each sections as sec (sec.key)}
-    <div class="dwe-section">{sec.label}</div>
-    <ol class="dwe-list" aria-label={sec.label}>
-      {#each sec.slots as slot, i (slot.id)}
-        {@const types = slot.items.map(it => it.type)}
-        <li class="dwe-row">
-          <span class="dwe-name">
-            {#if types.length > 1}<span class="dwe-stack">Stack</span>{/if}
-            {label(types)}
-          </span>
-          <select class="dwe-size" aria-label="Size of {label(types)}" value={slot.size} onchange={(e) => dashboardStore.apply(l => resizeSlot(l, slot.id, e.currentTarget.value as typeof slot.size))}>
-            {#each commonSizes(slot.items) as s (s)}<option value={s}>{SIZE_LABELS[s]}</option>{/each}
-          </select>
-          <button type="button" class="dwe-icon" aria-label="Move {label(types)} up" title="Move up" disabled={i === 0} onclick={() => dashboardStore.apply(l => stepSlot(l, slot.id, -1))}>↑</button>
-          <button type="button" class="dwe-icon" aria-label="Move {label(types)} down" title="Move down" disabled={i === sec.slots.length - 1} onclick={() => dashboardStore.apply(l => stepSlot(l, slot.id, 1))}>↓</button>
-          <button type="button" class="dwe-icon" aria-label="Settings for {label(types)}" title="Settings" onclick={() => { editingSlotId = slot.id; }}>⚙</button>
-          <button type="button" class="dwe-icon dwe-icon--danger" aria-label="Remove {label(types)}" title="Remove" onclick={() => dashboardStore.apply(l => removeSlot(l, slot.id))}>×</button>
-        </li>
-      {/each}
-    </ol>
-  {/each}
+  <div class="dwe-sections">
+    {#each sections as sec (sec.key)}
+      <section class="dwe-group">
+        <div class="dwe-section">{sec.label}</div>
+        <ol class="dwe-list" aria-label={sec.label}>
+          {#each sec.slots as slot, i (slot.id)}
+            {@const types = slot.items.map(it => it.type)}
+            <li class="dwe-row">
+              <span class="dwe-name">
+                {#if types.length > 1}<span class="dwe-stack">Stack</span>{' '}{/if}
+                {label(types)}
+              </span>
+              <select class="dwe-size" aria-label="Size of {label(types)}" value={slot.size} onchange={(e) => dashboardStore.apply(l => resizeSlot(l, slot.id, e.currentTarget.value as typeof slot.size))}>
+                {#each commonSizes(slot.items) as s (s)}<option value={s}>{SIZE_LABELS[s]}</option>{/each}
+              </select>
+              <button type="button" class="dwe-icon" aria-label="Move {label(types)} up" title="Move up" disabled={i === 0} onclick={() => dashboardStore.apply(l => stepSlot(l, slot.id, -1))}>↑</button>
+              <button type="button" class="dwe-icon" aria-label="Move {label(types)} down" title="Move down" disabled={i === sec.slots.length - 1} onclick={() => dashboardStore.apply(l => stepSlot(l, slot.id, 1))}>↓</button>
+              <button type="button" class="dwe-icon" aria-label="Settings for {label(types)}" title="Settings" onclick={() => { editingSlotId = slot.id; }}>⚙</button>
+              <button type="button" class="dwe-icon dwe-icon--danger" aria-label="Remove {label(types)}" title="Remove" onclick={() => dashboardStore.apply(l => removeSlot(l, slot.id))}>×</button>
+            </li>
+          {/each}
+        </ol>
+      </section>
+    {/each}
+  </div>
   {#if layout.slots.length === 0}<p class="dwe-empty">No widgets.</p>{/if}
   <div class="dwe-actions">
     <button type="button" class="range-btn" onclick={() => { galleryOpen = true; }}>+ Add widget</button>
@@ -66,13 +70,23 @@
     flex-direction: column;
     gap: 0.75rem;
   }
+  /* secciones (etiqueta + su lista) más separadas entre sí que la etiqueta de su lista */
+  .dwe-sections {
+    display: flex;
+    flex-direction: column;
+    gap: 1.15rem;
+  }
+  .dwe-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
   .dwe-section {
     font-family: var(--font-mono);
     font-size: var(--fs-xs);
     text-transform: uppercase;
     letter-spacing: var(--track-wide);
     color: var(--text-muted);
-    margin-top: 0.4rem;
   }
   .dwe-list {
     list-style: none;
@@ -105,7 +119,6 @@
     text-transform: uppercase;
     letter-spacing: var(--track-wide);
     color: var(--accent);
-    margin-right: 0.35rem;
   }
   .dwe-size {
     background: var(--bg-card);

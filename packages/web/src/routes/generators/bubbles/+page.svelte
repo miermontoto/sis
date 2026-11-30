@@ -216,7 +216,6 @@
     flex-wrap: wrap;
     gap: 1.5rem;
     align-items: center;
-    margin-bottom: 1rem;
   }
 
   .control-group {
@@ -275,6 +274,9 @@
   }
 
   .bubble-tooltip {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
     position: fixed;
     z-index: 100;
     pointer-events: none;
@@ -295,7 +297,6 @@
   .tt-value {
     color: var(--text-muted);
     font-size: var(--fs-sm);
-    margin-top: 2px;
   }
 
   .empty {

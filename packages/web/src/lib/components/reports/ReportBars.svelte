@@ -31,18 +31,20 @@
   {#each items as item (item.key)}
     <div class="report-bar">
       <div class="report-bar-row">
-        <span class="report-bar-label">{item.label}</span>
-        {#if item.sublabel}
-          {#if item.sublabelHref}
-            <a class="report-bar-sub report-bar-sub--link" href={item.sublabelHref}>
-              {#if item.imageUrl}<img class="report-bar-art" class:report-bar-art--round={item.round} src={item.imageUrl} alt="" />{/if}
-              <span class="report-bar-sub-text">{item.sublabel}</span>
-            </a>
-          {:else}
-            <span class="report-bar-sub"><span class="report-bar-sub-text">{item.sublabel}</span></span>
+        <span class="report-bar-main">
+          <span class="report-bar-label">{item.label}</span>
+          {#if item.sublabel}
+            {#if item.sublabelHref}
+              <a class="report-bar-sub report-bar-sub--link" href={item.sublabelHref}>
+                {#if item.imageUrl}<img class="report-bar-art" class:report-bar-art--round={item.round} src={item.imageUrl} alt="" />{/if}
+                <span class="report-bar-sub-text">{item.sublabel}</span>
+              </a>
+            {:else}
+              <span class="report-bar-sub"><span class="report-bar-sub-text">{item.sublabel}</span></span>
+            {/if}
           {/if}
-        {/if}
-        {#if item.rankChange !== undefined}<RankChange rankChange={item.rankChange} isNew={item.isNew ?? false} />{/if}
+          {#if item.rankChange !== undefined}<RankChange rankChange={item.rankChange} isNew={item.isNew ?? false} />{/if}
+        </span>
         <span class="report-bar-value data-count">{item.valueLabel}</span>
       </div>
       <div class="report-bar-track"><div class="report-bar-fill" style:width="{(item.value / max) * PCT}%"></div></div>
@@ -55,6 +57,12 @@
     display: flex;
     flex-direction: column;
     gap: 0.6rem;
+  }
+  /* fila (etiqueta, cifra) y barra apiladas */
+  .report-bar {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
   }
   .report-bar-row {
     display: flex;
@@ -72,6 +80,13 @@
     flex-shrink: 0;
   }
   .report-bar-art--round { border-radius: 50%; }
+  .report-bar-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
   .report-bar-label {
     flex-shrink: 0;
     white-space: nowrap;
@@ -97,14 +112,12 @@
     white-space: nowrap;
   }
   .report-bar-value {
-    margin-left: auto;
     color: var(--text-muted);
     font-size: var(--fs-sm);
     white-space: nowrap;
   }
   .report-bar-track {
     height: 4px;
-    margin-top: 0.3rem;
     background: var(--bg-hover);
     border-radius: var(--radius);
     overflow: hidden;

@@ -529,7 +529,6 @@
 
   .vel-hidden-label {
     color: var(--text-muted);
-    margin-right: 0.15rem;
   }
 
   .vel-hidden-chip {

@@ -30,18 +30,21 @@
 
 {#if span && items.length > 0}
   <div class="fav-block">
-    <div class="fav-head" title={basisLine(list.basis, span)}>
-      <span class="fav-period">{spanLabel(span)}</span>
-      <span class="fav-basis">{list.basis === 'released' ? 'released' : 'played'}</span>
-      <span class="fav-count">{items.length}</span>
+    <!-- cabecera y collage: un grupo, más pegados entre sí que al resto -->
+    <div class="fav-main">
+      <div class="fav-head" title={basisLine(list.basis, span)}>
+        <span class="fav-period">{spanLabel(span)}</span>
+        <span class="fav-basis">{list.basis === 'released' ? 'released' : 'played'}</span>
+        <span class="fav-count">{items.length}</span>
+      </div>
+      <TopCollage items={items.slice(0, COLLAGE_SIZE).map((item, i) => ({
+        href: hrefOf(item),
+        rank: i + 1,
+        imageUrl: item.imageUrl,
+        name: item.name,
+        stat: [rankLabel(i), subtitleOf(item)].filter(Boolean).join(' · '),
+      }))} />
     </div>
-    <TopCollage items={items.slice(0, COLLAGE_SIZE).map((item, i) => ({
-      href: hrefOf(item),
-      rank: i + 1,
-      imageUrl: item.imageUrl,
-      name: item.name,
-      stat: [rankLabel(i), subtitleOf(item)].filter(Boolean).join(' · '),
-    }))} />
 
     {#if rest.length > 0}
       {#if expanded}
@@ -74,13 +77,13 @@
 {/if}
 
 <style>
-  .fav-block { min-width: 0; }
+  .fav-block { min-width: 0; display: flex; flex-direction: column; gap: 0.75rem; }
+  .fav-main { display: flex; flex-direction: column; gap: 0.6rem; }
   /* cabecera del bloque: el periodo manda, la lectura y el recuento van en muted */
   .fav-head {
     display: flex;
     align-items: baseline;
     gap: 0.5rem;
-    margin-bottom: 0.6rem;
   }
   .fav-period {
     font-size: var(--fs-md);
@@ -92,6 +95,7 @@
     white-space: nowrap;
   }
   .fav-basis {
+    flex: 1;
     font-family: var(--font-mono);
     font-size: var(--fs-xs);
     letter-spacing: var(--track-wide);
@@ -99,17 +103,15 @@
     color: var(--text-muted);
   }
   .fav-count {
-    margin-left: auto;
     font-family: var(--font-mono);
     font-size: var(--fs-sm);
     color: var(--text-muted);
   }
-  .fav-rest { margin-top: 0.75rem; }
   .fav-default-rank {
     font-family: var(--font-mono);
     font-size: var(--fs-xs);
     color: var(--text-muted);
     white-space: nowrap;
   }
-  .fav-more { margin-top: 0.75rem; }
+  .fav-more { align-self: flex-start; }
 </style>

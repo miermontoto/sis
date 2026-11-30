@@ -318,7 +318,7 @@
 <TimeRangeSelector value={range} onchange={setRange} {startDate} {endDate} ondatechange={setCustomDates} />
 
 {#if loading}
-  <div class="stats-grid" style="margin-bottom: 1.5rem;">
+  <div class="stats-grid">
     {#each ['Total listening', 'Total plays', 'Daily average', 'Current streak'] as label}
       <div class="card stat-card">
         <div class="stat-value"><span class="ghost-text ghost-stat"></span></div>
@@ -349,7 +349,7 @@
     </div>
   </div>
 
-  <div class="card" style="margin-bottom: 1.5rem;">
+  <div class="card chart-panel">
     <div class="chart-header">
       <h3>Library growth</h3>
       <div class="entity-toggle ghost-text" style="width: 10rem; height: 1.5rem;"></div>
@@ -357,8 +357,8 @@
     <div class="ghost-chart" style="height: 220px;"></div>
   </div>
 
-  <div class="card" style="margin-bottom: 1.5rem;">
-    <h3 style="margin-bottom: 0.5rem;">Listening heatmap</h3>
+  <div class="card chart-panel">
+    <h3>Listening heatmap</h3>
     <div class="ghost-chart" style="height: 220px;"></div>
   </div>
 
@@ -371,7 +371,7 @@
     {/each}
   </div>
 {:else}
-  <div class="stats-grid" style="margin-bottom: 1.5rem;">
+  <div class="stats-grid">
     <button type="button" class="card stat-card stat-card--clickable" onclick={() => listening.next(totalMs)} disabled={!listening.canCycle(totalMs)}>
       <div class="stat-value">{listening.format(totalMs)}</div>
       <div class="stat-label">Total listening</div>
@@ -402,7 +402,7 @@
       {/if}
       {#if genres.length > 0}
         <div class="card chart-half">
-          <h3 style="margin-bottom: 0.5rem;">Genre distribution</h3>
+          <h3>Genre distribution</h3>
           <GenrePie {genres} height="220px" />
         </div>
       {/if}
@@ -424,7 +424,7 @@
     </div>
   {/if}
 
-  <div class="card" style="margin-bottom: 1.5rem;">
+  <div class="card chart-panel">
     <div class="chart-header">
       <h3>Library growth</h3>
       <EntityTypePicker value={discoveryEntity} onchange={(type) => { discoveryEntity = type; loadDiscovery(); }} variant="pills" />
@@ -437,8 +437,8 @@
   </div>
 
   {#if heatmap.length > 0}
-    <div class="card" style="margin-bottom: 1.5rem;">
-      <h3 style="margin-bottom: 0.5rem;">Listening heatmap</h3>
+    <div class="card chart-panel">
+      <h3>Listening heatmap</h3>
       <BaseChart option={heatmapOption} height="220px" pulseIndex={currentHeatmapIdx} />
     </div>
   {/if}
@@ -472,11 +472,13 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(var(--chart-min), 100%), 1fr));
     gap: 1rem;
-    margin-bottom: 1.5rem;
     --chart-min: 20rem;
   }
-  .chart-half h3, .chart-third h3 {
-    margin-bottom: 0.5rem;
+  /* título (o cabecera con controles) y gráfica apilados */
+  .chart-half, .chart-third, .chart-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
   }
   /* los tres relojes polares aguantan más estrechos que una gráfica de ejes */
   .charts-row--triple {
@@ -500,7 +502,6 @@
     align-items: center;
     justify-content: space-between;
     flex-wrap: wrap;
-    margin-bottom: 0.5rem;
     gap: 0.5rem;
   }
   .chart-header h3 {

@@ -51,45 +51,51 @@
       {@const label = periodLabel(item.period, item.granularity)}
       {@const range = periodDateRange(item.period, item.granularity, weekStart)}
       <a class="card report-latest-card" href="/reports/{item.granularity}/{item.period}">
-        <span class="data-label">Last {GRANULARITY_NOUNS[item.granularity].toLowerCase()}</span>
-        <span class="report-latest-title">{label}</span>
-        <!-- en meses y años el rango de fechas es el propio título: no repetirlo -->
-        {#if range !== label}<span class="report-latest-range">{range}</span>{/if}
+        <span class="report-latest-head">
+          <span class="data-label">Last {GRANULARITY_NOUNS[item.granularity].toLowerCase()}</span>
+          <span class="report-latest-title">{label}</span>
+          <!-- en meses y años el rango de fechas es el propio título: no repetirlo -->
+          {#if range !== label}<span class="report-latest-range">{range}</span>{/if}
+        </span>
         <span class="report-latest-cta">Open report <IconChevronRight /></span>
       </a>
     {/if}
   {/each}
 </div>
 
-<div class="section-header">
-  <h2 class="section-title">Past reports</h2>
-  <div class="time-range-selector">
-    {#each GRANULARITIES as g (g)}
-      <button class="range-btn" class:active={historyGran === g} onclick={() => { historyGran = g; showAll = false; }}>{GRANULARITY_LABELS[g]}</button>
-    {/each}
+<section class="detail-section">
+  <div class="section-header">
+    <h2 class="section-title">Past reports</h2>
+    <div class="range-options">
+      {#each GRANULARITIES as g (g)}
+        <button class="range-btn" class:active={historyGran === g} onclick={() => { historyGran = g; showAll = false; }}>{GRANULARITY_LABELS[g]}</button>
+      {/each}
+    </div>
   </div>
-</div>
 
-{#if loading}
-  <div class="loading"><div class="spinner"></div></div>
-{:else if visibleHistory.length === 0}
-  <div class="empty-state">No closed {historyGran}s with plays yet.</div>
-{:else}
-  <div class="card report-history">
-    {#each visibleHistory as p (p)}
-      {@const label = periodLabel(p, historyGran)}
-      {@const range = periodDateRange(p, historyGran, weekStart)}
-      <a class="report-history-row" href="/reports/{historyGran}/{p}">
-        <span class="report-history-label">{label}</span>
-        {#if range !== label}<span class="report-history-range data-count">{range}</span>{/if}
-        <IconChevronRight />
-      </a>
-    {/each}
-    {#if !showAll && history[historyGran].length > REPORT_INDEX_HISTORY}
-      <button class="show-all-btn report-history-more" onclick={() => { showAll = true; }}>Show all {history[historyGran].length}</button>
-    {/if}
-  </div>
-{/if}
+  {#if loading}
+    <div class="loading"><div class="spinner"></div></div>
+  {:else if visibleHistory.length === 0}
+    <div class="empty-state">No closed {historyGran}s with plays yet.</div>
+  {:else}
+    <div class="card report-history">
+      {#each visibleHistory as p (p)}
+        {@const label = periodLabel(p, historyGran)}
+        {@const range = periodDateRange(p, historyGran, weekStart)}
+        <a class="report-history-row" href="/reports/{historyGran}/{p}">
+          <span class="report-history-label">{label}</span>
+          {#if range !== label}<span class="report-history-range data-count">{range}</span>{/if}
+          <IconChevronRight />
+        </a>
+      {/each}
+      {#if !showAll && history[historyGran].length > REPORT_INDEX_HISTORY}
+        <div class="report-history-more">
+          <button class="show-all-btn" onclick={() => { showAll = true; }}>Show all {history[historyGran].length}</button>
+        </div>
+      {/if}
+    </div>
+  {/if}
+</section>
 
 <style>
   .report-latest {
@@ -97,10 +103,11 @@
     grid-template-columns: repeat(3, 1fr);
     gap: 1rem;
   }
+  /* cabecera (etiqueta, título, fechas) y llamada a abrir: dos grupos */
   .report-latest-card {
     display: flex;
     flex-direction: column;
-    gap: 0.3rem;
+    gap: 0.8rem;
     color: inherit;
     text-decoration: none;
     transition: border-color 0.05s;
@@ -108,6 +115,11 @@
   .report-latest-card:hover {
     border-color: var(--accent);
     color: inherit;
+  }
+  .report-latest-head {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
   }
   .report-latest-title {
     font-size: var(--fs-xl);
@@ -122,14 +134,12 @@
     display: inline-flex;
     align-items: center;
     gap: 0.2rem;
-    margin-top: 0.5rem;
     font-family: var(--font-mono);
     font-size: var(--fs-xs);
     text-transform: uppercase;
     letter-spacing: var(--track);
     color: var(--accent);
   }
-  /* el selector global lleva margen inferior: aquí va alineado con el título de sección */
   .report-history {
     display: flex;
     flex-direction: column;
@@ -152,8 +162,9 @@
     font-size: var(--fs-sm);
   }
   .report-history-more {
-    align-self: center;
-    margin: 0.5rem 0;
+    display: flex;
+    justify-content: center;
+    padding: 0.5rem 0;
   }
   @media (max-width: 768px) {
     .report-latest { grid-template-columns: 1fr; }

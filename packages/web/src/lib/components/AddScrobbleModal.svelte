@@ -518,7 +518,7 @@
   }
   .btn--primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); color: #fff; }
 
-  .done-panel { padding: 1.5rem 1.25rem 0.5rem; text-align: center; }
-  .done-msg { font-size: var(--fs-md); color: var(--text); margin-bottom: 0.5rem; }
+  .done-panel { display: flex; flex-direction: column; gap: 0.5rem; padding: 1.5rem 1.25rem 0.5rem; text-align: center; }
+  .done-msg { font-size: var(--fs-md); color: var(--text); }
   .done-actions { justify-content: center; }
 </style>

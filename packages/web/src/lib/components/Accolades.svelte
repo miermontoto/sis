@@ -179,92 +179,103 @@
       {/if}
     {/snippet}
 
-    {#if regularAccolades.length > 0}
-      <div class="popover-title">Records</div>
-      <ul class="popover-list">
-        {#each regularAccolades as a}
-          {@const href = recordsHref(a)}
-          {@const valueHref = periodHref(a)}
-          <li>
-            {#if valueHref}
-              <!-- fila partida: la etiqueta lleva a la sección de /records y el
-                   valor al top de la semana en que se midió. Dos enlaces, así
-                   que ninguno puede envolver al otro -->
-              <div class="popover-row popover-row--split">
-                <a {href} class="popover-main">{@render medalLabel(a)}</a>
-                <a href={valueHref} class="popover-value popover-value--link" title="Top {chartType} that week">{formatValue(a)}</a>
-              </div>
-            {:else}
-              <a {href} class="popover-row" class:popover-row--link={!!href}>
-                {@render medalLabel(a)}
-                <span class="popover-value">{formatValue(a)}</span>
-              </a>
-            {/if}
-          </li>
-        {/each}
-      </ul>
-    {/if}
+    <!-- cada grupo (records, year-end, bolos, favoritos) es un título y su lista -->
+    <div class="popover-groups">
+      {#if regularAccolades.length > 0}
+        <section class="popover-group">
+          <div class="popover-title">Records</div>
+          <ul class="popover-list">
+            {#each regularAccolades as a}
+              {@const href = recordsHref(a)}
+              {@const valueHref = periodHref(a)}
+              <li>
+                {#if valueHref}
+                  <!-- fila partida: la etiqueta lleva a la sección de /records y el
+                       valor al top de la semana en que se midió. Dos enlaces, así
+                       que ninguno puede envolver al otro -->
+                  <div class="popover-row popover-row--split">
+                    <a {href} class="popover-main">{@render medalLabel(a)}</a>
+                    <a href={valueHref} class="popover-value popover-value--link" title="Top {chartType} that week">{formatValue(a)}</a>
+                  </div>
+                {:else}
+                  <a {href} class="popover-row" class:popover-row--link={!!href}>
+                    {@render medalLabel(a)}
+                    <span class="popover-value">{formatValue(a)}</span>
+                  </a>
+                {/if}
+              </li>
+            {/each}
+          </ul>
+        </section>
+      {/if}
 
-    {#if yearEndGroups.length > 0}
-      <div class="popover-title" class:popover-title--gap={regularAccolades.length > 0}>Year-end finishes</div>
-      <div class="popover-pills">
-        {#each yearEndGroups as g}
-          <span class="popover-pill" class:popover-pill--text={g.rank > 3}>
-            <span class="pill-medal">{accoladeMedal(g.rank)}</span>
-            {#if g.years.length > 1}<span class="pill-count">×{g.years.length}</span>{/if}
-            <span class="pill-years">{#each g.years as year, yi}{#if yi > 0},{' '}{/if}<a href={topRangeHref(`${year}-01-01`, `${year}-12-31`)} class="pill-year-link">{year}</a>{/each}</span>
-          </span>
-        {/each}
-      </div>
-    {/if}
-
-    {#if concerts.length > 0}
-      <div class="popover-title live-title" class:popover-title--gap={regularAccolades.length > 0 || yearEndGroups.length > 0}>
-        <span>{liveVerb}</span>
-        {#if liveAccolade}
-          <a class="live-title-rank" href={recordsHref(liveAccolade)}>{accoladeMedal(liveAccolade.rank)} {formatValue(liveAccolade)}</a>
-        {/if}
-      </div>
-      <ul class="popover-list">
-        {#each concerts as c (c.id)}
-          <li>
-            <a class="popover-row popover-row--link" href="/concert/{c.id}">
-              <span class="live-date">{formatCalendarDate(c.date)}</span>
-              <span class="live-place">
-                <!-- {' · '} y no un literal: svelte recorta los espacios pegados al
-                     borde de un bloque y el separador salía sin ellos -->
-                {#if entityType === 'track'}{c.artistName}{#if place(c)}{' · '}{/if}{/if}{place(c)}
+      {#if yearEndGroups.length > 0}
+        <section class="popover-group">
+          <div class="popover-title">Year-end finishes</div>
+          <div class="popover-pills">
+            {#each yearEndGroups as g}
+              <span class="popover-pill" class:popover-pill--text={g.rank > 3}>
+                <span class="pill-medal">{accoladeMedal(g.rank)}</span>
+                {#if g.years.length > 1}<span class="pill-count">×{g.years.length}</span>{/if}
+                <span class="pill-years">{#each g.years as year, yi}{#if yi > 0},{' '}{/if}<a href={topRangeHref(`${year}-01-01`, `${year}-12-31`)} class="pill-year-link">{year}</a>{/each}</span>
               </span>
-            </a>
-          </li>
-        {/each}
-      </ul>
-    {/if}
+            {/each}
+          </div>
+        </section>
+      {/if}
 
-    {#if picks.length > 0}
-      <div class="popover-title" class:popover-title--gap={regularAccolades.length > 0 || yearEndGroups.length > 0 || concerts.length > 0}>Your favourites</div>
-      <ul class="popover-list">
-        {#each picks as p (`${p.basis}:${p.span}`)}
-          {@const span = parseSpan(p.span)}
-          {#if span}
-            <li>
-              <!-- una línea, como las de records: el tipo ya lo dice la página y "Your
-                   favourites" la sección, así que el rótulo es el periodo y su lectura; el
-                   valor, el tamaño de la lista o su puesto por escucha si se pidió -->
-              <a
-                class="popover-row popover-row--link"
-                href={favouritesHref(entityType, p.basis, p.span)}
-                title={[favouritesTitle(entityType, span), p.basis === 'released' ? 'by release' : 'by listening date', `${p.rank} of ${p.total}`, defaultRankLabel(p.defaultRank)].filter(Boolean).join(' · ')}
-              >
-                <span class="popover-medal" class:popover-medal--text={p.rank > 3}>{accoladeMedal(p.rank)}</span>
-                <span class="popover-label fav-label">{spanLabel(span)} · {p.basis === 'released' ? 'released' : 'played'}</span>
-                <span class="popover-value">{p.defaultRank !== undefined ? defaultRankLabel(p.defaultRank) : `of ${p.total}`}</span>
-              </a>
-            </li>
-          {/if}
-        {/each}
-      </ul>
-    {/if}
+      {#if concerts.length > 0}
+        <section class="popover-group">
+          <div class="popover-title live-title">
+            <span>{liveVerb}</span>
+            {#if liveAccolade}
+              <a class="live-title-rank" href={recordsHref(liveAccolade)}>{accoladeMedal(liveAccolade.rank)} {formatValue(liveAccolade)}</a>
+            {/if}
+          </div>
+          <ul class="popover-list">
+            {#each concerts as c (c.id)}
+              <li>
+                <a class="popover-row popover-row--link" href="/concert/{c.id}">
+                  <span class="live-date">{formatCalendarDate(c.date)}</span>
+                  <span class="live-place">
+                    <!-- {' · '} y no un literal: svelte recorta los espacios pegados al
+                         borde de un bloque y el separador salía sin ellos -->
+                    {#if entityType === 'track'}{c.artistName}{#if place(c)}{' · '}{/if}{/if}{place(c)}
+                  </span>
+                </a>
+              </li>
+            {/each}
+          </ul>
+        </section>
+      {/if}
+
+      {#if picks.length > 0}
+        <section class="popover-group">
+          <div class="popover-title">Your favourites</div>
+          <ul class="popover-list">
+            {#each picks as p (`${p.basis}:${p.span}`)}
+              {@const span = parseSpan(p.span)}
+              {#if span}
+                <li>
+                  <!-- una línea, como las de records: el tipo ya lo dice la página y "Your
+                       favourites" la sección, así que el rótulo es el periodo y su lectura; el
+                       valor, el tamaño de la lista o su puesto por escucha si se pidió -->
+                  <a
+                    class="popover-row popover-row--link"
+                    href={favouritesHref(entityType, p.basis, p.span)}
+                    title={[favouritesTitle(entityType, span), p.basis === 'released' ? 'by release' : 'by listening date', `${p.rank} of ${p.total}`, defaultRankLabel(p.defaultRank)].filter(Boolean).join(' · ')}
+                  >
+                    <span class="popover-medal" class:popover-medal--text={p.rank > 3}>{accoladeMedal(p.rank)}</span>
+                    <span class="popover-label fav-label">{spanLabel(span)} · {p.basis === 'released' ? 'released' : 'played'}</span>
+                    <span class="popover-value">{p.defaultRank !== undefined ? defaultRankLabel(p.defaultRank) : `of ${p.total}`}</span>
+                  </a>
+                </li>
+              {/if}
+            {/each}
+          </ul>
+        </section>
+      {/if}
+    </div>
   </HoverPopover>
 {/if}
 
@@ -276,6 +287,7 @@
     line-height: 1;
     display: inline-flex;
     align-items: center;
+    gap: 0.05rem;
   }
   .trigger-medal--text {
     font-family: var(--font-mono);
@@ -287,13 +299,11 @@
     font-size: var(--fs-2xs);
     font-weight: 700;
     opacity: 0.7;
-    margin-left: 0.05rem;
   }
   .trigger-more {
     font-size: var(--fs-2xs);
     font-weight: 700;
     opacity: 0.7;
-    margin-left: 0.1rem;
   }
   /* el ticket mantiene el verde aunque el trigger se ponga dorado al hover: es el
      único distintivo que no es una posición en un ranking, sino haber estado allí. La

@@ -375,7 +375,7 @@
 {#if closedChart}
   <div class="closed-chart-banner">
     <IconChart size={14} />
-    <span>{closedChart.label}</span>
+    <span class="banner-label">{closedChart.label}</span>
     <button class="banner-action" onclick={viewClosedChart}>View</button>
     <button class="banner-dismiss" onclick={handleDismissBanner}>&times;</button>
   </div>
@@ -384,21 +384,23 @@
 <EntityTypePicker value={toSingular(activeType)} onchange={(t) => activeType = toPlural(t)} />
 
 <div class="range-row">
-  <GranularityPicker value={granularity} onchange={(g) => granularity = g} />
+  <div class="period-controls">
+    <GranularityPicker value={granularity} onchange={(g) => granularity = g} />
 
-  <div class="period-nav">
-    <button class="range-btn period-arrow" disabled={!hasPrev || periodsLoading} onclick={goPrev} title="Previous period">&lsaquo;</button>
-    <select class="period-select" bind:value={selectedPeriod} disabled={periodsLoading}>
-      {#each periods as p}
-        <option value={p}>{p}</option>
-      {/each}
-    </select>
-    <button class="range-btn period-arrow" disabled={!hasNext || periodsLoading} onclick={goNext} title="Next period">&rsaquo;</button>
+    <div class="period-nav">
+      <button class="range-btn period-arrow" disabled={!hasPrev || periodsLoading} onclick={goPrev} title="Previous period">&lsaquo;</button>
+      <select class="period-select" bind:value={selectedPeriod} disabled={periodsLoading}>
+        {#each periods as p}
+          <option value={p}>{p}</option>
+        {/each}
+      </select>
+      <button class="range-btn period-arrow" disabled={!hasNext || periodsLoading} onclick={goNext} title="Next period">&rsaquo;</button>
+    </div>
+
+    {#if dateRangeLabel}
+      <span class="period-date-label">{dateRangeLabel}</span>
+    {/if}
   </div>
-
-  {#if dateRangeLabel}
-    <span class="period-date-label">{dateRangeLabel}</span>
-  {/if}
 
   {#if currentData && currentData.entries.length > 0}
     {#if createdPlaylistId}
@@ -561,7 +563,6 @@
     align-items: center;
     gap: 0.5rem;
     padding: 0.6rem 1rem;
-    margin-bottom: 1rem;
     border-radius: var(--radius);
     border: 1px solid var(--accent-a25);
     background: var(--accent-a05);
@@ -572,8 +573,10 @@
     color: var(--accent);
     flex-shrink: 0;
   }
+  .banner-label {
+    flex: 1;
+  }
   .banner-action {
-    margin-left: auto;
     background: var(--accent);
     color: var(--on-accent);
     border: none;
@@ -600,18 +603,26 @@
     color: var(--text);
   }
 
+  /* granularidad, periodo y fechas: cada grupo trae su hueco interno y la fila el de entre grupos */
+  /* los controles ocupan lo que deja el botón de playlist (crecen desde cero, así el botón
+     no salta de línea) y él va al final, a la altura de su último renglón */
   .range-row {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.6rem;
+  }
+  .period-controls {
+    flex: 1 1 0;
+    min-width: 0;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.25rem;
-    margin-bottom: 1.25rem;
+    gap: 0.6rem;
   }
   .period-nav {
     display: flex;
     align-items: center;
     gap: 0.2rem;
-    margin-left: 0.35rem;
   }
   .period-arrow {
     padding: 0.4rem 0.5rem;
@@ -639,7 +650,6 @@
   .period-date-label {
     font-size: var(--fs-sm);
     color: var(--text-muted);
-    margin-left: 0.35rem;
   }
   .chart-list {
     background: var(--bg-card);
@@ -762,7 +772,11 @@
     min-width: 2.5rem;
     height: 2.2rem;
   }
+  /* la cifra y su consecutiva entre paréntesis, con el hueco de la fila */
   .chart-stat-val {
+    display: flex;
+    align-items: baseline;
+    gap: 0.4em;
     font-variant-numeric: tabular-nums;
     font-size: var(--fs-md);
     font-weight: 700;
@@ -779,7 +793,6 @@
     font-size: var(--fs-xs);
     font-weight: 500;
     color: var(--text-muted);
-    margin-left: 0.15em;
   }
   .chart-stat--peak {
     background: none;
@@ -824,7 +837,9 @@
     color: var(--text-muted);
   }
   .dropouts-section {
-    margin-top: 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
   }
   .dropouts-header {
     font-size: var(--fs-sm);
@@ -832,7 +847,6 @@
     color: var(--text-muted);
     text-transform: uppercase;
     letter-spacing: var(--track);
-    margin-bottom: 0.5rem;
   }
   .chart-item--dropout {
     opacity: 0.55;

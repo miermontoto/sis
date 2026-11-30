@@ -547,8 +547,10 @@
                 class:track-pair--matched={checked}
                 onclick={() => toggleRemerge(i)}
               >
-                <div class="merge-check" class:merge-check--active={checked}>
-                  {#if checked}&#10003;{/if}
+                <div class="merge-check-slot">
+                  <div class="merge-check" class:merge-check--active={checked}>
+                    {#if checked}&#10003;{/if}
+                  </div>
                 </div>
                 <div class="track-pair-content">
                   <div class="track-pair-source">
@@ -688,12 +690,14 @@
   .merge-target-label {
     font-size: var(--fs-sm);
     color: var(--accent);
-    margin-top: 0.1rem;
   }
 
   .merge-target-info {
     flex: 1;
     min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
   }
 
   .merge-error {
@@ -834,7 +838,11 @@
   .merge-swap:hover:not(:disabled) { color: var(--accent); }
   .merge-swap:disabled { opacity: 0.4; cursor: wait; }
 
+  /* impacto y botones apilados */
   .merge-footer {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
     padding: 0.75rem 1.25rem;
     border-top: 1px solid var(--border);
   }
@@ -843,10 +851,6 @@
     display: flex;
     gap: 0.5rem;
     align-items: center;
-  }
-
-  .merge-footer :global(.impact) {
-    margin-bottom: 0.6rem;
   }
 
   .merge-back {
@@ -875,6 +879,8 @@
     transition: opacity 0.05s;
   }
 
+  /* suelto en el pie (sin fila de botones) conserva su ancho de contenido */
+  .merge-footer > .merge-confirm { align-self: flex-start; }
   .merge-confirm:hover:not(:disabled) { opacity: 0.9; }
   .merge-confirm:disabled { opacity: 0.5; cursor: wait; }
 
@@ -937,7 +943,14 @@
   .track-pair--matched { background: var(--accent-a05); }
   .track-pair--unmatched { opacity: 0.7; }
 
-  .track-pair .merge-check { margin-top: 1px; }
+  /* la casilla centrada en el primer renglón del par: su ranura mide una línea del texto */
+  .merge-check-slot {
+    display: flex;
+    align-items: center;
+    height: 1lh;
+    font-size: var(--fs-sm);
+    flex-shrink: 0;
+  }
 
   .track-pair-content {
     flex: 1;

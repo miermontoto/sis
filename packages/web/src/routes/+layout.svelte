@@ -558,7 +558,7 @@
         </div>
         <button class="sidebar-search" onclick={() => showSearch = true} title="Search">
           <span class="sidebar-search-icon">?</span>
-          <span>Search</span>
+          <span class="sidebar-search-label">Search</span>
           <kbd>⌘K</kbd>
         </button>
       </div>
@@ -582,7 +582,7 @@
                 onclick={() => handleGroupTap(group)}
               >
                 <span class="sidebar-nav-icon" aria-hidden="true">{groupIcon(group)}</span>
-                <span>{group.label}</span>
+                <span class="sidebar-nav-label">{group.label}</span>
                 <span class="sidebar-nav-chevron" aria-hidden="true">›</span>
               </button>
               {#if expandedGroup === group.label}

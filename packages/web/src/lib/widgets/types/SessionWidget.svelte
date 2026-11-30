@@ -43,9 +43,11 @@
         {@const best = bestChange(changes)}
         {#snippet passedLine()}passes {best?.displaced[0].name}{#if (best?.displaced.length ?? 0) > 1}{' '}+{(best?.displaced.length ?? 0) - 1}{/if}{/snippet}
         {#snippet cells()}
-          {#each changes as c (c.range)}
-            <a href={rankingHref(r, c.range)} class="sw-change" class:up={c.delta > 0}>{rangeLabel(c.range, mode)}#{c.currentRank}→#{c.projectedRank}</a>
-          {/each}
+          <span class="sw-changes">
+            {#each changes as c (c.range)}
+              <a href={rankingHref(r, c.range)} class="sw-change" class:up={c.delta > 0}>{rangeLabel(c.range, mode)}#{c.currentRank}→#{c.projectedRank}</a>
+            {/each}
+          </span>
         {/snippet}
         <TrackItem
           compact
@@ -73,5 +75,9 @@
     white-space: nowrap;
   }
   .sw-change.up { color: var(--accent); }
-  .sw-change + .sw-change { margin-left: 0.4rem; }
+  .sw-changes {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.4rem;
+  }
 </style>

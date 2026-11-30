@@ -574,80 +574,103 @@
     (trackData?.mostHeardLive?.length ?? 0) > 0}
 
   {#if hasAllTime}
-    <h2 class="record-group">All-time bests</h2>
-    {@render recordList('Peak week', currentData.peakWeekPlays, 'peak', 'peakWeekPlays')}
-    {@render recordList('Dominance', currentData.dominance, 'percent', 'dominance')}
-    {@render recordList('Most weeks at #1', currentData.mostWeeksAtNo1, 'weeks', 'mostWeeksAtNo1')}
-    {@render recordList('In most playlists', currentData.inMostPlaylists, 'playlists', 'inMostPlaylists')}
-    {@render recordList('Most records', currentData.mostAccolades, 'count', 'mostAccolades')}
-    {#if artistData}
-      {@render artistRecordList('Most #1 tracks', artistData.mostNo1Tracks, 'mostNo1Tracks')}
-      {@render artistRecordList('Most #1 albums', artistData.mostNo1Albums, 'mostNo1Albums')}
-      <!-- `??`: una respuesta cacheada por la versión anterior no trae la clave -->
-      {@render recordList('Highest average album rank', artistData.averageAlbumRank ?? [], 'avgRank', 'averageAlbumRank')}
-    {/if}
+    <section class="record-group">
+      <h2 class="record-group-title">All-time bests</h2>
+      <div class="record-group-items">
+        {@render recordList('Peak week', currentData.peakWeekPlays, 'peak', 'peakWeekPlays')}
+        {@render recordList('Dominance', currentData.dominance, 'percent', 'dominance')}
+        {@render recordList('Most weeks at #1', currentData.mostWeeksAtNo1, 'weeks', 'mostWeeksAtNo1')}
+        {@render recordList('In most playlists', currentData.inMostPlaylists, 'playlists', 'inMostPlaylists')}
+        {@render recordList('Most records', currentData.mostAccolades, 'count', 'mostAccolades')}
+        {#if artistData}
+          {@render artistRecordList('Most #1 tracks', artistData.mostNo1Tracks, 'mostNo1Tracks')}
+          {@render artistRecordList('Most #1 albums', artistData.mostNo1Albums, 'mostNo1Albums')}
+          <!-- `??`: una respuesta cacheada por la versión anterior no trae la clave -->
+          {@render recordList('Highest average album rank', artistData.averageAlbumRank ?? [], 'avgRank', 'averageAlbumRank')}
+        {/if}
+      </div>
+    </section>
   {/if}
 
   {#if hasLongevity}
-    <h2 class="record-group">Longevity</h2>
-    {@render recordList('Most weeks in the charts', currentData.mostWeeksInTop5, 'weeks', 'mostWeeksInTop5')}
-    {@render chartRunList('Longest chart run', currentData.longestChartRun, 'longestChartRun')}
-    <!-- `??`: una respuesta cacheada por la versión anterior no trae la clave -->
-    {@render recordList('Highest average year-end finish', currentData.averageYearFinish ?? [], 'avgRank', 'averageYearFinish')}
+    <section class="record-group">
+      <h2 class="record-group-title">Longevity</h2>
+      <div class="record-group-items">
+        {@render recordList('Most weeks in the charts', currentData.mostWeeksInTop5, 'weeks', 'mostWeeksInTop5')}
+        {@render chartRunList('Longest chart run', currentData.longestChartRun, 'longestChartRun')}
+        <!-- `??`: una respuesta cacheada por la versión anterior no trae la clave -->
+        {@render recordList('Highest average year-end finish', currentData.averageYearFinish ?? [], 'avgRank', 'averageYearFinish')}
+      </div>
+    </section>
   {/if}
 
   {#if hasDiscovery}
-    <h2 class="record-group">Discovery</h2>
-    {@render recordList('Biggest debuts', currentData.biggestDebuts, 'debut', 'biggestDebuts')}
-    {@render datedList('Latest discoveries', currentData.latestDiscoveries, 'first heard', 'plays', 'latestDiscoveries')}
+    <section class="record-group">
+      <h2 class="record-group-title">Discovery</h2>
+      <div class="record-group-items">
+        {@render recordList('Biggest debuts', currentData.biggestDebuts, 'debut', 'biggestDebuts')}
+        {@render datedList('Latest discoveries', currentData.latestDiscoveries, 'first heard', 'plays', 'latestDiscoveries')}
+      </div>
+    </section>
   {/if}
 
   {#if hasOther}
-    <h2 class="record-group">Other records</h2>
-    {@render bubblingList('Bubbling under', currentData.bubblingUnder, 'bubblingUnder')}
-    {@render gapList('Longest gap between plays', currentData.longestGap, 'longestGap')}
-    {@render datedList('Golden oldies', currentData.goldenOldies, 'last heard', 'plays', 'goldenOldies')}
-    {@render monthList(`Months with most ${tab.value}`, currentData.mostUniquePerMonth, tab.value)}
-    {#if artistData}
-      {@render recordList('Most distinct tracks played', artistData.mostDistinctTracks, 'tracks', 'mostDistinctTracks')}
-      {@render oneHitList('One-hit wonders', artistData.oneHitWonders, 'oneHitWonders')}
-    {/if}
-    <!-- los de directo no salen del historial sino del log de conciertos: sólo
-         tienen datos cuando hay bolos registrados, y el de temas necesita además
-         setlist. Van aquí y no en un grupo propio: dos listas que casi siempre
-         están vacías no sostienen una cabecera -->
-    {#if artistData?.mostConcerts}
-      {@render recordList('Most times seen live', artistData.mostConcerts, 'shows', 'mostConcerts')}
-    {/if}
-    {#if trackData?.mostHeardLive}
-      {@render recordList('Heard live most times', trackData.mostHeardLive, 'shows', 'mostHeardLive')}
-    {/if}
+    <section class="record-group">
+      <h2 class="record-group-title">Other records</h2>
+      <div class="record-group-items">
+        {@render bubblingList('Bubbling under', currentData.bubblingUnder, 'bubblingUnder')}
+        {@render gapList('Longest gap between plays', currentData.longestGap, 'longestGap')}
+        {@render datedList('Golden oldies', currentData.goldenOldies, 'last heard', 'plays', 'goldenOldies')}
+        {@render monthList(`Months with most ${tab.value}`, currentData.mostUniquePerMonth, tab.value)}
+        {#if artistData}
+          {@render recordList('Most distinct tracks played', artistData.mostDistinctTracks, 'tracks', 'mostDistinctTracks')}
+          {@render oneHitList('One-hit wonders', artistData.oneHitWonders, 'oneHitWonders')}
+        {/if}
+        <!-- los de directo no salen del historial sino del log de conciertos: sólo
+             tienen datos cuando hay bolos registrados, y el de temas necesita además
+             setlist. Van aquí y no en un grupo propio: dos listas que casi siempre
+             están vacías no sostienen una cabecera -->
+        {#if artistData?.mostConcerts}
+          {@render recordList('Most times seen live', artistData.mostConcerts, 'shows', 'mostConcerts')}
+        {/if}
+        {#if trackData?.mostHeardLive}
+          {@render recordList('Heard live most times', trackData.mostHeardLive, 'shows', 'mostHeardLive')}
+        {/if}
+      </div>
+    </section>
   {/if}
 {/if}
 
 <style>
-  /* el hueco bajo el selector lo pone este contenedor */
-  .records-tabs {
-    margin-bottom: 1.25rem;
+  /* un grupo es su etiqueta y sus records; el hueco entre grupos lo pone la página */
+  .record-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+  .record-group-items {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
   }
 
   /* jerarquía de la app: el grupo es una etiqueta (mono diminuta, muted) y cada
      record un título de sección (mono mayúsculas, como .section-title) */
-  .record-group {
+  .record-group-title {
     font-family: var(--font-mono);
     font-size: var(--fs-xs);
     text-transform: uppercase;
     letter-spacing: var(--track-wide);
-    margin: 1.75rem 0 0.5rem;
     color: var(--text-muted);
     font-weight: 600;
     border-bottom: 1px solid var(--border);
     padding-bottom: 0.3rem;
   }
-  .record-group:first-of-type { margin-top: 0.25rem; }
 
   .record-section {
-    margin-bottom: 1.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
     scroll-margin-top: 1rem;
   }
   /* llegada por ancla desde un accolade: un flash sobre la lista, como el del
@@ -662,9 +685,12 @@
   .record-header {
     display: flex;
     align-items: center;
-    margin-bottom: 0.5rem;
+    gap: 0.5rem;
   }
+  /* el título crece y deja el botón de playlist al final de la cabecera */
   .record-title {
+    flex: 1 1 auto;
+    min-width: 0;
     font-family: var(--font-mono);
     font-size: var(--fs-md);
     font-weight: 600;

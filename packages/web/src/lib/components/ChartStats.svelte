@@ -173,10 +173,15 @@
 {/if}
 
 <style>
+  /* fila de cifras y racha semanal apiladas */
+  .chart-stats-section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
   .chart-stats-row {
     display: flex;
     gap: 0.5rem;
-    margin-bottom: 0.5rem;
   }
   .cs-badge {
     flex: 1;
@@ -222,7 +227,11 @@
     background-size: 200% 100%;
     animation: shimmer 1.5s infinite;
   }
+  /* la cifra y su consecutiva entre paréntesis, con el hueco de la fila */
   .cs-val {
+    display: flex;
+    align-items: baseline;
+    gap: 0.4em;
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
     font-size: var(--fs-lg);
@@ -236,7 +245,6 @@
     font-size: var(--fs-sm);
     font-weight: 500;
     color: var(--text-muted);
-    margin-left: 0.15em;
   }
   .cs-label {
     font-family: var(--font-mono);
@@ -251,7 +259,6 @@
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(2rem, 1fr));
     gap: 3px;
-    margin-top: 0.5rem;
   }
   .run-cell {
     display: flex;

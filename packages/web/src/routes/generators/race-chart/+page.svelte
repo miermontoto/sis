@@ -331,10 +331,6 @@
 
 <style>
 
-  .controls {
-    margin-top: 1rem;
-  }
-
   .control-row {
     display: flex;
     flex-wrap: wrap;
@@ -379,8 +375,11 @@
     accent-color: var(--accent);
   }
 
+  /* barra de reproducción y gráfica apiladas */
   .chart-area {
-    margin-top: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
     padding: 1rem;
     min-height: 460px;
   }
@@ -389,7 +388,6 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    margin-bottom: 0.75rem;
     padding-bottom: 0.75rem;
     border-bottom: 1px solid var(--border);
   }

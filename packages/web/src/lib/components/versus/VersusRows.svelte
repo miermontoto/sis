@@ -10,9 +10,9 @@
 <table class="vs-rows">
   <thead>
     <tr>
-      <th scope="col" class="vs-head vs-head--a"><span class="versus-key versus-key--a"></span>{names[0]}</th>
+      <th scope="col" class="vs-head vs-head--a"><span class="vs-head-label"><span class="versus-key versus-key--a"></span><span class="vs-head-name">{names[0]}</span></span></th>
       <th scope="col"><span class="sr-only">Stat</span></th>
-      <th scope="col" class="vs-head vs-head--b">{names[1]}<span class="versus-key versus-key--b"></span></th>
+      <th scope="col" class="vs-head vs-head--b"><span class="vs-head-label"><span class="vs-head-name">{names[1]}</span><span class="versus-key versus-key--b"></span></span></th>
     </tr>
   </thead>
   <tbody>
@@ -37,21 +37,27 @@
     font-weight: 600;
     color: var(--text-secondary);
     padding-bottom: 0.5rem;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .vs-head--a {
     text-align: left;
   }
-  .vs-head--a .versus-key {
-    margin-right: 0.4rem;
-  }
   .vs-head--b {
     text-align: right;
   }
-  .vs-head--b .versus-key {
-    margin-left: 0.4rem;
+  /* muestra de color y nombre en una fila con su hueco; el nombre se recorta, no la muestra */
+  .vs-head-label {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+  .vs-head--b .vs-head-label {
+    justify-content: flex-end;
+  }
+  .vs-head-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   tbody tr + tr {
     border-top: 1px solid var(--border);

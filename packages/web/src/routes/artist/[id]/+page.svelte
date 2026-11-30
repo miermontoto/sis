@@ -661,8 +661,3 @@
   />
 {/if}
 
-<style>
-  .chart-card {
-    margin-bottom: 1.5rem;
-  }
-</style>

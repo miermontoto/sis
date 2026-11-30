@@ -303,17 +303,6 @@
     padding: 0.4rem 0.5rem;
   }
 
-  .profile-ranges {
-    margin-top: 1rem;
-  }
-  .profile-ranges :global(.time-range-selector) {
-    margin-bottom: 1rem;
-  }
-
-  .profile-stats {
-    margin-bottom: 1.5rem;
-  }
-
 
   /* listas de un mismo tipo: a pares desde 1024px, el mismo umbral que las medias de
      .section-grid (por debajo el collage se queda en celdas ilegibles) */

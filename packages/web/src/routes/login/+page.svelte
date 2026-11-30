@@ -84,39 +84,43 @@
         <div class="tagline">self-hosted listening stats</div>
       </div>
 
-      {#if errorMessage}
-        <div class="login-error">{errorMessage}</div>
-      {/if}
+      <div class="login-actions">
+        {#if errorMessage}
+          <div class="login-error">{errorMessage}</div>
+        {/if}
 
-      <a href={loginHref} onclick={nativeLogin} class="login-btn">
-        <IconSpotify />
-        Sign in with Spotify
-      </a>
-
-      {#if lastfmEnabled}
-        <a href={lastfmHref} onclick={(e) => nativeLogin(e, '/auth/lastfm/login')} class="login-btn login-btn--lastfm">
-          <IconLastfm />
-          Sign in with Last.fm
+        <a href={loginHref} onclick={nativeLogin} class="login-btn">
+          <IconSpotify />
+          Sign in with Spotify
         </a>
-      {/if}
 
-      {#if mieridEnabled}
-        <a href={mieridHref} onclick={(e) => nativeLogin(e, '/auth/mierid/login')} class="login-btn login-btn--lastfm login-btn--mier">
-          <IconMier />
-          Sign in with mier.info
-        </a>
-      {/if}
+        {#if lastfmEnabled}
+          <a href={lastfmHref} onclick={(e) => nativeLogin(e, '/auth/lastfm/login')} class="login-btn login-btn--lastfm">
+            <IconLastfm />
+            Sign in with Last.fm
+          </a>
+        {/if}
 
-      <div class="access-notice">
-        <IconLock />
-        Invite-only access · <a href={GUIDE_ROUTE}>Run your own</a>
+        {#if mieridEnabled}
+          <a href={mieridHref} onclick={(e) => nativeLogin(e, '/auth/mierid/login')} class="login-btn login-btn--lastfm login-btn--mier">
+            <IconMier />
+            Sign in with mier.info
+          </a>
+        {/if}
       </div>
 
-      {#if native}
-        <div class="instance-line">
-          {instance} · <a href="/connect">Change instance</a>
+      <div class="login-access">
+        <div class="access-notice">
+          <IconLock />
+          Invite-only access · <a href={GUIDE_ROUTE}>Run your own</a>
         </div>
-      {/if}
+
+        {#if native}
+          <div class="instance-line">
+            {instance} · <a href="/connect">Change instance</a>
+          </div>
+        {/if}
+      </div>
     </div>
 
     <footer class="login-footer">
@@ -144,7 +148,11 @@
     padding: 1rem;
   }
 
+  /* la tarjeta apila sus grupos (marca, entrar, acceso) y cada grupo los suyos */
   .login-card {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
     text-align: center;
     background: var(--bg-card);
     border: 1px solid var(--border);
@@ -154,7 +162,22 @@
   }
 
   .logo-area {
-    margin-bottom: 1.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .login-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+  }
+
+  .login-access {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.75rem;
   }
 
   .logo-mark {
@@ -165,7 +188,6 @@
   }
 
   .tagline {
-    margin-top: 0.75rem;
     font-family: var(--font-mono);
     font-size: var(--fs-xs);
     text-transform: uppercase;
@@ -181,7 +203,6 @@
     border-radius: var(--radius);
     font-size: var(--fs-md);
     line-height: 1.4;
-    margin-bottom: 1rem;
     text-align: left;
   }
 
@@ -211,7 +232,6 @@
   }
 
   .login-btn--lastfm {
-    margin-top: 0.6rem;
     background: transparent;
     border: 1px solid var(--border);
     color: var(--text);
@@ -232,7 +252,6 @@
     display: inline-flex;
     align-items: center;
     gap: 0.4rem;
-    margin-top: 1.25rem;
     font-size: var(--fs-sm);
     color: var(--text-muted);
   }
@@ -247,7 +266,6 @@
   }
 
   .instance-line {
-    margin-top: 0.75rem;
     font-size: var(--fs-sm);
     color: var(--text-muted);
   }

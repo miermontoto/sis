@@ -1116,20 +1116,20 @@
 {/if}
 
 <style>
+  /* el selector ocupa lo que deja el botón de playlist (crece desde cero, así el botón no
+     salta de línea) y él va al final, a la altura de su último renglón */
   .range-row {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
+    align-items: flex-end;
     gap: 0.25rem;
-    margin-bottom: 1.25rem;
   }
   .range-row :global(.time-range-selector) {
-    display: contents;
+    flex: 1 1 0;
+    min-width: 0;
   }
 
   .chart-card {
     position: relative;
-    margin-bottom: 1.5rem;
   }
 
   .chart-controls {
@@ -1203,7 +1203,6 @@
 
   .vel-hidden-label {
     color: var(--text-muted);
-    margin-right: 0.15rem;
   }
 
   .vel-hidden-chip {

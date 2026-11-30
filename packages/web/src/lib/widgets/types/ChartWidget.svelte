@@ -58,7 +58,7 @@
 {:else if entries.length === 0}
   <p class="w-empty">No plays yet this {GRANULARITY_NOUNS[granularity].toLowerCase()}.</p>
 {:else}
-  <div class="w-fill" class:chw--cols={size === 'xl'} use:fitRows={'.track-list'}>
+  <div class="w-fill" class:list-cols={size === 'xl'} use:fitRows={'.track-list'}>
     <div class="track-list">
       {#each shown as e (e.entityId)}
         {#snippet artistsLine()}
@@ -86,17 +86,3 @@
   </div>
 {/if}
 
-<style>
-  /* xl: dos columnas de arriba abajo, como las listas top */
-  .chw--cols :global(.track-list) {
-    display: block;
-    columns: 2;
-    column-gap: 1rem;
-    column-fill: auto;
-    height: 100%;
-  }
-  .chw--cols :global(.track-list > *) {
-    break-inside: avoid;
-    margin-bottom: var(--track-list-gap);
-  }
-</style>

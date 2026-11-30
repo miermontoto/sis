@@ -204,28 +204,30 @@
 <TimeRangeSelector value={range} onchange={setRange} {startDate} {endDate} ondatechange={setCustomDates} />
 
 <div class="card controls">
-  <div class="control-group">
-    <span class="group-label">Size</span>
-    <div class="chip-row">
-      {#each GRID_SIZES as n}
-        <button class="chip" class:active={gridSize === n} onclick={() => gridSize = n}>{n}×{n}</button>
-      {/each}
+  <div class="controls-main">
+    <div class="control-group">
+      <span class="group-label">Size</span>
+      <div class="chip-row">
+        {#each GRID_SIZES as n}
+          <button class="chip" class:active={gridSize === n} onclick={() => gridSize = n}>{n}×{n}</button>
+        {/each}
+      </div>
     </div>
-  </div>
 
-  <div class="control-group">
-    <label>
-      <input type="checkbox" bind:checked={showTitles} />
-      Show album names
-    </label>
-    <label>
-      <input type="checkbox" bind:checked={includeBorders} />
-      Include borders
-    </label>
-    <label>
-      <input type="checkbox" bind:checked={showUsername} />
-      Username tag
-    </label>
+    <div class="control-group">
+      <label>
+        <input type="checkbox" bind:checked={showTitles} />
+        Show album names
+      </label>
+      <label>
+        <input type="checkbox" bind:checked={includeBorders} />
+        Include borders
+      </label>
+      <label>
+        <input type="checkbox" bind:checked={showUsername} />
+        Username tag
+      </label>
+    </div>
   </div>
 
   <button class="download-btn" onclick={download} disabled={loading || rendering || albums.length === 0}>
@@ -249,8 +251,18 @@
     display: flex;
     flex-wrap: wrap;
     gap: 1.5rem;
+    align-items: flex-end;
+  }
+
+  /* los grupos de control ocupan lo que deja la acción del final (que va a la altura de su
+     último renglón); en un teléfono la acción baja a su propia fila */
+  .controls-main {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: inherit;
     align-items: center;
-    margin-bottom: 1rem;
   }
 
   .control-group {
@@ -301,7 +313,6 @@
   }
 
   .download-btn {
-    margin-left: auto;
     padding: 0.5rem 1.2rem;
     border-radius: var(--radius);
     border: 1px solid var(--accent);
@@ -325,7 +336,6 @@
   .preview-wrap {
     display: flex;
     justify-content: center;
-    margin-top: 1rem;
   }
 
   .preview {
@@ -339,5 +349,8 @@
     text-align: center;
     color: var(--text-muted);
     padding: 3rem;
+  }
+  @media (max-width: 640px) {
+    .controls-main { flex-basis: 100%; }
   }
 </style>

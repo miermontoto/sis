@@ -489,82 +489,85 @@
   {/if}
 </div>
 
-<div class="board-actions">
-  <span class="counter">{placedCount} ranked · {tray.length} unranked</span>
-  <button class="ghost-btn" onclick={addTier}>Add row</button>
-  <button class="ghost-btn" onclick={clearAll} disabled={placedCount === 0}>Clear rows</button>
-  <button class="ghost-btn" onclick={resetAll}>Reset</button>
-  <button class="ghost-btn" onclick={() => showPreview = !showPreview}>{showPreview ? 'Hide preview' : 'Preview'}</button>
-  <button class="primary-btn" onclick={download} disabled={rendering || placedCount === 0}>
-    {rendering ? 'Generating...' : 'Download PNG'}
-  </button>
-</div>
-
-{#if selectedKey}
-  <div class="notice">Item selected — tap a row to place it, or tap the item again to deselect.</div>
-{/if}
-
-<!-- el tray tiene que vivir DENTRO de rootEl: locate() solo mira zonas que
-     cuelguen de él, y estando fuera no había forma de devolver nada a Unranked -->
-<div class="workspace" class:is-dragging={dragging} bind:this={rootEl}>
-  <div class="board">
-    {#each tiers as tier (tier.id)}
-      <div class="tier" style="--tier-color: {tier.color}">
-        <div class="tier-label">
-          <input class="tier-input" bind:value={tier.label} aria-label="Tier name" />
-          <div class="tier-tools">
-            <input class="tier-color" type="color" bind:value={tier.color} aria-label="Tier colour" />
-            <button class="mini-btn" onclick={() => moveTier(tier.id, -1)} aria-label="Move row up">↑</button>
-            <button class="mini-btn" onclick={() => moveTier(tier.id, 1)} aria-label="Move row down">↓</button>
-            <button class="mini-btn" onclick={() => removeTier(tier.id)} aria-label="Remove row">×</button>
-          </div>
-        </div>
-        <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <!-- svelte-ignore a11y_click_events_have_key_events -->
-        <div
-          class="tier-items"
-          class:drop-zone={dropTarget?.zone === tier.id}
-          data-zone={tier.id}
-          onclick={() => assignSelected(tier.id)}
-        >
-          {#each tier.items as item, i (item.key)}
-            {#if markAt(tier.items, tier.id, i)}<span class="drop-mark"></span>{/if}
-            {@render chip(item)}
-          {/each}
-          {#if markAt(tier.items, tier.id, tier.items.length)}<span class="drop-mark"></span>{/if}
-          {#if selectedKey}
-            <!-- alternativa accesible al clic en la zona: sin ella, colocar un
-                 elemento seleccionado solo sería posible con puntero -->
-            <button class="place-btn" onclick={() => assignSelected(tier.id)}>Place here</button>
-          {:else if tier.items.length === 0}
-            <span class="tier-empty">drop here</span>
-          {/if}
-        </div>
-      </div>
-    {/each}
+<!-- acciones, aviso y tablero son un grupo: más pegados entre sí que al resto de la página -->
+<div class="board-wrap">
+  <div class="board-actions">
+    <span class="counter">{placedCount} ranked · {tray.length} unranked</span>
+    <button class="ghost-btn" onclick={addTier}>Add row</button>
+    <button class="ghost-btn" onclick={clearAll} disabled={placedCount === 0}>Clear rows</button>
+    <button class="ghost-btn" onclick={resetAll}>Reset</button>
+    <button class="ghost-btn" onclick={() => showPreview = !showPreview}>{showPreview ? 'Hide preview' : 'Preview'}</button>
+    <button class="primary-btn" onclick={download} disabled={rendering || placedCount === 0}>
+      {rendering ? 'Generating...' : 'Download PNG'}
+    </button>
   </div>
 
-  <div class="tray-wrap">
-    <div class="tray-title">Unranked</div>
-    <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <!-- svelte-ignore a11y_click_events_have_key_events -->
-    <div
-      class="tray"
-      class:drop-zone={dropTarget?.zone === 'tray'}
-      data-zone="tray"
-      onclick={() => assignSelected('tray')}
-    >
-      {#each tray as item, i (item.key)}
-        {#if markAt(tray, 'tray', i)}<span class="drop-mark"></span>{/if}
-        {@render chip(item)}
+  {#if selectedKey}
+    <div class="notice">Item selected — tap a row to place it, or tap the item again to deselect.</div>
+  {/if}
+
+  <!-- el tray tiene que vivir DENTRO de rootEl: locate() solo mira zonas que
+       cuelguen de él, y estando fuera no había forma de devolver nada a Unranked -->
+  <div class="workspace" class:is-dragging={dragging} bind:this={rootEl}>
+    <div class="board">
+      {#each tiers as tier (tier.id)}
+        <div class="tier" style="--tier-color: {tier.color}">
+          <div class="tier-label">
+            <input class="tier-input" bind:value={tier.label} aria-label="Tier name" />
+            <div class="tier-tools">
+              <input class="tier-color" type="color" bind:value={tier.color} aria-label="Tier colour" />
+              <button class="mini-btn" onclick={() => moveTier(tier.id, -1)} aria-label="Move row up">↑</button>
+              <button class="mini-btn" onclick={() => moveTier(tier.id, 1)} aria-label="Move row down">↓</button>
+              <button class="mini-btn" onclick={() => removeTier(tier.id)} aria-label="Remove row">×</button>
+            </div>
+          </div>
+          <!-- svelte-ignore a11y_no_static_element_interactions -->
+          <!-- svelte-ignore a11y_click_events_have_key_events -->
+          <div
+            class="tier-items"
+            class:drop-zone={dropTarget?.zone === tier.id}
+            data-zone={tier.id}
+            onclick={() => assignSelected(tier.id)}
+          >
+            {#each tier.items as item, i (item.key)}
+              {#if markAt(tier.items, tier.id, i)}<span class="drop-mark"></span>{/if}
+              {@render chip(item)}
+            {/each}
+            {#if markAt(tier.items, tier.id, tier.items.length)}<span class="drop-mark"></span>{/if}
+            {#if selectedKey}
+              <!-- alternativa accesible al clic en la zona: sin ella, colocar un
+                   elemento seleccionado solo sería posible con puntero -->
+              <button class="place-btn" onclick={() => assignSelected(tier.id)}>Place here</button>
+            {:else if tier.items.length === 0}
+              <span class="tier-empty">drop here</span>
+            {/if}
+          </div>
+        </div>
       {/each}
-      {#if markAt(tray, 'tray', tray.length)}<span class="drop-mark"></span>{/if}
-      {#if tray.length === 0 && !selectedKey}
-        <span class="tier-empty">Add items with the panel above.</span>
-      {/if}
-      {#if selectedKey}
-        <button class="place-btn" onclick={() => assignSelected('tray')}>Send back here</button>
-      {/if}
+    </div>
+
+    <div class="tray-wrap">
+      <div class="tray-title">Unranked</div>
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <!-- svelte-ignore a11y_click_events_have_key_events -->
+      <div
+        class="tray"
+        class:drop-zone={dropTarget?.zone === 'tray'}
+        data-zone="tray"
+        onclick={() => assignSelected('tray')}
+      >
+        {#each tray as item, i (item.key)}
+          {#if markAt(tray, 'tray', i)}<span class="drop-mark"></span>{/if}
+          {@render chip(item)}
+        {/each}
+        {#if markAt(tray, 'tray', tray.length)}<span class="drop-mark"></span>{/if}
+        {#if tray.length === 0 && !selectedKey}
+          <span class="tier-empty">Add items with the panel above.</span>
+        {/if}
+        {#if selectedKey}
+          <button class="place-btn" onclick={() => assignSelected('tray')}>Send back here</button>
+        {/if}
+      </div>
     </div>
   </div>
 </div>
@@ -611,7 +614,6 @@
 <style>
 
   .sources {
-    margin-bottom: 1rem;
     display: flex;
     flex-direction: column;
     gap: 0.85rem;
@@ -670,13 +672,12 @@
     flex-wrap: wrap;
     gap: 0.4rem;
     align-items: center;
-    margin-bottom: 0.75rem;
   }
 
   .counter {
+    flex: 1;
     font-size: var(--fs-sm);
     color: var(--text-muted);
-    margin-right: auto;
     font-variant-numeric: tabular-nums;
   }
 
@@ -717,7 +718,6 @@
     padding: 0.5rem 0.8rem;
     color: var(--text-muted);
     font-size: var(--fs-sm);
-    margin-bottom: 0.75rem;
   }
 
   .board {
@@ -807,14 +807,15 @@
     min-height: 96px;
   }
 
-  .tray-wrap { margin-top: 1rem; }
+  .board-wrap { display: flex; flex-direction: column; gap: 0.75rem; }
+  .workspace { display: flex; flex-direction: column; gap: 1rem; }
+  .tray-wrap { display: flex; flex-direction: column; gap: 0.35rem; }
 
   .tray-title {
     font-size: var(--fs-sm);
     color: var(--text-muted);
     text-transform: uppercase;
     letter-spacing: var(--track);
-    margin-bottom: 0.35rem;
   }
 
   .tier-empty {
@@ -933,7 +934,6 @@
   .preview-wrap {
     width: 100%;
     overflow-x: auto;
-    margin-top: 1.25rem;
   }
 
   /* sin max-width: el ancho lo fija updatePreview en px lógicos y el wrapper
@@ -949,6 +949,6 @@
   @media (max-width: 640px) {
     .tier-label { width: 84px; }
     .chip { width: 56px; height: 56px; }
-    .counter { margin-right: 0; width: 100%; }
+    .counter { width: 100%; }
   }
 </style>

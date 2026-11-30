@@ -461,7 +461,6 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
-    margin-bottom: 1rem;
     flex-wrap: wrap;
   }
   /* en un móvil fecha, fuente, edit y add no caben en una línea (desbordaban la página) */
@@ -482,7 +481,6 @@
     align-items: center;
     flex-wrap: wrap;
     gap: 0.5rem;
-    margin-bottom: 1rem;
   }
   .filter-chip {
     display: flex;

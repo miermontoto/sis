@@ -241,92 +241,94 @@
   {:else if !data || data.albums.length === 0}
     <p style="color: var(--text-muted);">No duplicate candidates found in {data?.scanned ?? 0} albums.</p>
   {:else}
-    <div class="scan-summary">
-      <span class="scan-count">
-        <strong>{data.totalPairs}</strong> candidates in {data.albums.length} albums
-        <span class="scan-muted">(scanned {data.scanned})</span>
-      </span>
-      <span class="scan-legend">
-        <button class="scan-chip scan-chip--duplicate" onclick={() => selectConfidence('duplicate')} title="Select only these">= {byConfidence.duplicate}</button>
-        <button class="scan-chip" onclick={() => selectConfidence('name')} title="Select only these">~ {byConfidence.name}</button>
-        <button class="scan-chip" onclick={() => selectConfidence('position')} title="Select only these">#{byConfidence.position}</button>
-        <button class="scan-chip" onclick={() => selectConfidence(null)} title="Clear selection">none</button>
-      </span>
-    </div>
+    <div class="scan-list">
+      <div class="scan-summary">
+        <span class="scan-count">
+          <strong>{data.totalPairs}</strong> candidates in {data.albums.length} albums
+          <span class="scan-muted">(scanned {data.scanned})</span>
+        </span>
+        <span class="scan-legend">
+          <button class="scan-chip scan-chip--duplicate" onclick={() => selectConfidence('duplicate')} title="Select only these">= {byConfidence.duplicate}</button>
+          <button class="scan-chip" onclick={() => selectConfidence('name')} title="Select only these">~ {byConfidence.name}</button>
+          <button class="scan-chip" onclick={() => selectConfidence('position')} title="Select only these">#{byConfidence.position}</button>
+          <button class="scan-chip" onclick={() => selectConfidence(null)} title="Clear selection">none</button>
+        </span>
+      </div>
 
-    <ul class="scan-groups">
-      {#each data.albums as a (a.id)}
-        {@const open = expanded.has(a.id)}
-        {@const n = albumChecked(a)}
-        <li class="scan-group" class:scan-group--open={open}>
-          <div class="scan-group-header">
-            <button class="scan-group-toggle" onclick={() => toggleExpanded(a.id)} aria-expanded={open}>
-              <span class="scan-chevron">{open ? '▾' : '▸'}</span>
-              {#if a.imageUrl}
-                <img class="scan-thumb" src={a.imageUrl} alt="" />
-              {:else}
-                <div class="scan-thumb scan-thumb--empty"></div>
-              {/if}
-              <span class="scan-group-name">{a.name}</span>
-              <span class="scan-group-plays">{a.playCount} plays</span>
-            </button>
-            <button
-              class="scan-group-count"
-              class:scan-group-count--active={n > 0}
-              onclick={() => toggleAlbum(a)}
-              title={n === a.pairs.length ? 'Deselect all' : 'Select all'}
-            >
-              {n}/{a.pairs.length}
-            </button>
-          </div>
+      <ul class="scan-groups">
+        {#each data.albums as a (a.id)}
+          {@const open = expanded.has(a.id)}
+          {@const n = albumChecked(a)}
+          <li class="scan-group" class:scan-group--open={open}>
+            <div class="scan-group-header">
+              <button class="scan-group-toggle" onclick={() => toggleExpanded(a.id)} aria-expanded={open}>
+                <span class="scan-chevron">{open ? '▾' : '▸'}</span>
+                {#if a.imageUrl}
+                  <img class="scan-thumb" src={a.imageUrl} alt="" />
+                {:else}
+                  <div class="scan-thumb scan-thumb--empty"></div>
+                {/if}
+                <span class="scan-group-name">{a.name}</span>
+                <span class="scan-group-plays">{a.playCount} plays</span>
+              </button>
+              <button
+                class="scan-group-count"
+                class:scan-group-count--active={n > 0}
+                onclick={() => toggleAlbum(a)}
+                title={n === a.pairs.length ? 'Deselect all' : 'Select all'}
+              >
+                {n}/{a.pairs.length}
+              </button>
+            </div>
 
-          {#if open}
-            <ul class="scan-pairs">
-              {#each albumGroups.get(a.id) ?? [] as g (g.key)}
-                {#each g.members as m (m.track.id)}
-                  {@const isChecked = checked.has(memberKey(a.id, m.track.id))}
-                  {@const move = isChecked ? impactById.get(g.canonical.track.id) : undefined}
-                  <li class="scan-pair-row">
-                    <button class="scan-pair" class:scan-pair--checked={isChecked} onclick={() => toggleMember(a.id, m.track.id)}>
-                      <span class="scan-check" class:scan-check--active={isChecked}>{#if isChecked}&#10003;{/if}</span>
-                      <span class="scan-pair-body">
-                        <span class="scan-pair-source">
-                          <span class="scan-track-name">{m.track.name}</span>
-                          {#if m.sourceAlbumName !== a.name}
-                            <span class="scan-album-hint">{m.sourceAlbumName}</span>
-                          {/if}
+            {#if open}
+              <ul class="scan-pairs">
+                {#each albumGroups.get(a.id) ?? [] as g (g.key)}
+                  {#each g.members as m (m.track.id)}
+                    {@const isChecked = checked.has(memberKey(a.id, m.track.id))}
+                    {@const move = isChecked ? impactById.get(g.canonical.track.id) : undefined}
+                    <li class="scan-pair-row">
+                      <button class="scan-pair" class:scan-pair--checked={isChecked} onclick={() => toggleMember(a.id, m.track.id)}>
+                        <span class="scan-check-slot"><span class="scan-check" class:scan-check--active={isChecked}>{#if isChecked}&#10003;{/if}</span></span>
+                        <span class="scan-pair-body">
+                          <span class="scan-pair-source">
+                            <span class="scan-track-name">{m.track.name}</span>
+                            {#if m.sourceAlbumName !== a.name}
+                              <span class="scan-album-hint">{m.sourceAlbumName}</span>
+                            {/if}
+                          </span>
+                          <span class="scan-pair-arrow">↓</span>
+                          <span class="scan-pair-target">
+                            <span class="scan-track-name">{g.canonical.track.name}</span>
+                            <span
+                              class="scan-confidence"
+                              class:scan-confidence--duplicate={m.confidence === 'duplicate'}
+                              class:scan-confidence--position={m.confidence === 'position'}
+                              title={CONFIDENCE_BADGES[m.confidence].title}
+                            >{CONFIDENCE_BADGES[m.confidence].symbol}</span>
+                            {#if move && move.rankAfter !== null}
+                              <span class="scan-move" title="Position in your all-time top tracks">
+                                #{move.rankBefore ?? '—'} → #{move.rankAfter}
+                                {#if formatDelta(move)}<span class="scan-move-delta">{formatDelta(move)}</span>{/if}
+                              </span>
+                            {/if}
+                          </span>
                         </span>
-                        <span class="scan-pair-arrow">↓</span>
-                        <span class="scan-pair-target">
-                          <span class="scan-track-name">{g.canonical.track.name}</span>
-                          <span
-                            class="scan-confidence"
-                            class:scan-confidence--duplicate={m.confidence === 'duplicate'}
-                            class:scan-confidence--position={m.confidence === 'position'}
-                            title={CONFIDENCE_BADGES[m.confidence].title}
-                          >{CONFIDENCE_BADGES[m.confidence].symbol}</span>
-                          {#if move && move.rankAfter !== null}
-                            <span class="scan-move" title="Position in your all-time top tracks">
-                              #{move.rankBefore ?? '—'} → #{move.rankAfter}
-                              {#if formatDelta(move)}<span class="scan-move-delta">{formatDelta(move)}</span>{/if}
-                            </span>
-                          {/if}
-                        </span>
-                      </span>
-                    </button>
-                    <button
-                      class="scan-swap"
-                      title="Keep &quot;{m.track.name}&quot; instead and merge the other way"
-                      onclick={() => makeGroupCanonical(a.id, g, m.track.id)}
-                    >⇅</button>
-                  </li>
+                      </button>
+                      <button
+                        class="scan-swap"
+                        title="Keep &quot;{m.track.name}&quot; instead and merge the other way"
+                        onclick={() => makeGroupCanonical(a.id, g, m.track.id)}
+                      >⇅</button>
+                    </li>
+                  {/each}
                 {/each}
-              {/each}
-            </ul>
-          {/if}
-        </li>
-      {/each}
-    </ul>
+              </ul>
+            {/if}
+          </li>
+        {/each}
+      </ul>
+    </div>
 
     <div class="scan-footer">
       <MergeImpactBar entityType="track" pairs={effectivePairs} {nameOf} bind:impact />
@@ -342,7 +344,6 @@
     display: flex;
     align-items: baseline;
     gap: 1rem;
-    margin-bottom: 1.5rem;
   }
   .back-link {
     font-size: var(--fs-md);
@@ -351,13 +352,13 @@
   }
   .back-link:hover { color: var(--accent); }
 
-  .section-card { margin-bottom: 1.5rem; }
+  .section-card { display: flex; flex-direction: column; gap: 0.75rem; }
+  .scan-list { display: flex; flex-direction: column; gap: 0.4rem; }
 
   .scan-controls {
     display: flex;
     gap: 0.5rem;
     align-items: center;
-    margin-bottom: 0.75rem;
   }
   .scan-select, .scan-btn {
     background: var(--bg);
@@ -382,17 +383,18 @@
     border-radius: var(--radius);
     padding: 0.5rem 0.75rem;
     font-size: var(--fs-md);
-    margin-bottom: 0.75rem;
   }
   .scan-result {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
     color: var(--accent);
     background: var(--accent-a10);
     border-radius: var(--radius);
     padding: 0.5rem 0.75rem;
     font-size: var(--fs-md);
-    margin-bottom: 0.75rem;
   }
-  .scan-skipped { color: var(--text-muted); margin-left: 0.4rem; }
+  .scan-skipped { color: var(--text-muted); }
 
   .scan-summary {
     display: flex;
@@ -401,7 +403,6 @@
     gap: 1rem;
     flex-wrap: wrap;
     padding-bottom: 0.6rem;
-    margin-bottom: 0.4rem;
     border-bottom: 1px solid var(--border);
   }
   .scan-count { font-size: var(--fs-md); color: var(--text); }
@@ -517,10 +518,17 @@
   .scan-pair:hover { background: var(--bg-hover); }
   .scan-pair--checked { background: var(--accent-a05); }
 
+  /* la casilla centrada en el primer renglón del par: su ranura mide una línea del texto */
+  .scan-check-slot {
+    display: flex;
+    align-items: center;
+    height: 1lh;
+    font-size: var(--fs-sm);
+    flex-shrink: 0;
+  }
   .scan-check {
     width: 16px;
     height: 16px;
-    margin-top: 2px;
     border: 2px solid var(--border);
     border-radius: var(--radius);
     display: flex;
@@ -609,7 +617,6 @@
   .scan-move-delta { color: var(--text-muted); }
 
   .scan-footer {
-    margin-top: 0.9rem;
     padding-top: 0.75rem;
     border-top: 1px solid var(--border);
     display: flex;

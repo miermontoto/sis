@@ -105,7 +105,6 @@
   .release-rail {
     position: relative;
     height: 32px;
-    margin-bottom: 2px;
   }
   .release-cover {
     position: absolute;

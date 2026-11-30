@@ -250,7 +250,6 @@
     display: grid;
     grid-template-columns: 300px 1fr;
     gap: 1rem;
-    margin-top: 1rem;
   }
 
   @media (max-width: 900px) {

@@ -105,7 +105,13 @@
     .filter(s => s.trackId && isSpotifyId(s.trackId))
     .map(s => `spotify:track:${s.trackId}`));
   // posición de la primera canción del bis, para el separador "Encore"
-  let encoreStart = $derived(data?.songs.find(s => s.isEncore)?.position ?? -1);
+  // el setlist en sus partes: el set y, si lo hay, el bis (los temas del bis van al final)
+  let setParts = $derived.by(() => {
+    const songs = data?.songs ?? [];
+    const encoreAt = songs.findIndex(s => s.isEncore);
+    if (encoreAt < 0) return [{ encore: false, songs }];
+    return [{ encore: false, songs: songs.slice(0, encoreAt) }, { encore: true, songs: songs.slice(encoreAt) }].filter(p => p.songs.length > 0);
+  });
 
   let heroActions = $derived.by<MenuAction[]>(() => {
     const d = data;
@@ -245,53 +251,60 @@
 
         <section class="detail-section">
           <h2 class="section-title">Setlist</h2>
-          <div class="track-list">
-            {#each d.songs as song (song.position)}
-              {@const plays = song.playsBefore ?? 0}
-              {#if song.position === encoreStart}
-                <div class="setlist-divider"><span>Encore</span></div>
-              {/if}
-              <!-- el div sólo capta el botón derecho; el control accesible es el
-                   botón de atribución de la fila -->
-              <!-- svelte-ignore a11y_no_static_element_interactions -->
-              <div class="setlist-row" class:setlist-row--unmatched={!song.trackId} oncontextmenu={songMenu(song)}>
-                <TrackItem
-                  rank={song.position + 1}
-                  name={song.name}
-                  nameHref={song.trackId ? `/track/${song.trackId}` : undefined}
-                  imageUrl={song.track?.album?.imageUrl}
-                  imageHref={song.track?.album ? `/album/${song.track.album.id}` : undefined}
-                >
-                  {#snippet subtitle()}
-                    {#if song.trackId && song.track}
-                      {#each song.track.artists as a, i (a.id)}
-                        <a href="/artist/{a.id}" class="artist-link">{a.name}</a>{#if i < song.track.artists.length - 1}{', '}{/if}
-                      {/each}
-                    {:else}
-                      <span class="song-unmatched">Not in your library</span>
-                    {/if}
-                    {#if song.info}<span class="song-info">{song.info}</span>{/if}
-                  {/snippet}
-                  {#snippet meta()}
-                    <!-- las escuchas previas en acento, como la métrica de cualquier
-                         fila; el "primera vez" apagado, que en un setlist de
-                         descubrimientos se repite en casi todas -->
-                    {#if song.trackId && plays > 0}
-                      <div class="track-plays">{formatNumber(plays)} plays</div>
-                    {:else if song.trackId}
-                      <div class="track-time">First time</div>
-                    {/if}
-                    <button
-                      class="song-action"
-                      class:song-action--quiet={!!song.trackId}
-                      disabled={busyPosition === song.position}
-                      onclick={() => openPicker(song)}
-                      title={song.trackId ? 'Attribute to a different track' : 'Attribute to a track in your library'}
-                    >
-                      {song.trackId ? 'Change' : 'Attribute'}
-                    </button>
-                  {/snippet}
-                </TrackItem>
+          <!-- el bis es un grupo propio con su título: más aire entre partes que entre filas -->
+          <div class="setlist">
+            {#each setParts as part (part.encore)}
+              <div class="setlist-part">
+                {#if part.encore}<div class="setlist-divider"><span>Encore</span></div>{/if}
+                <div class="track-list">
+                  {#each part.songs as song (song.position)}
+                    {@const plays = song.playsBefore ?? 0}
+                    <!-- el div sólo capta el botón derecho; el control accesible es el
+                         botón de atribución de la fila -->
+                    <!-- svelte-ignore a11y_no_static_element_interactions -->
+                    <div class="setlist-row" class:setlist-row--unmatched={!song.trackId} oncontextmenu={songMenu(song)}>
+                      <TrackItem
+                        rank={song.position + 1}
+                        name={song.name}
+                        nameHref={song.trackId ? `/track/${song.trackId}` : undefined}
+                        imageUrl={song.track?.album?.imageUrl}
+                        imageHref={song.track?.album ? `/album/${song.track.album.id}` : undefined}
+                      >
+                        {#snippet subtitle()}
+                          {#if song.trackId && song.track}
+                            {#each song.track.artists as a, i (a.id)}
+                              <a href="/artist/{a.id}" class="artist-link">{a.name}</a>{#if i < song.track.artists.length - 1}{', '}{/if}
+                            {/each}
+                          {:else}
+                            <span class="song-unmatched">Not in your library</span>
+                          {/if}
+                          {#if song.info}{' · '}<span class="song-info">{song.info}</span>{/if}
+                        {/snippet}
+                        {#snippet meta()}
+                          <!-- las escuchas previas en acento, como la métrica de cualquier
+                               fila; el "primera vez" apagado, que en un setlist de
+                               descubrimientos se repite en casi todas -->
+                          <div class="song-meta">
+                            {#if song.trackId && plays > 0}
+                              <div class="track-plays">{formatNumber(plays)} plays</div>
+                            {:else if song.trackId}
+                              <div class="track-time">First time</div>
+                            {/if}
+                            <button
+                              class="song-action"
+                              class:song-action--quiet={!!song.trackId}
+                              disabled={busyPosition === song.position}
+                              onclick={() => openPicker(song)}
+                              title={song.trackId ? 'Attribute to a different track' : 'Attribute to a track in your library'}
+                            >
+                              {song.trackId ? 'Change' : 'Attribute'}
+                            </button>
+                          </div>
+                        {/snippet}
+                      </TrackItem>
+                    </div>
+                  {/each}
+                </div>
               </div>
             {/each}
           </div>
@@ -368,11 +381,20 @@
   }
 
   /* separador del bis dentro de la lista: mismo lenguaje que las etiquetas */
+  .setlist {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+  .setlist-part {
+    display: flex;
+    flex-direction: column;
+    gap: var(--track-list-gap);
+  }
   .setlist-divider {
     display: flex;
     align-items: center;
     gap: 0.6rem;
-    margin-top: 0.5rem;
     font-family: var(--font-mono);
     font-size: var(--fs-xs);
     text-transform: uppercase;
@@ -399,15 +421,19 @@
     font-style: italic;
   }
   .song-info {
-    margin-left: 0.45rem;
     font-size: var(--fs-xs);
     color: var(--text-muted);
     font-style: italic;
   }
 
+  /* cifra y botón de atribución apilados a la derecha de la fila */
+  .song-meta {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.15rem;
+  }
   .song-action {
-    display: inline-block;
-    margin-top: 0.15rem;
     background: none;
     border: 1px solid var(--border);
     border-radius: var(--radius);

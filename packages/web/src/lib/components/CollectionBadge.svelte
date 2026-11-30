@@ -17,7 +17,8 @@
 
 <style>
   /* la geometría del alias-badge a escala de fila: neutro y sin color propio, que es
-     un hecho sobre la entidad, no un aviso */
+     un hecho sobre la entidad, no un aviso. Va en filas flex (nombre + marca): el hueco y
+     el centrado los pone la fila */
   .collection-badge {
     display: inline-block;
     font-family: var(--font-mono);
@@ -30,10 +31,6 @@
     border-radius: 3px;
     padding: 0 0.25rem;
     line-height: 1.4;
-    vertical-align: middle;
-    position: relative;
-    top: -0.05em;
-    margin-left: 0.4rem;
     flex-shrink: 0;
   }
 </style>

@@ -81,14 +81,13 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
-    margin-bottom: 1rem;
   }
 
   .library-actions {
     display: flex;
     gap: 0.25rem;
   }
-  .library-actions .range-btn { margin-left: 0; text-decoration: none; }
+  .library-actions .range-btn { text-decoration: none; }
 
   .library-count {
     font-variant-numeric: tabular-nums;

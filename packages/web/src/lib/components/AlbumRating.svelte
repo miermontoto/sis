@@ -88,21 +88,23 @@
      cada estrella ya es un botón accesible que limpia el preview en blur -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="rating-stars" onmouseleave={() => (hover = null)}>
-  {#each stars as value (value)}
-    <button
-      class="star"
-      class:star--filled={value <= shown}
-      disabled={saving}
-      onmouseenter={() => (hover = value)}
-      onfocus={() => (hover = value)}
-      onblur={() => (hover = null)}
-      onclick={() => setRating(value)}
-      aria-label="Rate {value} star{value === 1 ? '' : 's'}"
-      title="{value} star{value === 1 ? '' : 's'}"
-    >
-      <IconStar size={20} filled={value <= shown} />
-    </button>
-  {/each}
+  <span class="stars">
+    {#each stars as value (value)}
+      <button
+        class="star"
+        class:star--filled={value <= shown}
+        disabled={saving}
+        onmouseenter={() => (hover = value)}
+        onfocus={() => (hover = value)}
+        onblur={() => (hover = null)}
+        onclick={() => setRating(value)}
+        aria-label="Rate {value} star{value === 1 ? '' : 's'}"
+        title="{value} star{value === 1 ? '' : 's'}"
+      >
+        <IconStar size={20} filled={value <= shown} />
+      </button>
+    {/each}
+  </span>
   {#if rating}
     <button class="rating-clear" disabled={saving} onclick={clearRating} aria-label="Remove rating" title="Remove rating">&times;</button>
   {:else}
@@ -125,18 +127,23 @@
 {/if}
 
 <style>
-  /* los botones de estrella llevan 2px de padding: el margen negativo deja la primera
-     alineada con el título de la sección */
+  /* estrellas y control de quitar/sin valorar: dos grupos en una fila. Las estrellas no
+     llevan relleno lateral (el hueco entre ellas es del grupo), así la primera queda
+     alineada con el título de la sección sin compensarlo */
   .rating-stars {
     display: flex;
     align-items: center;
-    gap: 2px;
-    margin-left: -2px;
+    gap: 0.5rem;
+  }
+  .stars {
+    display: flex;
+    align-items: center;
+    gap: 6px;
   }
   .star {
     background: none;
     border: none;
-    padding: 2px;
+    padding: 2px 0;
     cursor: pointer;
     color: var(--text-muted);
     display: flex;
@@ -160,7 +167,6 @@
     font-size: var(--fs-lg);
     line-height: 1;
     padding: 2px 6px;
-    margin-left: 0.25rem;
     cursor: pointer;
     transition: opacity 0.05s, color 0.05s;
   }
@@ -174,19 +180,19 @@
     color: var(--text);
   }
   .rating-hint {
-    margin-left: 0.5rem;
     color: var(--text-muted);
     font-size: var(--fs-sm);
   }
   .review-text {
-    margin: 0.6rem 0 0;
     color: var(--text-secondary);
     line-height: 1.5;
     white-space: pre-line;
     overflow-wrap: anywhere;
   }
   .review-editor {
-    margin-top: 0.6rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
   }
   .review-editor textarea {
     width: 100%;
@@ -210,7 +216,6 @@
   .review-actions {
     display: flex;
     gap: 0.4rem;
-    margin-top: 0.35rem;
   }
   .review-actions button {
     border: 1px solid var(--border);

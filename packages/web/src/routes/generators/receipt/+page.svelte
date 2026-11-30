@@ -371,17 +371,19 @@
 <TimeRangeSelector value={range} onchange={setRange} {startDate} {endDate} ondatechange={setCustomDates} />
 
 <div class="card controls">
-  <div class="control-group">
-    <span class="group-label">Subject</span>
-    <div class="chip-row">
-      <button class="chip" class:active={subject === 'tracks'} onclick={() => subject = 'tracks'}>Tracks</button>
-      <button class="chip" class:active={subject === 'artists'} onclick={() => subject = 'artists'}>Artists</button>
+  <div class="controls-main">
+    <div class="control-group">
+      <span class="group-label">Subject</span>
+      <div class="chip-row">
+        <button class="chip" class:active={subject === 'tracks'} onclick={() => subject = 'tracks'}>Tracks</button>
+        <button class="chip" class:active={subject === 'artists'} onclick={() => subject = 'artists'}>Artists</button>
+      </div>
     </div>
-  </div>
 
-  <div class="control-group">
-    <span class="group-label">Royalty rate</span>
-    <span class="rate">${ROYALTY_PER_STREAM.toFixed(4)} / stream</span>
+    <div class="control-group">
+      <span class="group-label">Royalty rate</span>
+      <span class="rate">${ROYALTY_PER_STREAM.toFixed(4)} / stream</span>
+    </div>
   </div>
 
   <button class="download-btn" onclick={download} disabled={loading || rendering}>
@@ -405,8 +407,18 @@
     display: flex;
     flex-wrap: wrap;
     gap: 1.5rem;
+    align-items: flex-end;
+  }
+
+  /* los grupos de control ocupan lo que deja la acción del final (que va a la altura de su
+     último renglón); en un teléfono la acción baja a su propia fila */
+  .controls-main {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: inherit;
     align-items: center;
-    margin-bottom: 1rem;
   }
 
   .control-group {
@@ -445,7 +457,6 @@
   .chip.active { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 
   .download-btn {
-    margin-left: auto;
     padding: 0.5rem 1.2rem;
     border-radius: var(--radius);
     border: 1px solid var(--accent);
@@ -461,7 +472,6 @@
   .preview-wrap {
     display: flex;
     justify-content: center;
-    margin-top: 1rem;
   }
 
   .preview {
@@ -475,5 +485,8 @@
     text-align: center;
     color: var(--text-muted);
     padding: 3rem;
+  }
+  @media (max-width: 640px) {
+    .controls-main { flex-basis: 100%; }
   }
 </style>

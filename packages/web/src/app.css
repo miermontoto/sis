@@ -78,6 +78,8 @@
   --track-list-gap: 0.5rem;
   /* hueco entre las líneas de texto del hero de detalle (título, subtítulo, meta) */
   --hero-line-gap: 0.5rem;
+  /* hueco dentro de una sección o card con título: del título a su contenido */
+  --section-gap: 0.75rem;
   /* densidad: relleno de .card y la fila de lista (.track-item: relleno, hueco entre
      columnas y carátula). el layout móvil los redefine abajo, no cada componente */
   --card-pad: 1.25rem;
@@ -213,8 +215,8 @@ a:hover {
 
 /* layout principal */
 .app-layout {
-  /* ancho del rail: driver único para sidebar + margen del main, animan juntos.
-     colapsado = solo iconos. */
+  /* ancho del rail: lo usa el sidebar, y el main se coloca a su lado por la propia fila
+     flex (sin desplazamiento propio). colapsado = solo iconos. */
   --sidebar-w: 220px;
   --sidebar-w-collapsed: 64px;
   display: flex;
@@ -225,14 +227,16 @@ a:hover {
   --sidebar-w: var(--sidebar-w-collapsed);
 }
 
+/* en escritorio va en la fila del layout, pegado arriba al hacer scroll (sticky): ocupa su
+   ancho en el flujo y el main se queda con el resto. En móvil es el panel fijo de abajo */
 .sidebar {
   width: var(--sidebar-w);
+  flex-shrink: 0;
   background: var(--bg-card);
   border-right: 1px solid var(--border);
   padding: 0;
-  position: fixed;
+  position: sticky;
   top: 0;
-  left: 0;
   height: 100vh;
   display: flex;
   flex-direction: column;
@@ -243,7 +247,11 @@ a:hover {
   transition: width 0.16s ease;
 }
 
+/* cabecera (logo + colapsar) y búsqueda apiladas */
 .sidebar-top {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
   padding: 1.25rem 0.75rem 1rem;
   border-bottom: 1px solid var(--border);
 }
@@ -312,7 +320,6 @@ a:hover {
   align-items: center;
   gap: 0.6rem;
   width: 100%;
-  margin: 0.9rem 0 0;
   padding: 0.55rem 0.7rem;
   border-radius: var(--radius);
   border: 1px solid var(--border);
@@ -342,8 +349,12 @@ a:hover {
   flex-shrink: 0;
 }
 
+.sidebar-search-label {
+  flex: 1;
+  text-align: left;
+}
+
 .sidebar-search kbd {
-  margin-left: auto;
   font-size: var(--fs-xs);
   background: var(--bg-hover);
   border: 1px solid var(--border);
@@ -442,8 +453,12 @@ a:hover {
   text-align: left;
 }
 
+/* la etiqueta crece y deja el chevron al final de la fila */
+.sidebar-nav-label {
+  flex: 1;
+}
+
 .sidebar-nav-chevron {
-  margin-left: auto;
   font-size: var(--fs-md);
   line-height: 1;
   opacity: 0.6;
@@ -572,17 +587,24 @@ a:hover {
 }
 
 .main-content {
-  margin-left: var(--sidebar-w);
   flex: 1;
   min-width: 0;
   padding: 2rem;
-  transition: margin-left 0.16s ease;
+  /* los bloques de una vista se apilan con este hueco: ninguno trae margen para separarse */
+  display: flex;
+  flex-direction: column;
+  gap: var(--detail-gap);
 }
 
 /* layout de detalle: columna principal + rail derecho para gráficas auxiliares
    (drill-down, versiones). por defecto (móvil/estrecho) una sola columna en flujo
    normal: primero .detail-main y luego .detail-rail (abajo). */
-.detail-main {
+.detail-body,
+.detail-main,
+.detail-rail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--detail-gap);
   min-width: 0;
 }
 
@@ -592,36 +614,19 @@ a:hover {
    detrás de una lista (que no lleva margen) y 3rem detrás de una gráfica (que
    sí), y el título dentro de un .section-header quedaba descuadrado respecto a
    su botón, porque align-items:center centra la CAJA DE MÁRGENES y la del
-   título era asimétrica (1.5 arriba, 0.75 abajo). Ahora el hueco lo pone la
-   sección y dentro nadie aporta márgenes propios de separación. */
+   título era asimétrica (1.5 arriba, 0.75 abajo). Ahora el hueco entre secciones
+   lo pone su columna (gap) y el de dentro (título → contenido) la propia sección:
+   nadie aporta márgenes propios de separación. */
 .detail-section {
   min-width: 0;
-  margin-bottom: var(--detail-gap);
+  display: flex;
+  flex-direction: column;
+  gap: var(--section-gap);
 }
 
 /* una sección sin contenido (p.ej. chart stats sin datos) no ocupa */
 .detail-section:empty {
   display: none;
-}
-
-/* el margen superior del título lo aporta la sección */
-.detail-section .section-title {
-  margin-top: 0;
-}
-
-/* la cabecera es quien separa del contenido: con el margen fuera del título,
-   flex ya puede centrar de verdad el título contra sus acciones */
-.detail-section .section-header {
-  margin: 0 0 0.75rem;
-}
-
-.detail-section .section-header .section-title {
-  margin: 0;
-}
-
-/* nada dentro de la sección arrastra separación hacia la siguiente */
-.detail-section > :last-child {
-  margin-bottom: 0;
 }
 
 /* Rejilla de secciones a dos columnas: cada sección ocupa las dos celdas salvo
@@ -638,7 +643,6 @@ a:hover {
 
 .section-grid > * {
   grid-column: 1 / -1;
-  margin-bottom: 0;
 }
 
 /* dos medias sólo comparten fila si al collage le quedan celdas del tamaño que
@@ -678,15 +682,11 @@ a:hover {
   /* rail como columna flex: las gráficas/versiones toman su alto natural y
      recent-scroll absorbe el espacio restante */
   .detail-rail {
-    display: flex;
-    flex-direction: column;
     min-height: 0;
   }
-  /* los items flex del rail son sus secciones; cada una es a su vez columna para
-     que su contenido (la lista, el scroll) pueda crecer o encoger dentro */
+  /* los items flex del rail son sus secciones (columnas ellas mismas): pueden encoger
+     para que su contenido (la lista, el scroll) crezca o encoja dentro */
   .detail-rail > .detail-section {
-    display: flex;
-    flex-direction: column;
     min-height: 0;
   }
   /* recent plays crece hasta terminar donde acaba el main; con hueco de sobra
@@ -694,7 +694,6 @@ a:hover {
      filas (aunque versions sea largo) */
   .detail-rail > .detail-section:has(.recent-scroll) {
     flex: 1 1 0;
-    margin-bottom: 0;
   }
   .detail-rail .recent-scroll {
     flex: 1 1 0;
@@ -718,18 +717,18 @@ a:hover {
   padding: var(--card-pad);
 }
 
+/* una card con título es una sección: su título y su contenido se apilan con el hueco de sección */
+.card:has(> .section-title, > .section-header) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--section-gap);
+}
+
 .stats-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   gap: 0.5rem;
-  margin-bottom: 1.5rem;
   align-items: stretch;
-}
-
-/* .stats-grid vive en media docena de páginas con su margen; dentro de una
-   sección de detalle el hueco lo pone la sección */
-.detail-section > .stats-grid {
-  margin-bottom: 0;
 }
 
 .stat-card {
@@ -738,6 +737,7 @@ a:hover {
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 0.25rem;
   min-height: 0;
 }
 
@@ -759,7 +759,6 @@ a:hover {
   text-transform: uppercase;
   letter-spacing: var(--track);
   color: var(--text-muted);
-  margin-top: 0.25rem;
 }
 
 a.stat-card--link {
@@ -927,7 +926,6 @@ a.track-item {
   font-family: var(--font-mono);
   font-size: var(--fs-sm);
   color: var(--text-muted);
-  margin-left: 0.4rem;
   opacity: 0.7;
 }
 
@@ -936,7 +934,6 @@ a.track-item {
   font-family: var(--font-mono);
   font-size: var(--fs-sm);
   font-weight: 500;
-  margin-left: 0.4rem;
   opacity: 0.8;
 }
 
@@ -1032,7 +1029,6 @@ a.track-item {
 .tabs {
   display: flex;
   gap: 0.25rem;
-  margin-bottom: 1.5rem;
   border-bottom: 1px solid var(--border);
   padding-bottom: 0;
 }
@@ -1066,12 +1062,21 @@ a.track-item {
 }
 
 /* selector de rango temporal */
+/* TimeRangeSelector: grupos (los botones en .range-options, las fechas de custom, el "as of"),
+   más separados entre sí que los botones dentro de su grupo */
 .time-range-selector {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* una fila de botones de opción (.range-btn): la del selector y las que se montan a mano */
+.range-options {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
   gap: 0.25rem;
-  margin-bottom: 1.5rem;
 }
 
 .range-btn {
@@ -1099,11 +1104,11 @@ a.track-item {
   color: var(--on-accent);
 }
 
+/* botón de crear playlist: el final de su barra lo decide la barra (su grupo principal crece) */
 .range-btn--playlist {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
-  margin-left: auto;
 }
 .range-btn--playlist:hover:not(:disabled) {
   border-color: var(--accent);
@@ -1184,7 +1189,6 @@ a.track-item {
   display: flex;
   color: var(--text-muted);
   flex-shrink: 0;
-  margin-left: auto;
   align-self: center;
   transition: color 0.05s;
 }
@@ -1212,7 +1216,9 @@ a.track-item {
   color: var(--text-muted);
 }
 
+/* la identidad crece y deja los puntos del menú al final del badge */
 .sidebar-user-info {
+  flex: 1;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -1275,18 +1281,11 @@ a.track-item {
 }
 
 /* page headers */
-/* las vistas no llevan título ni subtítulo (el nombre va en la cabecera móvil);
-   queda el contenedor para las filas de enlaces de settings/merges */
-.page-header {
-  margin-bottom: 1.5rem;
-}
-
 /* playlist generation button (used on Records, Top, Charts) */
 .playlist-btn {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
-  margin-left: auto;
   padding: 0.2rem 0.55rem;
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -1334,7 +1333,7 @@ a.track-item {
   border-top-color: var(--accent);
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
-  margin: 0 auto 1rem;
+  margin: 0 auto;
 }
 
 /* detail pages */
@@ -1356,7 +1355,6 @@ a.track-item {
   align-items: flex-start;
   justify-content: space-between;
   gap: 1.5rem;
-  margin-bottom: 1.5rem;
 }
 
 .detail-hero {
@@ -1430,12 +1428,12 @@ a.track-item {
   color: var(--accent);
 }
 
-/* icono pegado a su cifra o etiqueta (★4): el hueco es de la fila, y el icono se apoya en la
-   línea base del texto como una letra más */
+/* icono (o muestra de color) pegado a su cifra o etiqueta (★4): el hueco es de la fila, y el
+   icono se apoya en la línea base del texto como una letra más. --icon-gap lo cambia el contexto */
 .icon-text {
   display: inline-flex;
   align-items: baseline;
-  gap: 0.15em;
+  gap: var(--icon-gap, 0.15em);
 }
 a.meta-rating:hover {
   color: var(--text);
@@ -1688,7 +1686,6 @@ a.like-popover-item-link:hover { background: var(--bg-hover); }
 .like-popover-search {
   padding: 4px 4px 2px;
   border-top: 1px solid var(--border);
-  margin-top: 2px;
 }
 .like-popover-search-input {
   width: 100%;
@@ -1711,12 +1708,6 @@ a.like-popover-item-link:hover { background: var(--bg-hover); }
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: var(--track);
-  margin: 1.5rem 0 0.75rem;
-}
-
-/* dentro de una card el padding ya separa: el margen superior de página sobra */
-.card > .section-title {
-  margin-top: 0;
 }
 
 /* título de sección enlazado (dashboard y cards): hereda color, accent al hover */
@@ -1729,28 +1720,15 @@ a.like-popover-item-link:hover { background: var(--bg-hover); }
   color: var(--accent);
 }
 
-/* La cabecera lleva la separación; sus hijos, ninguna. `align-items: center`
-   centra la CAJA DE MÁRGENES, así que un margen suelto dentro descuadra a ese
-   hijo respecto a los demás: el título con `1.5rem 0 0.75rem` caía 6px por
-   debajo de su botón, y los hermanos se "arreglaban" copiando ese mismo margen
-   literal (`.report-history-tabs`) o anulando sólo el de arriba
-   (`.report-card-header`, que dejaba el título 6px por encima de su etiqueta). */
+/* Ni la cabecera ni sus hijos llevan margen: el hueco hasta el contenido lo pone la sección
+   o la card que la contiene. `align-items: center` centra la CAJA DE MÁRGENES, así que un
+   margen suelto dentro descuadraba a ese hijo: el título con `1.5rem 0 0.75rem` caía 6px por
+   debajo de su botón, y los hermanos se "arreglaban" copiando ese mismo margen. */
 .section-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  margin: 1.5rem 0 0.75rem;
-}
-
-.section-header .section-title,
-.section-header .time-range-selector {
-  margin: 0;
-}
-
-/* dentro de una card el padding ya separa, igual que con el título suelto */
-.card > .section-header {
-  margin-top: 0;
 }
 
 .show-all-btn {
@@ -1830,10 +1808,19 @@ a.like-popover-item-link:hover { background: var(--bg-hover); }
   border-radius: 0;
 }
 
-/* el margen negativo solo aplica donde hay gap que cerrar: dentro de
-   .session-group las filas ya van pegadas y lo solaparían */
-.track-list > .track-item--live + .track-item--live {
-  margin-top: calc(-1 * var(--track-list-gap));
+/* el hueco entre filas es de la lista y se queda: un puente pinta el fondo y los bordes
+   laterales a través de él, así dos filas live contiguas se leen como un bloque sin mover
+   nada. Dentro de .session-group las filas ya van pegadas: no hay hueco que pintar */
+.track-list > .track-item--live + .track-item--live::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: var(--track-list-gap);
+  background: var(--live-bg);
+  box-shadow: var(--live-ring-x);
+  pointer-events: none;
 }
 
 /* ecualizador animado superpuesto a la carátula. los estilos viven aquí (y no
@@ -2152,7 +2139,7 @@ a.like-popover-item-link:hover { background: var(--bg-hover); }
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 1rem;
+    gap: 0.75rem;
     padding-top: var(--safe-top);
   }
 
@@ -2165,13 +2152,13 @@ a.like-popover-item-link:hover { background: var(--bg-hover); }
   .mobile-header-right {
     display: flex;
     align-items: center;
+    gap: 0.5rem;
     flex: 1;
     min-width: 0;
   }
 
   .mobile-search-bar {
     flex: 1;
-    margin-left: 0.75rem;
     background: var(--bg-card);
     border: 1px solid var(--border);
     border-radius: var(--radius);
@@ -2185,7 +2172,6 @@ a.like-popover-item-link:hover { background: var(--bg-hover); }
 
   .mobile-user-wrap {
     position: relative;
-    margin-left: 0.5rem;
     flex-shrink: 0;
   }
 
@@ -2223,7 +2209,6 @@ a.like-popover-item-link:hover { background: var(--bg-hover); }
   /* el pie esquiva el panel inferior fijo con su alto medido (+layout), más el
      mismo hueco que el resto de lados */
   .main-content {
-    margin-left: 0;
     padding: 1rem;
     padding-bottom: calc(var(--mobile-dock-h, 7.5rem) + 1rem);
   }
@@ -2299,7 +2284,6 @@ a.like-popover-item-link:hover { background: var(--bg-hover); }
     flex-direction: column;
     align-items: stretch;
     gap: 0.75rem;
-    margin-bottom: var(--detail-gap);
   }
 
   .detail-hero {
@@ -2368,11 +2352,13 @@ a.like-popover-item-link:hover { background: var(--bg-hover); }
     flex-wrap: wrap;
   }
 
+  /* el grupo del final ocupa el resto de la fila y alinea lo suyo al borde derecho */
   .hero-actions-end {
     display: flex;
     align-items: center;
+    justify-content: flex-end;
     gap: 0.35rem;
-    margin-left: auto;
+    flex: 1;
   }
 }
 
@@ -2554,6 +2540,7 @@ html.native-tabrail :is(.sidebar-search, .mobile-header) {
   min-width: 0;
   display: flex;
   flex-direction: column;
+  gap: 0.6rem;
   padding: var(--widget-pad);
   container-type: size;
   container-name: widget;
@@ -2578,6 +2565,21 @@ html.native-tabrail :is(.sidebar-search, .mobile-header) {
   min-height: 0;
   overflow: hidden;
 }
+/* lista a dos columnas de arriba abajo con alto fijo (widgets xl): una columna flex que
+   se parte, con el hueco de la lista entre filas. Lo que no cabe salta a una tercera
+   columna a la derecha, que fitRows oculta */
+.list-cols {
+  --list-cols-gap: 1rem;
+}
+.list-cols .track-list {
+  flex-wrap: wrap;
+  align-content: flex-start;
+  column-gap: var(--list-cols-gap);
+  height: 100%;
+}
+.list-cols .track-list > * {
+  width: calc((100% - var(--list-cols-gap)) / 2);
+}
 .w-empty {
   margin: auto 0;
   color: var(--text-muted);
@@ -2591,7 +2593,6 @@ html.native-tabrail :is(.sidebar-search, .mobile-header) {
   background-size: 200% 100%;
   animation: shimmer 1.5s ease-in-out infinite;
 }
-.w-ghost--line { height: 0.8rem; width: 60%; margin-bottom: 0.4rem; }
 .w-ghost--fill { flex: 1; min-height: 0; }
 /* cifra grande de los widgets de una sola cifra (stat, goal, milestone) */
 .w-figure {

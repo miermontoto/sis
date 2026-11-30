@@ -199,8 +199,12 @@
 {/if}
 
 <style>
+  /* cabecera y lista apiladas */
   .session-card {
     position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
     padding: 0.6rem;
     background: linear-gradient(135deg, color-mix(in srgb, var(--info) 8%, transparent), color-mix(in srgb, var(--info) 2%, transparent));
     border: 1px solid color-mix(in srgb, var(--info) 15%, transparent);
@@ -236,7 +240,6 @@
   .session-list {
     position: relative; /* por encima del overlay de la cabecera */
     z-index: 1;
-    margin-top: 0.4rem;
     display: flex;
     flex-direction: column;
     gap: 0.1rem;
@@ -365,14 +368,21 @@
   /* variante sheet: sección de la hoja de now playing del móvil. filas táctiles
      (TrackItem) agrupadas por tipo; las cifras son un botón que despliega a
      quién adelanta cada ventana, que en táctil no tiene tooltip */
+  .session-sheet {
+    display: flex;
+    flex-direction: column;
+    gap: var(--section-gap);
+  }
   .session-sheet-header {
-    margin-top: 0;
     gap: 0.6rem;
     justify-content: flex-start;
   }
 
+  .session-sheet-header .session-count {
+    flex: 1;
+  }
+
   .session-sheet-history {
-    margin-left: auto;
     font-family: var(--font-mono);
     font-size: var(--fs-2xs);
     letter-spacing: var(--track);

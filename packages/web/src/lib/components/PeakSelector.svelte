@@ -128,10 +128,9 @@
   }
   .peak-dropdown {
     position: absolute;
-    top: 100%;
+    top: calc(100% + 0.25rem);
     right: 0;
     z-index: 50;
-    margin-top: 0.25rem;
     background: var(--bg-card);
     border: 1px solid var(--border);
     border-radius: var(--radius);

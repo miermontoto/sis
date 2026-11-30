@@ -37,24 +37,29 @@
   }
 </script>
 
+<!-- grupos: los rangos y sus extras (fechas de custom, as of); el hueco entre grupos es mayor que entre botones -->
 <div class="time-range-selector">
-  {#each ranges as r}
-    <button
-      class="range-btn"
-      class:active={value === r.key}
-      onclick={() => onchange(r.key)}
-    >
-      {r.label}
-    </button>
-  {/each}
+  <div class="range-options">
+    {#each ranges as r}
+      <button
+        class="range-btn"
+        class:active={value === r.key}
+        onclick={() => onchange(r.key)}
+      >
+        {r.label}
+      </button>
+    {/each}
+    {#if custom}
+      <button
+        class="range-btn"
+        class:active={value === 'custom'}
+        onclick={() => onchange('custom')}
+      >
+        Custom
+      </button>
+    {/if}
+  </div>
   {#if custom}
-    <button
-      class="range-btn"
-      class:active={value === 'custom'}
-      onclick={() => onchange('custom')}
-    >
-      Custom
-    </button>
     {#if value === 'custom'}
       <div class="custom-dates">
         <DatePicker value={startDate} label="Start date" placeholder="Start" max={endDate || today} onchange={(v) => handleDate('start', v)} />
@@ -76,7 +81,6 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    margin-left: 0.25rem;
   }
 
   .date-sep {

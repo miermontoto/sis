@@ -53,7 +53,7 @@
       ...xo.surpassed.slice(0, XO_LIMIT).map(e => row(e, '▲', 'xo-up')), more(xo.surpassed.length),
       ...xo.surpassedBy.slice(0, XO_LIMIT).map(e => row(e, '▼', 'xo-down')), more(xo.surpassedBy.length),
     ].join('');
-    return rows ? `<div class="xo-sep"></div>${rows}` : '';
+    return rows ? `<div class="xo-list">${rows}</div>` : '';
   }
 
   function tooltipHtml(m: TimelineBucket | undefined): string {
@@ -61,7 +61,8 @@
     const lines = [`<b>${escapeHtml(periodLabel(m.key, 'month'))}</b>`];
     if (m.rank != null) lines.push(`<b>#${m.rank}</b>`);
     const xo = crossovers.get(m.key);
-    return lines.join('<br/>') + (xo ? crossoverRows(xo) : '');
+    // mes y puesto, y debajo los cruces: apilados con el hueco del contenedor (.xo-tip)
+    return `<div class="xo-tip"><div>${lines.join('<br/>')}</div>${xo ? crossoverRows(xo) : ''}</div>`;
   }
 
   let chartOption = $derived.by<EChartsOption>(() => {
@@ -137,12 +138,21 @@
     animation: shimmer 1.5s infinite;
   }
   /* el HTML del tooltip lo monta echarts fuera del árbol de svelte */
+  :global(.xo-tip) {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  :global(.xo-list) {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
   :global(.xo-row) {
     font-size: 11px;
     display: flex;
     align-items: center;
     gap: 5px;
-    margin-top: 3px;
   }
   :global(.xo-img) {
     width: 18px;
@@ -158,9 +168,6 @@
   }
   :global(.xo-down) {
     color: var(--negative);
-  }
-  :global(.xo-sep) {
-    margin-top: 5px;
   }
   :global(.xo-more) {
     font-size: 10px;

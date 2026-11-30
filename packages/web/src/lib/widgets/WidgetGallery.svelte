@@ -62,12 +62,16 @@
   <div class="wg">
     <nav class="wg-list" aria-label="Widgets">
       {#each families as family (family)}
-        <div class="wg-family">{FAMILY_LABELS[family]}</div>
-        {#each WIDGETS.filter(w => w.family === family) as w (w.type)}
-          <button type="button" class="wg-item" class:wg-item--active={w.type === type} aria-pressed={w.type === type} onclick={() => pick(w.type)}>
-            {w.label}
-          </button>
-        {/each}
+        <div class="wg-group">
+          <div class="wg-family">{FAMILY_LABELS[family]}</div>
+          <div class="wg-items">
+            {#each WIDGETS.filter(w => w.family === family) as w (w.type)}
+              <button type="button" class="wg-item" class:wg-item--active={w.type === type} aria-pressed={w.type === type} onclick={() => pick(w.type)}>
+                {w.label}
+              </button>
+            {/each}
+          </div>
+        </div>
       {/each}
     </nav>
 
@@ -104,10 +108,11 @@
     height: 100%;
     min-height: 0;
   }
+  /* familias apiladas, cada una su etiqueta y sus widgets */
   .wg-list {
     display: flex;
     flex-direction: column;
-    gap: 0.1rem;
+    gap: 0.8rem;
     overflow-y: auto;
     min-height: 0;
     padding-right: 0.25rem;
@@ -118,9 +123,17 @@
     text-transform: uppercase;
     letter-spacing: var(--track-wide);
     color: var(--text-muted);
-    margin: 0.8rem 0 0.25rem;
   }
-  .wg-family:first-child { margin-top: 0; }
+  .wg-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+  .wg-items {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+  }
   .wg-item {
     text-align: left;
     background: none;
@@ -185,12 +198,14 @@
       grid-template-rows: auto auto;
     }
     .wg-list {
+      gap: 0.4rem;
+      max-height: 9rem;
+    }
+    .wg-items {
       flex-direction: row;
       flex-wrap: wrap;
       gap: 0.25rem;
-      max-height: 9rem;
     }
-    .wg-family { flex-basis: 100%; margin: 0.4rem 0 0; }
     .wg-item { border: 1px solid var(--border); }
   }
 </style>

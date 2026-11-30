@@ -114,7 +114,7 @@
           <span class="track-duration-label"> &middot; {formatTrackLength(track.durationMs)}</span>
         {/if}
         {#if percentLabels?.[i] != null}
-          <span class="track-share">{percentLabels[i].toFixed(1)}%</span>
+          <span class="track-share"> &middot; {percentLabels[i].toFixed(1)}%</span>
         {/if}
       {/snippet}
       {#snippet badges()}

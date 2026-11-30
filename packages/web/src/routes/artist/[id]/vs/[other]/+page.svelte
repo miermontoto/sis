@@ -279,8 +279,8 @@
 
 {#snippet legend()}
   <div class="vs-legend">
-    <span><span class="versus-key versus-key--a"></span>{names[0]}</span>
-    <span><span class="versus-key versus-key--b"></span>{names[1]}</span>
+    <span class="icon-text"><span class="versus-key versus-key--a"></span>{names[0]}</span>
+    <span class="icon-text"><span class="versus-key versus-key--b"></span>{names[1]}</span>
   </div>
 {/snippet}
 
@@ -338,7 +338,7 @@
   <div class="section-grid">
     <section class="detail-section detail-section--half">
       <div class="section-header"><h2 class="section-title">Head to head</h2></div>
-      <div class="card">
+      <div class="card h2h-card">
         <VersusSplit
           {names}
           a={statOf(pair.a)}
@@ -523,7 +523,6 @@
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     align-items: center;
     gap: 1.5rem;
-    margin-bottom: 1.5rem;
   }
   .vs-hero-side {
     display: flex;
@@ -592,7 +591,6 @@
     width: 8px;
     height: 8px;
     border-radius: 2px;
-    vertical-align: 0.05em;
     flex-shrink: 0;
   }
   :global(.versus-key--a) {
@@ -601,22 +599,31 @@
   :global(.versus-key--b) {
     background: var(--versus-b);
   }
-  .section-title .versus-key {
-    margin-right: 0.5rem;
+  .section-title:has(> .versus-key) {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
   }
+  /* reparto y tabla apilados */
+  .h2h-card {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+  /* leyenda y gráfica apiladas */
   .chart-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
     padding: 1rem;
   }
   .vs-legend {
     display: flex;
     flex-wrap: wrap;
     gap: 0.25rem 1rem;
-    margin-bottom: 0.5rem;
+    --icon-gap: 0.35rem;
     font-size: var(--fs-sm);
     color: var(--text-secondary);
-  }
-  .vs-legend .versus-key {
-    margin-right: 0.35rem;
   }
   .vs-ghost {
     height: 250px;

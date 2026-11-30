@@ -210,7 +210,7 @@
       {/if}
     </div>
     <div class="report-actions">
-      <div class="time-range-selector report-gran">
+      <div class="range-options">
         <GranularityPicker value={gran} hrefFor={(g) => { const target = g === gran ? period : siblingPeriod(period, gran, g, weekStart); return target ? `/reports/${g}/${target}` : null; }} />
       </div>
       <a class="range-btn report-chart-link" href="/charts?granularity={gran}&period={period}">Chart <IconChevronRight /></a>
@@ -320,55 +320,57 @@
     <!-- quick facts: pocas tarjetas y etiquetas cortas (la cifra grande ya cuenta la
          historia); el primer y último play van en una línea porque un título de tema
          no cabe en una stat card -->
-    <h2 class="section-title">Quick facts</h2>
-    <div class="stats-grid report-facts">
-      {#if facts.busiestDay}
-        <a class="card stat-card stat-card--link" href="/history?date={facts.busiestDay.date}" title="{formatNumber(facts.busiestDay.plays)} plays">
-          <div class="stat-value">{formatShortDateUTC(new Date(facts.busiestDay.date))}</div>
-          <div class="stat-label">Busiest day</div>
-        </a>
-      {/if}
-      {#if facts.busiestHour !== null}
+    <section class="detail-section">
+      <h2 class="section-title">Quick facts</h2>
+      <div class="stats-grid report-facts">
+        {#if facts.busiestDay}
+          <a class="card stat-card stat-card--link" href="/history?date={facts.busiestDay.date}" title="{formatNumber(facts.busiestDay.plays)} plays">
+            <div class="stat-value">{formatShortDateUTC(new Date(facts.busiestDay.date))}</div>
+            <div class="stat-label">Busiest day</div>
+          </a>
+        {/if}
+        {#if facts.busiestHour !== null}
+          <div class="card stat-card">
+            <div class="stat-value">{hourLabel(facts.busiestHour)}</div>
+            <div class="stat-label">Peak hour</div>
+          </div>
+        {/if}
         <div class="card stat-card">
-          <div class="stat-value">{hourLabel(facts.busiestHour)}</div>
-          <div class="stat-label">Peak hour</div>
+          <div class="stat-value">{s.activeDays}<span class="report-of">/{s.days}</span></div>
+          <div class="stat-label">Active days</div>
         </div>
-      {/if}
-      <div class="card stat-card">
-        <div class="stat-value">{s.activeDays}<span class="report-of">/{s.days}</span></div>
-        <div class="stat-label">Active days</div>
-      </div>
-      <div class="card stat-card">
-        <div class="stat-value">{formatNumber(avgPlaysPerDay)}</div>
-        <div class="stat-label">Plays per day</div>
-      </div>
-      <!-- la racha solo aporta cuando no es simplemente "todos los días activos seguidos" -->
-      {#if facts.longestStreak > 1 && facts.longestStreak < s.activeDays}
         <div class="card stat-card">
-          <div class="stat-value">{facts.longestStreak}</div>
-          <div class="stat-label">Day streak</div>
+          <div class="stat-value">{formatNumber(avgPlaysPerDay)}</div>
+          <div class="stat-label">Plays per day</div>
         </div>
-      {/if}
-    </div>
-    {#if facts.firstPlay?.track || facts.lastPlay?.track}
-      <div class="report-edges">
-        {#each edgePlays(facts) as { label, play } (label)}
-          {#if play?.track}
-            <div class="card report-edge">
-              <span class="data-label">{label}</span>
-              <div class="track-list">
-                <TrackItem compact imageUrl={play.track.album?.imageUrl} imageHref={play.track.album ? `/album/${play.track.album.id}` : undefined} name={play.track.name} nameHref="/track/{play.track.id}" entity={trackEntity(play.track)}>
-                  {#snippet subtitle()}
-                    {#each play.track?.artists ?? [] as ar, j (ar.id)}{#if j > 0}, {/if}<a href="/artist/{ar.id}" class="artist-link">{ar.name}</a>{/each}
-                  {/snippet}
-                  {#snippet meta()}<span class="data-count">{formatHistoryStamp(play.playedAt)}</span>{/snippet}
-                </TrackItem>
+        <!-- la racha solo aporta cuando no es simplemente "todos los días activos seguidos" -->
+        {#if facts.longestStreak > 1 && facts.longestStreak < s.activeDays}
+          <div class="card stat-card">
+            <div class="stat-value">{facts.longestStreak}</div>
+            <div class="stat-label">Day streak</div>
+          </div>
+        {/if}
+      </div>
+      {#if facts.firstPlay?.track || facts.lastPlay?.track}
+        <div class="report-edges">
+          {#each edgePlays(facts) as { label, play } (label)}
+            {#if play?.track}
+              <div class="card report-edge">
+                <span class="data-label">{label}</span>
+                <div class="track-list">
+                  <TrackItem compact imageUrl={play.track.album?.imageUrl} imageHref={play.track.album ? `/album/${play.track.album.id}` : undefined} name={play.track.name} nameHref="/track/{play.track.id}" entity={trackEntity(play.track)}>
+                    {#snippet subtitle()}
+                      {#each play.track?.artists ?? [] as ar, j (ar.id)}{#if j > 0}, {/if}<a href="/artist/{ar.id}" class="artist-link">{ar.name}</a>{/each}
+                    {/snippet}
+                    {#snippet meta()}<span class="data-count">{formatHistoryStamp(play.playedAt)}</span>{/snippet}
+                  </TrackItem>
+                </div>
               </div>
-            </div>
-          {/if}
-        {/each}
-      </div>
-    {/if}
+            {/if}
+          {/each}
+        </div>
+      {/if}
+    </section>
 
     <!-- géneros + décadas -->
     {#if genreBars.length > 0 || decadeBars.length > 0}
@@ -395,58 +397,62 @@
     {@const d = report.discovery}
     <div class="card report-discovery">
       <h3 class="section-title">Discovery</h3>
-      <p class="report-discovery-lead">
-        <span class="report-discovery-pct data-val">{d.artists.pct}%</span>
-        of the artists you listened to were new to you
-        {#if d.artists.playsPct > 0}<span class="report-discovery-sub">({d.artists.playsPct}% of your plays)</span>{/if}
-      </p>
-      <div class="report-discovery-tiles">
-        <div class="report-discovery-tile"><span class="data-val">{formatNumber(d.artists.newCount)}</span><span class="data-label">new artists of {formatNumber(d.artists.totalCount)}</span></div>
-        <div class="report-discovery-tile"><span class="data-val">{formatNumber(d.albums.newCount)}</span><span class="data-label">new albums of {formatNumber(d.albums.totalCount)}</span></div>
-        <div class="report-discovery-tile"><span class="data-val">{formatNumber(d.tracks.newCount)}</span><span class="data-label">new tracks of {formatNumber(d.tracks.totalCount)}</span></div>
-      </div>
-      <!-- topNew se lee con ?.: una respuesta cacheada por la versión anterior no trae la clave -->
-      {#if d.topNew?.artist || d.topNew?.album || d.topNew?.track}
-        <div class="report-discovery-picks">
-          {#if d.topNew.artist}
-            {@const n = d.topNew.artist}
-            <ReportTopCard label="New artist" href="/artist/{n.id}" imageUrl={n.imageUrl} round name={n.name} playCount={n.plays} totalMs={n.totalMs} {metric} entity={{ type: 'artist', id: n.id, name: n.name, imageUrl: n.imageUrl }} />
-          {/if}
-          {#if d.topNew.album}
-            {@const n = d.topNew.album}
-            <ReportTopCard label="New album" href="/album/{n.id}" imageUrl={n.imageUrl} name={n.name} sub={n.artists?.map(x => x.name).join(', ') ?? ''} playCount={n.plays} totalMs={n.totalMs} {metric} entity={{ type: 'album', id: n.id, name: n.name, imageUrl: n.imageUrl, parentArtistId: n.artists?.[0]?.id }} />
-          {/if}
-          {#if d.topNew.track}
-            {@const n = d.topNew.track}
-            <ReportTopCard label="New track" href="/track/{n.id}" imageUrl={n.imageUrl} name={n.name} sub={n.artists?.map(x => x.name).join(', ') ?? ''} playCount={n.plays} totalMs={n.totalMs} {metric} entity={{ type: 'track', id: n.id, name: n.name, imageUrl: n.imageUrl, parentArtistId: n.artists?.[0]?.id }} />
-          {/if}
+      <div class="report-discovery-body">
+        <p class="report-discovery-lead">
+          <span class="report-discovery-pct data-val">{d.artists.pct}%</span>
+          of the artists you listened to were new to you
+          {#if d.artists.playsPct > 0}<span class="report-discovery-sub">({d.artists.playsPct}% of your plays)</span>{/if}
+        </p>
+        <div class="report-discovery-tiles">
+          <div class="report-discovery-tile"><span class="data-val">{formatNumber(d.artists.newCount)}</span><span class="data-label">new artists of {formatNumber(d.artists.totalCount)}</span></div>
+          <div class="report-discovery-tile"><span class="data-val">{formatNumber(d.albums.newCount)}</span><span class="data-label">new albums of {formatNumber(d.albums.totalCount)}</span></div>
+          <div class="report-discovery-tile"><span class="data-val">{formatNumber(d.tracks.newCount)}</span><span class="data-label">new tracks of {formatNumber(d.tracks.totalCount)}</span></div>
         </div>
-      {/if}
+        <!-- topNew se lee con ?.: una respuesta cacheada por la versión anterior no trae la clave -->
+        {#if d.topNew?.artist || d.topNew?.album || d.topNew?.track}
+          <div class="report-discovery-picks">
+            {#if d.topNew.artist}
+              {@const n = d.topNew.artist}
+              <ReportTopCard label="New artist" href="/artist/{n.id}" imageUrl={n.imageUrl} round name={n.name} playCount={n.plays} totalMs={n.totalMs} {metric} entity={{ type: 'artist', id: n.id, name: n.name, imageUrl: n.imageUrl }} />
+            {/if}
+            {#if d.topNew.album}
+              {@const n = d.topNew.album}
+              <ReportTopCard label="New album" href="/album/{n.id}" imageUrl={n.imageUrl} name={n.name} sub={n.artists?.map(x => x.name).join(', ') ?? ''} playCount={n.plays} totalMs={n.totalMs} {metric} entity={{ type: 'album', id: n.id, name: n.name, imageUrl: n.imageUrl, parentArtistId: n.artists?.[0]?.id }} />
+            {/if}
+            {#if d.topNew.track}
+              {@const n = d.topNew.track}
+              <ReportTopCard label="New track" href="/track/{n.id}" imageUrl={n.imageUrl} name={n.name} sub={n.artists?.map(x => x.name).join(', ') ?? ''} playCount={n.plays} totalMs={n.totalMs} {metric} entity={{ type: 'track', id: n.id, name: n.name, imageUrl: n.imageUrl, parentArtistId: n.artists?.[0]?.id }} />
+            {/if}
+          </div>
+        {/if}
+      </div>
     </div>
 
     <!-- extra del año: cada mes con su artista y su tema nº 1, cada uno con su imagen -->
     {#if report.months && report.months.length > 0}
-      <h2 class="section-title">Month by month</h2>
-      <div class="report-months">
-        {#each report.months as m (m.month)}
-          <div class="card report-month">
-            <span class="data-label">{monthNames[Number(m.month.slice(5, 7)) - 1]}</span>
-            <span class="report-month-plays data-count">{formatNumber(m.plays)} plays · {formatHours(m.totalMs)}</span>
-            {#if m.topArtist}
-              <a class="report-month-entity" href="/artist/{m.topArtist.id}">
-                {#if m.topArtist.imageUrl}<img class="report-month-img report-month-img--round" src={m.topArtist.imageUrl} alt="" />{/if}
-                <span>{m.topArtist.name}</span>
-              </a>
-            {/if}
-            {#if m.topTrack}
-              <a class="report-month-entity report-month-entity--track" href="/track/{m.topTrack.id}">
-                {#if m.topTrack.album?.imageUrl}<img class="report-month-img" src={m.topTrack.album.imageUrl} alt="" />{/if}
-                <span>{m.topTrack.name}</span>
-              </a>
-            {/if}
-          </div>
-        {/each}
-      </div>
+      <section class="detail-section">
+        <h2 class="section-title">Month by month</h2>
+        <div class="report-months">
+          {#each report.months as m (m.month)}
+            <div class="card report-month">
+              <span class="data-label">{monthNames[Number(m.month.slice(5, 7)) - 1]}</span>
+              <span class="report-month-plays data-count">{formatNumber(m.plays)} plays · {formatHours(m.totalMs)}</span>
+              {#if m.topArtist}
+                <a class="report-month-entity" href="/artist/{m.topArtist.id}">
+                  {#if m.topArtist.imageUrl}<img class="report-month-img report-month-img--round" src={m.topArtist.imageUrl} alt="" />{/if}
+                  <span>{m.topArtist.name}</span>
+                </a>
+              {/if}
+              {#if m.topTrack}
+                <a class="report-month-entity report-month-entity--track" href="/track/{m.topTrack.id}">
+                  {#if m.topTrack.album?.imageUrl}<img class="report-month-img" src={m.topTrack.album.imageUrl} alt="" />{/if}
+                  <span>{m.topTrack.name}</span>
+                </a>
+              {/if}
+            </div>
+          {/each}
+        </div>
+      </section>
     {/if}
 
   {/if}
@@ -461,7 +467,6 @@
     align-items: flex-end;
     justify-content: space-between;
     gap: 1rem;
-    margin-bottom: 1.5rem;
   }
   .report-nav {
     display: flex;
@@ -497,10 +502,6 @@
     flex-wrap: wrap;
     gap: 0.5rem;
   }
-  /* el selector global lleva margen inferior: aquí va en línea con las acciones */
-  .report-gran {
-    margin: 0;
-  }
   .report-chart-link {
     display: inline-flex;
     align-items: center;
@@ -530,7 +531,6 @@
     grid-template-columns: repeat(3, 1fr);
     grid-template-rows: auto auto;
     gap: 1rem;
-    margin-bottom: 1.5rem;
   }
   .report-column {
     display: grid;
@@ -560,7 +560,6 @@
     display: grid;
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
     gap: 1rem;
-    margin-bottom: 1.5rem;
   }
   .report-charts--triple {
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
@@ -573,33 +572,34 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 1rem;
-    margin-bottom: 1.5rem;
   }
   .report-edge {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
     padding: 0.75rem 0.75rem 0.5rem;
   }
+  /* la etiqueta alineada con el texto de la fila, no con su borde */
   .report-edge > .data-label {
-    display: block;
-    margin: 0 0.5rem 0.35rem;
+    padding: 0 0.5rem;
   }
   .report-pair {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 1rem;
-    margin-bottom: 1.5rem;
   }
-  .report-discovery {
-    margin-bottom: 1.5rem;
+  .report-discovery-body {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
   }
   .report-discovery-lead {
     font-size: var(--fs-lg);
     line-height: 1.4;
-    margin-bottom: 1rem;
   }
   .report-discovery-pct {
     font-size: var(--fs-2xl);
     color: var(--accent);
-    margin-right: 0.35rem;
   }
   .report-discovery-sub {
     color: var(--text-muted);
@@ -609,7 +609,6 @@
     display: grid;
     grid-template-columns: repeat(3, 1fr);
     gap: 0.5rem;
-    margin-bottom: 1rem;
   }
   .report-discovery-tile {
     display: flex;
@@ -628,7 +627,6 @@
     display: grid;
     grid-template-columns: repeat(4, 1fr);
     gap: 0.75rem;
-    margin-bottom: 1.5rem;
   }
   .report-month {
     display: flex;

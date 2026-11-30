@@ -61,9 +61,10 @@
     const { versusA, versusB } = canvasColors();
     const row = (line: VersusLine, color: string) => {
       const value = line.values[idx];
-      return `<div class="vs-tip-row"><span class="vs-tip-key" style="background:${color}"></span><span class="vs-tip-name">${escapeHtml(line.name)}</span><b>${value == null ? VERSUS_NO_VALUE : escapeHtml(format(value))}</b></div>`;
+      return `<div class="vs-tip-row"><span class="vs-tip-label"><span class="vs-tip-key" style="background:${color}"></span><span class="vs-tip-name">${escapeHtml(line.name)}</span></span><b>${value == null ? VERSUS_NO_VALUE : escapeHtml(format(value))}</b></div>`;
     };
-    return `<b>${escapeHtml(timelineKeyLabel(bucket.key))}</b>${row(a, versusA)}${row(b, versusB)}`;
+    // fecha y una fila por artista, apiladas con el hueco del contenedor (.vs-tip)
+    return `<div class="vs-tip"><b>${escapeHtml(timelineKeyLabel(bucket.key))}</b>${row(a, versusA)}${row(b, versusB)}</div>`;
   }
 
   let chartOption = $derived.by<EChartsOption>(() => {
@@ -128,12 +129,23 @@
 
 <style>
   /* el HTML del tooltip lo monta echarts fuera del árbol de svelte */
+  :global(.vs-tip) {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  /* etiqueta (muestra + nombre) y cifra: la etiqueta crece y la fila separa la cifra */
   :global(.vs-tip-row) {
     display: flex;
     align-items: center;
-    gap: 6px;
-    margin-top: 3px;
+    gap: 16px;
     font-size: 11px;
+  }
+  :global(.vs-tip-label) {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 6px;
   }
   :global(.vs-tip-key) {
     width: 8px;
@@ -141,8 +153,5 @@
     border-radius: 2px;
     flex-shrink: 0;
   }
-  :global(.vs-tip-name) {
-    flex: 1;
-    margin-right: 10px;
-  }
+
 </style>

@@ -305,7 +305,6 @@
     flex: 0 0 100%;
     display: flex;
     gap: 0.25rem;
-    margin-bottom: 0.15rem;
   }
   .picker-tab {
     flex: 1;

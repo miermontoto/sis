@@ -140,12 +140,14 @@
   <div class="empty-state">{error}</div>
 {:else if stats}
   <div class="concerts-toolbar">
-    {#if years.length > 1}
-      <button class="range-btn" class:active={yearFilter === ''} onclick={() => (yearFilter = '')}>All</button>
-      {#each years as y (y)}
-        <button class="range-btn" class:active={yearFilter === y} onclick={() => (yearFilter = y)}>{y}</button>
-      {/each}
-    {/if}
+    <div class="concerts-years">
+      {#if years.length > 1}
+        <button class="range-btn" class:active={yearFilter === ''} onclick={() => (yearFilter = '')}>All</button>
+        {#each years as y (y)}
+          <button class="range-btn" class:active={yearFilter === y} onclick={() => (yearFilter = y)}>{y}</button>
+        {/each}
+      {/if}
+    </div>
     <button class="range-btn range-btn--playlist" onclick={() => openModal(null)}>
       <IconPlus /> Add concert
     </button>
@@ -186,7 +188,7 @@
     {#if stats.byYear.length > 1 || topArtists.length > 0}
       <div class="concerts-overview">
         {#if stats.byYear.length > 1}
-          <section>
+          <section class="detail-section">
             <h2 class="section-title">Shows per year</h2>
             <div class="card chart-card">
               <BaseChart option={yearOption} height="150px" onclick={onBarClick} replaceMerge={['series']} />
@@ -194,7 +196,7 @@
           </section>
         {/if}
         {#if topArtists.length > 0}
-          <section>
+          <section class="detail-section">
             <h2 class="section-title">Seen the most</h2>
             <div class="track-list">
               {#each topArtists as a, i (a.artistId)}
@@ -219,15 +221,17 @@
     {/if}
 
     {#each byYear as group (group.year)}
-      <h2 class="section-title">
-        {group.year}
-        <span class="concerts-year-count">{group.items.length} show{group.items.length === 1 ? '' : 's'}</span>
-      </h2>
-      <div class="track-list">
-        {#each group.items as c (c.id)}
-          <ConcertRow concert={c} onEdit={openModal} onRemove={remove} />
-        {/each}
-      </div>
+      <section class="detail-section">
+        <h2 class="section-title concerts-year-title">
+          {group.year}
+          <span class="concerts-year-count">{group.items.length} show{group.items.length === 1 ? '' : 's'}</span>
+        </h2>
+        <div class="track-list">
+          {#each group.items as c (c.id)}
+            <ConcertRow concert={c} onEdit={openModal} onRemove={remove} />
+          {/each}
+        </div>
+      </section>
     {/each}
   {/if}
 {/if}
@@ -256,14 +260,21 @@
 {/if}
 
 <style>
-  /* botones globales .range-btn en su propio contenedor: .time-range-selector
-     arrastra el margen de cabecera de página */
+  /* botones globales .range-btn en su propio contenedor (años y alta de bolo) */
+  /* los años ocupan lo que deja el alta de bolo (crecen desde cero, así el botón no salta
+     de línea) y él va al final, a la altura de su último renglón */
   .concerts-toolbar {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.25rem;
+  }
+  .concerts-years {
+    flex: 1 1 0;
+    min-width: 0;
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: 0.25rem;
-    margin-bottom: 1.5rem;
   }
 
   /* gráfica y artistas más vistos lado a lado cuando hay anchura; en una
@@ -271,20 +282,21 @@
   .concerts-overview {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
-    gap: 0 1.5rem;
+    gap: var(--detail-gap);
     align-items: start;
-  }
-  .concerts-overview section {
-    min-width: 0;
   }
   .chart-card {
     padding: 0.75rem;
-    margin-bottom: 0.75rem;
   }
 
+  /* el año y su recuento en una fila, con su hueco */
+  .concerts-year-title {
+    display: flex;
+    align-items: baseline;
+    gap: 0.6rem;
+  }
   .concerts-year-count {
     font-weight: 400;
     color: var(--text-muted);
-    margin-left: 0.4rem;
   }
 </style>

@@ -67,27 +67,35 @@
     {/if}
   {/if}
 
-  <a href={profileHref} class="user-menu-item" role="menuitem" onclick={onnavigate}>
-    <span class="user-menu-icon"><IconArtist size={ICON_SIZE} /></span>
-    Profile
-    <span class="user-menu-chevron"><IconChevronRight size={CHEVRON_SIZE} /></span>
-  </a>
-  <a href="/settings" class="user-menu-item" role="menuitem" onclick={onnavigate}>
-    <span class="user-menu-icon"><IconSettings size={ICON_SIZE} /></span>
-    Settings
-    <span class="user-menu-chevron"><IconChevronRight size={CHEVRON_SIZE} /></span>
-  </a>
+  <div class="user-menu-group">
+    <a href={profileHref} class="user-menu-item" role="menuitem" onclick={onnavigate}>
+      <span class="user-menu-icon"><IconArtist size={ICON_SIZE} /></span>
+      <span class="user-menu-label">Profile</span>
+      <span class="user-menu-chevron"><IconChevronRight size={CHEVRON_SIZE} /></span>
+    </a>
+    <a href="/settings" class="user-menu-item" role="menuitem" onclick={onnavigate}>
+      <span class="user-menu-icon"><IconSettings size={ICON_SIZE} /></span>
+      <span class="user-menu-label">Settings</span>
+      <span class="user-menu-chevron"><IconChevronRight size={CHEVRON_SIZE} /></span>
+    </a>
+  </div>
   <div class="user-menu-sep"></div>
-  <a href="/auth/logout" class="user-menu-item user-menu-item--danger" role="menuitem" onclick={nativeLogout}>
-    <span class="user-menu-icon"><IconLogout size={ICON_SIZE} /></span>
-    Log out
-  </a>
+  <div class="user-menu-group">
+    <a href="/auth/logout" class="user-menu-item user-menu-item--danger" role="menuitem" onclick={nativeLogout}>
+      <span class="user-menu-icon"><IconLogout size={ICON_SIZE} /></span>
+      Log out
+    </a>
+  </div>
 </div>
 
 <style>
+  /* cabecera, grupos de entradas y separador apilados: el hueco entre ellos es del menú */
   .user-menu {
     position: absolute;
     z-index: 200;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
     padding: 0.25rem;
     background: var(--bg-card);
     border: 1px solid var(--border);
@@ -139,7 +147,6 @@
     gap: 0.55rem;
     padding: 0.5rem 0.55rem 0.55rem;
     border-bottom: 1px solid var(--fg-a05);
-    margin-bottom: 0.25rem;
   }
 
   .user-menu-avatar {
@@ -243,9 +250,11 @@
     color: var(--accent);
   }
 
+  .user-menu-label {
+    flex: 1;
+  }
   .user-menu-chevron {
     display: flex;
-    margin-left: auto;
     color: var(--text-muted);
     opacity: 0.35;
     transition: opacity 0.05s, transform 0.05s;
@@ -255,9 +264,13 @@
     transform: translateX(2px);
   }
 
+  .user-menu-group {
+    display: flex;
+    flex-direction: column;
+  }
   .user-menu-sep {
     height: 1px;
-    margin: 0.25rem 0.35rem;
+    margin-inline: 0.35rem;
     background: var(--fg-a05);
   }
 

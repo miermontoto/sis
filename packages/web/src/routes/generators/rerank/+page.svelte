@@ -504,80 +504,82 @@
     {/if}
   </div>
 
-  <div class="board-actions">
-    <span class="counter">{goals.length} goal{goals.length === 1 ? '' : 's'}</span>
-    <button class="ghost-btn" onclick={shuffle}>Shuffle</button>
-    <button class="ghost-btn" onclick={resetOrder} disabled={movedCount === 0}>Reset order</button>
-    <button class="primary-btn" onclick={buildPlan} disabled={building || goals.length === 0}>
-      {building ? 'Building...' : 'Build playlist plan'}
-    </button>
-  </div>
+  <div class="board-wrap">
+    <div class="board-actions">
+      <span class="counter">{goals.length} goal{goals.length === 1 ? '' : 's'}</span>
+      <button class="ghost-btn" onclick={shuffle}>Shuffle</button>
+      <button class="ghost-btn" onclick={resetOrder} disabled={movedCount === 0}>Reset order</button>
+      <button class="primary-btn" onclick={buildPlan} disabled={building || goals.length === 0}>
+        {building ? 'Building...' : 'Build playlist plan'}
+      </button>
+    </div>
 
-  <div class="board" class:is-dragging={dragging} bind:this={rootEl}>
-    {#each rows as row, i (row.item.key)}
-      {#if markIndex === i}<span class="drop-mark"></span>{/if}
-      <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <div
-        class="row"
-        class:dragging={dragKey === row.item.key}
-        class:row--up={row.delta > 0}
-        class:row--down={row.delta < 0}
-        data-row={row.item.key}
-        onpointerdown={(e) => onRowDown(e, row.item.key)}
-        onpointermove={onRowMove}
-        onpointerup={onRowUp}
-        onpointercancel={endDrag}
-      >
-        <span class="rank">#{row.targetRank}</span>
-        <span class="thumb" class:thumb--round={row.item.kind === 'artist'}>
-          {#if row.item.imageUrl}
-            <img src={row.item.imageUrl} alt="" draggable="false" loading="lazy" />
-          {:else}
-            <span class="thumb-ph">{row.item.name.charAt(0).toUpperCase()}</span>
-          {/if}
-        </span>
-        <span class="names">
-          <a class="name" href="/{row.item.kind}/{row.item.id}">{row.item.name}</a>
-          {#if row.item.subtitle}<span class="subtitle">{row.item.subtitle}</span>{/if}
-        </span>
-        <span class="value">{metricLabel(row.value)}</span>
-        <span class="move">
-          {#if row.delta > 0}
-            <span class="badge badge--up">▲{row.delta}</span>
-          {:else if row.delta < 0}
-            <span class="badge badge--down">▼{-row.delta}</span>
-          {:else}
-            <span class="badge badge--flat">—</span>
-          {/if}
-          <span class="move-from">from #{row.currentRank}</span>
-        </span>
-        <span class="cost">
-          {#if row.deficit > 0}
-            <span class="cost-main">+{formatHours(row.deficitMs)}</span>
-            <span class="cost-sub">{formatNumber(row.deficitPlays)} plays{row.delta === 0 ? ' · to hold' : ''}</span>
-          {:else if row.delta < 0}
-            <span class="cost-free">free</span>
-            <span class="cost-sub">passed by others</span>
-          {:else}
-            <span class="cost-free">—</span>
-          {/if}
-        </span>
-        <span class="row-tools">
-          <button class="mini-btn" onclick={() => nudge(row.item.key, -1)} disabled={i === 0} aria-label="Move up">↑</button>
-          <button class="mini-btn" onclick={() => nudge(row.item.key, 1)} disabled={i === rows.length - 1} aria-label="Move down">↓</button>
-          <input
-            class="jump"
-            type="number"
-            min="1"
-            max={rows.length}
-            placeholder="#"
-            aria-label="Move to position"
-            onchange={(e) => { jumpTo(row.item.key, e.currentTarget.value); e.currentTarget.value = ''; }}
-          />
-        </span>
-      </div>
-    {/each}
-    {#if markIndex === rows.length}<span class="drop-mark"></span>{/if}
+    <div class="board" class:is-dragging={dragging} bind:this={rootEl}>
+      {#each rows as row, i (row.item.key)}
+        {#if markIndex === i}<span class="drop-mark"></span>{/if}
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <div
+          class="row"
+          class:dragging={dragKey === row.item.key}
+          class:row--up={row.delta > 0}
+          class:row--down={row.delta < 0}
+          data-row={row.item.key}
+          onpointerdown={(e) => onRowDown(e, row.item.key)}
+          onpointermove={onRowMove}
+          onpointerup={onRowUp}
+          onpointercancel={endDrag}
+        >
+          <span class="rank">#{row.targetRank}</span>
+          <span class="thumb" class:thumb--round={row.item.kind === 'artist'}>
+            {#if row.item.imageUrl}
+              <img src={row.item.imageUrl} alt="" draggable="false" loading="lazy" />
+            {:else}
+              <span class="thumb-ph">{row.item.name.charAt(0).toUpperCase()}</span>
+            {/if}
+          </span>
+          <span class="names">
+            <a class="name" href="/{row.item.kind}/{row.item.id}">{row.item.name}</a>
+            {#if row.item.subtitle}<span class="subtitle">{row.item.subtitle}</span>{/if}
+          </span>
+          <span class="value">{metricLabel(row.value)}</span>
+          <span class="move">
+            {#if row.delta > 0}
+              <span class="badge badge--up">▲{row.delta}</span>
+            {:else if row.delta < 0}
+              <span class="badge badge--down">▼{-row.delta}</span>
+            {:else}
+              <span class="badge badge--flat">—</span>
+            {/if}
+            <span class="move-from">from #{row.currentRank}</span>
+          </span>
+          <span class="cost">
+            {#if row.deficit > 0}
+              <span class="cost-main">+{formatHours(row.deficitMs)}</span>
+              <span class="cost-sub">{formatNumber(row.deficitPlays)} plays{row.delta === 0 ? ' · to hold' : ''}</span>
+            {:else if row.delta < 0}
+              <span class="cost-free">free</span>
+              <span class="cost-sub">passed by others</span>
+            {:else}
+              <span class="cost-free">—</span>
+            {/if}
+          </span>
+          <span class="row-tools">
+            <button class="mini-btn" onclick={() => nudge(row.item.key, -1)} disabled={i === 0} aria-label="Move up">↑</button>
+            <button class="mini-btn" onclick={() => nudge(row.item.key, 1)} disabled={i === rows.length - 1} aria-label="Move down">↓</button>
+            <input
+              class="jump"
+              type="number"
+              min="1"
+              max={rows.length}
+              placeholder="#"
+              aria-label="Move to position"
+              onchange={(e) => { jumpTo(row.item.key, e.currentTarget.value); e.currentTarget.value = ''; }}
+            />
+          </span>
+        </div>
+      {/each}
+      {#if markIndex === rows.length}<span class="drop-mark"></span>{/if}
+    </div>
   </div>
 {:else if !loading}
   <div class="notice">No ranking data for this range yet.</div>
@@ -586,7 +588,7 @@
 {#if plan}
   <div class="card plan">
     <div class="plan-header">
-      <div>
+      <div class="plan-title">
         <h2>Playlist plan</h2>
         <p class="plan-sub">
           {formatNumber(planTracks)} plays · {formatHours(planMs)} · covers {plan.length} of {goals.length} goal{goals.length === 1 ? '' : 's'}
@@ -624,35 +626,36 @@
       <p class="plan-sub">Nothing to play: no tracks could be resolved for these goals.</p>
     {/if}
 
-    {#each plan as group (group.key)}
-      <div class="plan-group">
-        <div class="plan-goal">
-          <span class="rank">#{group.targetRank}</span>
-          <span class="plan-goal-name">{group.item.name}</span>
-          <span class="plan-goal-meta">
-            needs {formatHours(group.deficitMs)} · plan gives {formatNumber(slotsCount(group.slots))} plays / {formatHours(group.coveredMs)}
-            {#if group.truncated}· capped, short of the goal{/if}
-          </span>
+    <div class="plan-groups">
+      {#each plan as group (group.key)}
+        <div class="plan-group">
+          <div class="plan-goal">
+            <span class="rank">#{group.targetRank}</span>
+            <span class="plan-goal-name">{group.item.name}</span>
+            <span class="plan-goal-meta">
+              needs {formatHours(group.deficitMs)} · plan gives {formatNumber(slotsCount(group.slots))} plays / {formatHours(group.coveredMs)}
+              {#if group.truncated}· capped, short of the goal{/if}
+            </span>
+          </div>
+          <div class="plan-tracks">
+            {#each group.slots as slot}
+              <div class="plan-track">
+                <span class="plan-count">×{slot.count}</span>
+                <span class="plan-track-name">{slot.candidate.name}</span>
+                <span class="plan-track-meta">{slot.candidate.subtitle}</span>
+                <span class="plan-track-len">{formatTrackLength(slot.candidate.durationMs)}</span>
+              </div>
+            {/each}
+          </div>
         </div>
-        <div class="plan-tracks">
-          {#each group.slots as slot}
-            <div class="plan-track">
-              <span class="plan-count">×{slot.count}</span>
-              <span class="plan-track-name">{slot.candidate.name}</span>
-              <span class="plan-track-meta">{slot.candidate.subtitle}</span>
-              <span class="plan-track-len">{formatTrackLength(slot.candidate.durationMs)}</span>
-            </div>
-          {/each}
-        </div>
-      </div>
-    {/each}
+      {/each}
+    </div>
   </div>
 {/if}
 
 <style>
 
   .sources {
-    margin-bottom: 1rem;
     display: flex;
     flex-direction: column;
     gap: 0.85rem;
@@ -731,14 +734,13 @@
     padding: 0.5rem 0.8rem;
     color: var(--text-muted);
     font-size: var(--fs-sm);
-    margin-bottom: 0.75rem;
   }
 
   .notice--error { border-color: var(--negative); color: var(--negative); }
   .notice--ok { border-color: var(--accent); }
   .notice a { color: inherit; }
 
-  .summary { margin-bottom: 1rem; }
+  .summary { display: flex; flex-direction: column; gap: 1rem; }
 
   .stat-grid {
     display: grid;
@@ -769,7 +771,6 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
     gap: 0.75rem;
-    margin-top: 1rem;
   }
 
   .highlight { display: flex; flex-direction: column; gap: 0.2rem; min-width: 0; }
@@ -805,7 +806,6 @@
   }
 
   .summary-hint {
-    margin: 0.85rem 0 0;
     font-size: var(--fs-sm);
     color: var(--text-muted);
   }
@@ -815,16 +815,16 @@
     flex-wrap: wrap;
     gap: 0.4rem;
     align-items: center;
-    margin-bottom: 0.75rem;
   }
 
   .counter {
+    flex: 1;
     font-size: var(--fs-sm);
     color: var(--text-muted);
-    margin-right: auto;
     font-variant-numeric: tabular-nums;
   }
 
+  .board-wrap { display: flex; flex-direction: column; gap: 0.75rem; }
   .board { display: flex; flex-direction: column; gap: 3px; }
 
   .row {
@@ -1009,7 +1009,7 @@
     font-family: inherit;
   }
 
-  .plan { margin-top: 1.25rem; }
+  .plan { display: flex; flex-direction: column; gap: 0.75rem; }
 
   .plan-header {
     display: flex;
@@ -1017,13 +1017,12 @@
     gap: 0.6rem;
     align-items: flex-start;
     justify-content: space-between;
-    margin-bottom: 0.75rem;
   }
 
-  .plan-header h2 { margin: 0; font-size: var(--fs-base); }
+  .plan-title { display: flex; flex-direction: column; gap: 0.15rem; }
+  .plan-title h2 { font-size: var(--fs-base); }
 
   .plan-sub {
-    margin: 0.15rem 0 0;
     font-size: var(--fs-sm);
     color: var(--text-muted);
     font-variant-numeric: tabular-nums;
@@ -1032,6 +1031,9 @@
   .plan-actions { display: flex; gap: 0.4rem; align-items: center; }
 
   .plan-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
     border-top: 1px solid var(--border);
     padding: 0.6rem 0 0.2rem;
   }
@@ -1040,7 +1042,6 @@
     display: flex;
     align-items: baseline;
     gap: 0.4rem;
-    margin-bottom: 0.3rem;
   }
 
   .plan-goal-name { font-weight: 600; font-size: var(--fs-md); }
@@ -1096,6 +1097,6 @@
     .value, .move-from, .subtitle { display: none; }
     .cost { width: 5.5rem; }
     .move { width: 2.5rem; }
-    .counter { margin-right: 0; width: 100%; }
+    .counter { width: 100%; }
   }
 </style>

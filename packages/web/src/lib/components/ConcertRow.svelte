@@ -123,6 +123,7 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
+    gap: 2px;
     border-radius: var(--radius);
     background: var(--bg-card);
     border: 1px solid var(--border);
@@ -150,7 +151,6 @@
     font-size: var(--fs-base);
     font-weight: 700;
     font-variant-numeric: tabular-nums;
-    margin-top: 2px;
   }
   :global(.track-item.compact) .concert-tile-day {
     font-size: var(--fs-md);

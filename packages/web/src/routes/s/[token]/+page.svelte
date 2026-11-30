@@ -61,134 +61,145 @@
 </svelte:head>
 
 <div class="share-page">
-  {#if loading && !profile}
-    <div class="loading"><div class="spinner"></div></div>
-  {:else if errorKind === 'revoked'}
-    <div class="share-error">
-      <h1>Link revoked</h1>
-      <p>The owner of this profile revoked this share link.</p>
-    </div>
-  {:else if errorKind === 'not_found' || errorKind === 'error'}
-    <div class="share-error">
-      <h1>Link not available</h1>
-      <p>This share link doesn't exist or is no longer available.</p>
-    </div>
-  {:else if profile}
-    <header class="share-header">
-      {#if profile.summary.imageUrl}
-        <img class="share-avatar" src={profile.summary.imageUrl} alt={displayName} />
-      {:else}
-        <div class="share-avatar share-avatar--empty">{(displayName || '?').charAt(0).toUpperCase()}</div>
-      {/if}
-      <div class="share-identity">
-        <h1>{displayName}</h1>
-        {#if profile.nowPlaying}
-          <p class="share-np">
-            <span class="share-live-dot"></span>
-            {profile.nowPlaying.name} — {profile.nowPlaying.artists}
-          </p>
+  <div class="share-content">
+    {#if loading && !profile}
+      <div class="loading"><div class="spinner"></div></div>
+    {:else if errorKind === 'revoked'}
+      <div class="share-error">
+        <h1>Link revoked</h1>
+        <p>The owner of this profile revoked this share link.</p>
+      </div>
+    {:else if errorKind === 'not_found' || errorKind === 'error'}
+      <div class="share-error">
+        <h1>Link not available</h1>
+        <p>This share link doesn't exist or is no longer available.</p>
+      </div>
+    {:else if profile}
+      <header class="share-header">
+        {#if profile.summary.imageUrl}
+          <img class="share-avatar" src={profile.summary.imageUrl} alt={displayName} />
+        {:else}
+          <div class="share-avatar share-avatar--empty">{(displayName || '?').charAt(0).toUpperCase()}</div>
+        {/if}
+        <div class="share-identity">
+          <h1>{displayName}</h1>
+          {#if profile.nowPlaying}
+            <p class="share-np">
+              <span class="share-live-dot"></span>
+              {profile.nowPlaying.name} — {profile.nowPlaying.artists}
+            </p>
+          {/if}
+        </div>
+      </header>
+
+      <!-- resumen all-time: no depende del rango -->
+      <div class="share-stats">
+        <div class="share-stat">
+          <span class="share-stat-value">{formatNumber(profile.summary.totalPlays)}</span>
+          <span class="share-stat-label">Plays</span>
+        </div>
+        <div class="share-stat">
+          <span class="share-stat-value">{formatDuration(profile.summary.totalMs)}</span>
+          <span class="share-stat-label">Listening time</span>
+        </div>
+        <div class="share-stat">
+          <span class="share-stat-value">{formatNumber(profile.summary.distinctArtists)}</span>
+          <span class="share-stat-label">Artists</span>
+        </div>
+        {#if profile.summary.firstPlayedAt}
+          <div class="share-stat">
+            <span class="share-stat-value">{formatSmartDate(profile.summary.firstPlayedAt)}</span>
+            <span class="share-stat-label">First play</span>
+          </div>
         {/if}
       </div>
-    </header>
 
-    <!-- resumen all-time: no depende del rango -->
-    <div class="share-stats">
-      <div class="share-stat">
-        <span class="share-stat-value">{formatNumber(profile.summary.totalPlays)}</span>
-        <span class="share-stat-label">Plays</span>
-      </div>
-      <div class="share-stat">
-        <span class="share-stat-value">{formatDuration(profile.summary.totalMs)}</span>
-        <span class="share-stat-label">Listening time</span>
-      </div>
-      <div class="share-stat">
-        <span class="share-stat-value">{formatNumber(profile.summary.distinctArtists)}</span>
-        <span class="share-stat-label">Artists</span>
-      </div>
-      {#if profile.summary.firstPlayedAt}
-        <div class="share-stat">
-          <span class="share-stat-value">{formatSmartDate(profile.summary.firstPlayedAt)}</span>
-          <span class="share-stat-label">First play</span>
-        </div>
-      {/if}
-    </div>
+      <!-- el selector de rango manda sobre los tops: va más pegado a ellos que entre ellos -->
+      <div class="share-tops">
+        {#if !profile.rangeLocked}
+          <div class="share-ranges">
+            {#each RANGES as r}
+              <button class="share-range-btn" class:active={range === r.key} onclick={() => changeRange(r.key)}>{r.label}</button>
+            {/each}
+          </div>
+        {/if}
 
-    {#if !profile.rangeLocked}
-      <div class="share-ranges">
-        {#each RANGES as r}
-          <button class="share-range-btn" class:active={range === r.key} onclick={() => changeRange(r.key)}>{r.label}</button>
-        {/each}
-      </div>
-    {/if}
-
-    {#if profile.topArtists.length > 0}
-      <section class="share-section">
-        <h2>Top artists</h2>
-        <div class="share-covers">
-          {#each profile.topArtists.slice(0, 5) as item, i (item.artistId)}
-            <div class="share-cover">
-              <span class="share-cover-rank">{i + 1}</span>
-              {#if item.artist?.imageUrl}
-                <img class="share-cover-img share-cover-img--round" src={item.artist.imageUrl} alt={item.artist?.name} />
-              {:else}
-                <div class="share-cover-img share-cover-img--round share-cover-img--empty"></div>
-              {/if}
-              <span class="share-cover-name">{item.artist?.name ?? ''}</span>
-              <span class="share-cover-stat">{formatDuration(item.totalMs)}</span>
-            </div>
-          {/each}
-        </div>
-      </section>
-    {/if}
-
-    {#if profile.topAlbums.length > 0}
-      <section class="share-section">
-        <h2>Top albums</h2>
-        <div class="share-covers">
-          {#each profile.topAlbums.slice(0, 5) as item, i (item.albumId)}
-            <div class="share-cover">
-              <span class="share-cover-rank">{i + 1}</span>
-              {#if item.album?.imageUrl}
-                <img class="share-cover-img" src={item.album.imageUrl} alt={item.album?.name} />
-              {:else}
-                <div class="share-cover-img share-cover-img--empty"></div>
-              {/if}
-              <span class="share-cover-name">{item.album?.name ?? ''}</span>
-              <span class="share-cover-stat">{formatDuration(item.totalMs)}</span>
-            </div>
-          {/each}
-        </div>
-      </section>
-    {/if}
-
-    {#if profile.topTracks.length > 0}
-      <section class="share-section">
-        <h2>Top tracks</h2>
-        <ol class="share-tracks">
-          {#each profile.topTracks as item (item.trackId)}
-            <li class="share-track">
-              {#if item.track?.album?.imageUrl}
-                <img class="share-track-img" src={item.track.album.imageUrl} alt={item.track?.name} />
-              {:else}
-                <div class="share-track-img share-cover-img--empty"></div>
-              {/if}
-              <div class="share-track-info">
-                <span class="share-track-name">{item.track?.name ?? ''}</span>
-                <span class="share-track-artists">{item.track?.artists?.map(a => a.name).join(', ') ?? ''}</span>
+        <div class="share-sections">
+          {#if profile.topArtists.length > 0}
+            <section class="share-section">
+              <h2>Top artists</h2>
+              <div class="share-covers">
+                {#each profile.topArtists.slice(0, 5) as item, i (item.artistId)}
+                  <div class="share-cover">
+                    <span class="share-cover-rank">{i + 1}</span>
+                    {#if item.artist?.imageUrl}
+                      <img class="share-cover-img share-cover-img--round" src={item.artist.imageUrl} alt={item.artist?.name} />
+                    {:else}
+                      <div class="share-cover-img share-cover-img--round share-cover-img--empty"></div>
+                    {/if}
+                    <span class="share-cover-text">
+                      <span class="share-cover-name">{item.artist?.name ?? ''}</span>
+                      <span class="share-cover-stat">{formatDuration(item.totalMs)}</span>
+                    </span>
+                  </div>
+                {/each}
               </div>
-              <span class="share-track-stat">{formatDuration(item.totalMs)}</span>
-            </li>
-          {/each}
-        </ol>
-      </section>
-    {/if}
+            </section>
+          {/if}
 
-    {#if profile.topArtists.length === 0 && profile.topTracks.length === 0 && profile.topAlbums.length === 0}
-      <div class="share-error">
-        <p>No listening activity in this period.</p>
+          {#if profile.topAlbums.length > 0}
+            <section class="share-section">
+              <h2>Top albums</h2>
+              <div class="share-covers">
+                {#each profile.topAlbums.slice(0, 5) as item, i (item.albumId)}
+                  <div class="share-cover">
+                    <span class="share-cover-rank">{i + 1}</span>
+                    {#if item.album?.imageUrl}
+                      <img class="share-cover-img" src={item.album.imageUrl} alt={item.album?.name} />
+                    {:else}
+                      <div class="share-cover-img share-cover-img--empty"></div>
+                    {/if}
+                    <span class="share-cover-text">
+                      <span class="share-cover-name">{item.album?.name ?? ''}</span>
+                      <span class="share-cover-stat">{formatDuration(item.totalMs)}</span>
+                    </span>
+                  </div>
+                {/each}
+              </div>
+            </section>
+          {/if}
+
+          {#if profile.topTracks.length > 0}
+            <section class="share-section">
+              <h2>Top tracks</h2>
+              <ol class="share-tracks">
+                {#each profile.topTracks as item (item.trackId)}
+                  <li class="share-track">
+                    {#if item.track?.album?.imageUrl}
+                      <img class="share-track-img" src={item.track.album.imageUrl} alt={item.track?.name} />
+                    {:else}
+                      <div class="share-track-img share-cover-img--empty"></div>
+                    {/if}
+                    <div class="share-track-info">
+                      <span class="share-track-name">{item.track?.name ?? ''}</span>
+                      <span class="share-track-artists">{item.track?.artists?.map(a => a.name).join(', ') ?? ''}</span>
+                    </div>
+                    <span class="share-track-stat">{formatDuration(item.totalMs)}</span>
+                  </li>
+                {/each}
+              </ol>
+            </section>
+          {/if}
+
+          {#if profile.topArtists.length === 0 && profile.topTracks.length === 0 && profile.topAlbums.length === 0}
+            <div class="share-error">
+              <p>No listening activity in this period.</p>
+            </div>
+          {/if}
+        </div>
       </div>
     {/if}
-  {/if}
+  </div>
 
   <footer class="share-footer">
     powered by <span class="share-footer-brand"><Wordmark /></span>
@@ -196,6 +207,7 @@
 </div>
 
 <style>
+  /* el contenido crece y deja el pie abajo; el hueco hasta él es de la página */
   .share-page {
     max-width: 720px;
     margin: 0 auto;
@@ -203,9 +215,32 @@
     min-height: 100vh;
     display: flex;
     flex-direction: column;
+    gap: 2.5rem;
+  }
+
+  .share-content {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 1.75rem;
+  }
+
+  .share-tops {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+  }
+
+  .share-sections {
+    display: flex;
+    flex-direction: column;
+    gap: 1.75rem;
   }
 
   .share-error {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
     text-align: center;
     padding: 4rem 1rem;
     color: var(--text-muted);
@@ -213,14 +248,12 @@
 
   .share-error h1 {
     color: var(--text);
-    margin-bottom: 0.5rem;
   }
 
   .share-header {
     display: flex;
     align-items: center;
     gap: 1.25rem;
-    margin-bottom: 1.5rem;
   }
 
   .share-avatar {
@@ -240,8 +273,13 @@
     font-weight: 700;
   }
 
+  .share-identity {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
   .share-identity h1 {
-    margin: 0;
     font-size: var(--fs-display);
   }
 
@@ -251,7 +289,6 @@
     gap: 0.4rem;
     color: var(--text-muted);
     font-size: var(--fs-md);
-    margin-top: 0.35rem;
   }
 
   .share-live-dot {
@@ -272,7 +309,6 @@
     display: flex;
     gap: 0.25rem;
     flex-wrap: wrap;
-    margin-bottom: 1.25rem;
   }
 
   .share-range-btn {
@@ -296,7 +332,6 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
     gap: 0.75rem;
-    margin-bottom: 1.75rem;
   }
 
   .share-stat {
@@ -322,7 +357,9 @@
   }
 
   .share-section {
-    margin-bottom: 1.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
   }
 
   .share-section h2 {
@@ -330,7 +367,6 @@
     text-transform: uppercase;
     letter-spacing: var(--track);
     color: var(--text-muted);
-    margin-bottom: 0.75rem;
   }
 
   .share-covers {
@@ -343,6 +379,7 @@
     display: flex;
     flex-direction: column;
     align-items: center;
+    gap: 0.4rem;
     flex: 1 1 0;
     min-width: 0;
     position: relative;
@@ -377,10 +414,16 @@
     background: var(--border, #2a2f36);
   }
 
+  .share-cover-text {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    max-width: 100%;
+  }
+
   .share-cover-name {
     font-size: var(--fs-sm);
     font-weight: 600;
-    margin-top: 0.4rem;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -458,8 +501,6 @@
   }
 
   .share-footer {
-    margin-top: auto;
-    padding-top: 2.5rem;
     text-align: center;
     font-size: var(--fs-xs);
     color: var(--text-muted);

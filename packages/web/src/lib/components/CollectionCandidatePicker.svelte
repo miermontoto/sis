@@ -77,35 +77,39 @@
   {#if loading}
     <div class="hint">Loading…</div>
   {:else}
-    {#each [{ label: 'Albums', type: 'album' as const, items: albums }, { label: 'Tracks', type: 'track' as const, items: tracks }] as group (group.type)}
-      {#if group.items.length > 0}
-        <div class="group-label">{group.label}</div>
-        <div class="results">
-          {#each group.items as item (item.id)}
-            <div class="result" class:result--taken={!!item.takenBy}>
-              {#if item.imageUrl}
-                <img src={item.imageUrl} alt="" />
-              {:else}
-                <div class="result-ph">{item.name.charAt(0)}</div>
-              {/if}
-              <span class="result-name">{item.name}</span>
-              <span class="result-meta">
-                {#if item.takenBy}
-                  in {item.takenBy.name}
-                {:else}
-                  {formatNumber(item.playCount)} plays
-                {/if}
-              </span>
-              <button
-                class="add-btn"
-                disabled={!!item.takenBy || busyId === item.id}
-                onclick={() => add(group.type, item)}
-              >+</button>
+    <div class="groups">
+      {#each [{ label: 'Albums', type: 'album' as const, items: albums }, { label: 'Tracks', type: 'track' as const, items: tracks }] as group (group.type)}
+        {#if group.items.length > 0}
+          <div class="group">
+            <div class="group-label">{group.label}</div>
+            <div class="results">
+              {#each group.items as item (item.id)}
+                <div class="result" class:result--taken={!!item.takenBy}>
+                  {#if item.imageUrl}
+                    <img src={item.imageUrl} alt="" />
+                  {:else}
+                    <div class="result-ph">{item.name.charAt(0)}</div>
+                  {/if}
+                  <span class="result-name">{item.name}</span>
+                  <span class="result-meta">
+                    {#if item.takenBy}
+                      in {item.takenBy.name}
+                    {:else}
+                      {formatNumber(item.playCount)} plays
+                    {/if}
+                  </span>
+                  <button
+                    class="add-btn"
+                    disabled={!!item.takenBy || busyId === item.id}
+                    onclick={() => add(group.type, item)}
+                  >+</button>
+                </div>
+              {/each}
             </div>
-          {/each}
-        </div>
-      {/if}
-    {/each}
+          </div>
+        {/if}
+      {/each}
+    </div>
     {#if albums.length === 0 && tracks.length === 0}
       <div class="hint">Nothing of this artist matches.</div>
     {/if}
@@ -126,12 +130,21 @@
     padding: 0.4rem 0.6rem;
     font-size: var(--fs-md);
   }
+  .groups {
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
+  }
+  .group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+  }
   .group-label {
     font-size: var(--fs-xs);
     text-transform: uppercase;
     letter-spacing: var(--track-wide);
     color: var(--text-muted);
-    margin-top: 0.3rem;
   }
   .results {
     display: flex;

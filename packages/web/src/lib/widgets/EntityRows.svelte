@@ -29,7 +29,8 @@
   } = $props();
 </script>
 
-<div class="w-fill erows" class:erows--cols={columns === 2} use:fitRows={'.track-list'}>
+<!-- dos columnas (xl): .list-cols, la misma lista partida de arriba abajo que el chart -->
+<div class="w-fill erows" class:list-cols={columns === 2} use:fitRows={'.track-list'}>
   {#if list.type === 'track'}
     <TrackList items={list.items} showRank={ranked} {metric} compact ranks={rankOffset ? list.items.map((_, i) => rankOffset + i + 1) : undefined} />
   {:else if list.type === 'album'}
@@ -60,18 +61,3 @@
   {/if}
 </div>
 
-<style>
-  /* dos columnas de arriba abajo con alto fijo: lo que no cabe salta a una tercera
-     columna a la derecha, que fitRows oculta */
-  .erows--cols :global(.track-list) {
-    display: block;
-    columns: 2;
-    column-gap: 1rem;
-    column-fill: auto;
-    height: 100%;
-  }
-  .erows--cols :global(.track-list > *) {
-    break-inside: avoid;
-    margin-bottom: var(--track-list-gap);
-  }
-</style>

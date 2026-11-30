@@ -38,40 +38,50 @@
   );
 </script>
 
-<div class="rankings-row">
-  {#each RANK_PERIODS as { key, label } (key)}
-    {@const rank = rankings?.[key] ?? null}
-    {@const color = rank ? medalColor(rank) : undefined}
-    <!-- el pico all-time vive dentro del badge "All": misma métrica, mejor posición alcanzada.
-         solo se muestra si mejora la actual (si coincide, la entidad está en su pico ahora) -->
-    {@const peak = key === 'all' && rank != null && allTimePeak != null && allTimePeak.rank < rank ? allTimePeak : null}
-    {#if rank != null}
-      <a
-        class="ranking-badge ranking-badge--active ranking-badge--link"
-        class:ranking-badge--top3={rank <= 3}
-        style:border-color={color}
-        style:--medal-color={color}
-        href="/top?tab={chartType}&range={key}&focus={entityId}"
-        title={key === 'all' ? allTimePeakTitle : undefined}
-        onmouseenter={() => { if (peak) highlightedMonth = peak.period; }}
-        onmouseleave={() => { if (peak) highlightedMonth = ''; }}
-      >
-        <span class="ranking-label">{label}</span>
-        <span class="ranking-value" style:color={color}>#{rank}</span>
-        {#if peak}<span class="ranking-peak" style:color={medalColor(peak.rank)}><span class="ranking-peak-tag">MAX</span>#{peak.rank}</span>{/if}
-      </a>
-    {:else}
-      <div class="ranking-badge" class:ranking-badge--loading={rankingsLoading}>
-        <span class="ranking-label">{label}</span>
-        <span class="ranking-value">{rankingsLoading ? '' : '—'}</span>
-      </div>
-    {/if}
-  {/each}
+<!-- badges y gráfica de su historial: un bloque, con su propio hueco -->
+<div class="ranking-badges">
+  <div class="rankings-row">
+    {#each RANK_PERIODS as { key, label } (key)}
+      {@const rank = rankings?.[key] ?? null}
+      {@const color = rank ? medalColor(rank) : undefined}
+      <!-- el pico all-time vive dentro del badge "All": misma métrica, mejor posición alcanzada.
+           solo se muestra si mejora la actual (si coincide, la entidad está en su pico ahora) -->
+      {@const peak = key === 'all' && rank != null && allTimePeak != null && allTimePeak.rank < rank ? allTimePeak : null}
+      {#if rank != null}
+        <a
+          class="ranking-badge ranking-badge--active ranking-badge--link"
+          class:ranking-badge--top3={rank <= 3}
+          style:border-color={color}
+          style:--medal-color={color}
+          href="/top?tab={chartType}&range={key}&focus={entityId}"
+          title={key === 'all' ? allTimePeakTitle : undefined}
+          onmouseenter={() => { if (peak) highlightedMonth = peak.period; }}
+          onmouseleave={() => { if (peak) highlightedMonth = ''; }}
+        >
+          <span class="ranking-label">{label}</span>
+          <span class="ranking-figures">
+            <span class="ranking-value" style:color={color}>#{rank}</span>
+            {#if peak}<span class="ranking-peak" style:color={medalColor(peak.rank)}><span class="ranking-peak-tag">MAX</span>#{peak.rank}</span>{/if}
+          </span>
+        </a>
+      {:else}
+        <div class="ranking-badge" class:ranking-badge--loading={rankingsLoading}>
+          <span class="ranking-label">{label}</span>
+          <span class="ranking-value">{rankingsLoading ? '' : '—'}</span>
+        </div>
+      {/if}
+    {/each}
+  </div>
+
+  <RankHistoryChart {entityType} {ranks} bind:highlightedMonth />
 </div>
 
-<RankHistoryChart {entityType} {ranks} bind:highlightedMonth />
-
 <style>
+  .ranking-badges {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
   .rankings-row {
     /* medidas de las tres líneas del badge en un solo sitio: el min-height se calcula
        a partir de ellas, así la fila mide igual con y sin línea de pico */
@@ -83,7 +93,6 @@
     --rb-pad-y: 0.4rem;
     display: flex;
     gap: 0.5rem;
-    margin-bottom: 0.5rem;
     flex-wrap: wrap;
   }
   .ranking-badge {
@@ -94,9 +103,9 @@
        centrar en vertical para que todos queden alineados por el centro */
     justify-content: center;
     /* reparto del blanco: con line-height 1 el hueco lo ponen gap y padding a mano.
-       el pico va pegado a su número (gap base) y la etiqueta respira con margin-top
-       en el valor */
-    gap: var(--rb-gap);
+       la etiqueta respira más (su hueco hasta las cifras) y el pico va pegado a su
+       número (el hueco base, dentro de .ranking-figures) */
+    gap: calc(var(--rb-gap) + var(--rb-value-gap));
     flex: 1;
     min-width: 60px;
     padding: var(--rb-pad-y) 0.75rem;
@@ -147,12 +156,17 @@
     text-transform: uppercase;
     letter-spacing: var(--track);
   }
+  .ranking-figures {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--rb-gap);
+  }
   .ranking-value {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
     font-size: var(--rb-value);
     line-height: 1;
-    margin-top: var(--rb-value-gap);
     font-weight: 700;
     color: var(--accent);
   }
@@ -160,6 +174,9 @@
     color: var(--accent);
   }
   .ranking-peak {
+    display: flex;
+    align-items: baseline;
+    gap: 0.2em;
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
     font-size: var(--rb-peak);
@@ -172,6 +189,5 @@
     font-size: 0.85em;
     letter-spacing: var(--track);
     opacity: 0.75;
-    margin-right: 0.2em;
   }
 </style>

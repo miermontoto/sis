@@ -75,9 +75,9 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
+    gap: 0.6rem;
   }
   .rp :global(.section-title) {
-    margin: 0 0 0.6rem;
     font-size: var(--fs-sm);
     flex-shrink: 0;
   }

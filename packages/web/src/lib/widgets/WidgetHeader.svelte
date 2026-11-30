@@ -16,7 +16,6 @@
 
 <style>
   .widget-header {
-    margin: 0 0 0.6rem;
     gap: 0.5rem;
     flex-shrink: 0;
     min-width: 0;

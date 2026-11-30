@@ -46,12 +46,14 @@
           </span>
         {/snippet}
         {#if r.review}
-          <p class="review" class:review--clamped={long && !open}>{r.review}</p>
-          {#if long}
-            <button class="review-more" onclick={() => (open ? openReviews.delete(r.albumId) : openReviews.add(r.albumId))}>
-              {open ? 'Show less' : 'Read more'}
-            </button>
-          {/if}
+          <div class="rating-review">
+            <p class="review" class:review--clamped={long && !open}>{r.review}</p>
+            {#if long}
+              <button class="review-more" onclick={() => (open ? openReviews.delete(r.albumId) : openReviews.add(r.albumId))}>
+                {open ? 'Show less' : 'Read more'}
+              </button>
+            {/if}
+          </div>
         {/if}
       </div>
     {/each}
@@ -81,8 +83,20 @@
   @media (max-width: 768px) {
     .rating { --review-indent: calc(0.375rem + var(--row-art) + var(--row-gap)); }
   }
+  /* fila y reseña apiladas; la reseña sangra bajo el nombre y deja aire bajo su bloque */
+  .rating {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+  }
+  .rating-review {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.2rem;
+    padding: 0 0 0.6rem var(--review-indent);
+  }
   .review {
-    margin: 0.1rem 0 0.6rem var(--review-indent);
     font-size: var(--fs-sm);
     line-height: 1.5;
     color: var(--text-secondary);
@@ -97,7 +111,6 @@
     overflow: hidden;
   }
   .review-more {
-    margin: -0.4rem 0 0.6rem var(--review-indent);
     padding: 0;
     border: none;
     background: none;
@@ -105,5 +118,5 @@
     font-size: var(--fs-xs);
     cursor: pointer;
   }
-  .ratings-more { margin-top: 0.75rem; }
+  .ratings-more { align-self: flex-start; }
 </style>

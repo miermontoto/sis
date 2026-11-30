@@ -186,28 +186,30 @@
 
       {#if withTime}
         <div class="dp-time">
-          <input
-            type="number"
-            class="dp-time-field"
-            aria-label="Hour"
-            min={hour12 ? 1 : 0}
-            max={hour12 ? 12 : 23}
-            value={hour12 ? clock12.hour : clock.hours}
-            oninput={onHourInput}
-          />
-          <span class="dp-time-sep">:</span>
-          <input
-            type="number"
-            class="dp-time-field"
-            aria-label="Minute"
-            min="0"
-            max="59"
-            value={String(clock.minutes).padStart(2, '0')}
-            oninput={onMinuteInput}
-          />
-          {#if hour12}
-            <button type="button" class="dp-ampm" onclick={togglePm}>{clock12.pm ? 'PM' : 'AM'}</button>
-          {/if}
+          <div class="dp-clock">
+            <input
+              type="number"
+              class="dp-time-field"
+              aria-label="Hour"
+              min={hour12 ? 1 : 0}
+              max={hour12 ? 12 : 23}
+              value={hour12 ? clock12.hour : clock.hours}
+              oninput={onHourInput}
+            />
+            <span class="dp-time-sep">:</span>
+            <input
+              type="number"
+              class="dp-time-field"
+              aria-label="Minute"
+              min="0"
+              max="59"
+              value={String(clock.minutes).padStart(2, '0')}
+              oninput={onMinuteInput}
+            />
+            {#if hour12}
+              <button type="button" class="dp-ampm" onclick={togglePm}>{clock12.pm ? 'PM' : 'AM'}</button>
+            {/if}
+          </div>
           <button type="button" class="dp-done" onclick={() => (open = false)}>Done</button>
         </div>
       {/if}
@@ -276,6 +278,10 @@
   }
 
   .dp-pop {
+    /* cabecera, rejilla y hora apiladas */
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
     position: fixed;
     z-index: 200;
     width: 17.5rem;
@@ -297,7 +303,6 @@
     display: flex;
     align-items: center;
     gap: 0.1rem;
-    margin-bottom: 0.4rem;
   }
   .dp-heading {
     flex: 1;
@@ -375,13 +380,19 @@
     cursor: default;
   }
 
+  /* la hora (un grupo) a un lado y "Done" al otro */
   .dp-time {
+    justify-content: space-between;
     display: flex;
     align-items: center;
     gap: 0.3rem;
-    margin-top: 0.5rem;
     padding-top: 0.5rem;
     border-top: 1px solid var(--border);
+  }
+  .dp-clock {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
   }
   .dp-time-field {
     width: 3.2rem;
@@ -421,7 +432,6 @@
     border-color: var(--text-muted);
   }
   .dp-done {
-    margin-left: auto;
     color: var(--accent);
   }
 </style>

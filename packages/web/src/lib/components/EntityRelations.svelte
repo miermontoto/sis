@@ -146,32 +146,34 @@
   </div>
 </div>
 
-{#each groups as group (group.kind)}
-  <div class="relation-group">
-    <div class="relation-group-label">{group.label}</div>
-    <div class="track-list">
-      {#each group.rows as r (r.id)}
-        <!-- el div sólo capta el botón derecho; los enlaces de dentro siguen siendo el
-             control accesible de la fila, igual que en ConcertRow -->
-        <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <div class="relation-row" oncontextmenu={(e) => openMenu(e, r)}>
-          <TrackItem
-            compact
-            imageUrl={r.imageUrl}
-            imageHref={href(r)}
-            imageRound={entityType === 'artist'}
-            name={r.name}
-            nameHref={href(r)}
-          >
-            {#snippet meta()}
-              <MetricMeta playCount={r.playCount} totalMs={r.totalMs} {metric} />
-            {/snippet}
-          </TrackItem>
-        </div>
-      {/each}
+<div class="relation-groups">
+  {#each groups as group (group.kind)}
+    <div class="relation-group">
+      <div class="relation-group-label">{group.label}</div>
+      <div class="track-list">
+        {#each group.rows as r (r.id)}
+          <!-- el div sólo capta el botón derecho; los enlaces de dentro siguen siendo el
+               control accesible de la fila, igual que en ConcertRow -->
+          <!-- svelte-ignore a11y_no_static_element_interactions -->
+          <div class="relation-row" oncontextmenu={(e) => openMenu(e, r)}>
+            <TrackItem
+              compact
+              imageUrl={r.imageUrl}
+              imageHref={href(r)}
+              imageRound={entityType === 'artist'}
+              name={r.name}
+              nameHref={href(r)}
+            >
+              {#snippet meta()}
+                <MetricMeta playCount={r.playCount} totalMs={r.totalMs} {metric} />
+              {/snippet}
+            </TrackItem>
+          </div>
+        {/each}
+      </div>
     </div>
-  </div>
-{/each}
+  {/each}
+</div>
 
 <style>
   .relation-actions {
@@ -181,8 +183,15 @@
   }
 
   /* el hueco entre grupos lo pone el contenedor, nunca la etiqueta ni la lista */
-  .relation-group + .relation-group {
-    margin-top: 1rem;
+  .relation-groups {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+  .relation-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
   }
 
   .relation-group-label {
@@ -191,6 +200,5 @@
     text-transform: uppercase;
     letter-spacing: var(--track-wide);
     color: var(--text-muted);
-    margin-bottom: 0.4rem;
   }
 </style>

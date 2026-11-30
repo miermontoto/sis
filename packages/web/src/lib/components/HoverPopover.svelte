@@ -164,10 +164,17 @@
     color: var(--text-muted);
     padding: 0.2rem 0.4rem 0.4rem;
     border-bottom: 1px solid var(--fg-a05);
-    margin-bottom: 0.3rem;
   }
-  .hover-popover :global(.popover-title--gap) {
-    margin-top: 0.6rem;
+  /* grupos del panel (título + su lista): el hueco entre grupos y dentro de cada uno es suyo */
+  .hover-popover :global(.popover-groups) {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+  }
+  .hover-popover :global(.popover-group) {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
   }
   .hover-popover :global(.popover-list) {
     list-style: none;
@@ -205,7 +212,6 @@
     font-size: var(--fs-sm);
     font-weight: 600;
     color: var(--text);
-    margin-left: auto;
     white-space: nowrap;
   }
 

@@ -120,7 +120,7 @@
   {@const groups = groupMergesByArtist(merges, term)}
   <div class="card section-card">
     <div class="merge-header">
-      <h2 class="section-title">Merges <span class="merge-count">{merges.length} rule{merges.length !== 1 ? 's' : ''}</span></h2>
+      <h2 class="section-title merge-title">Merges <span class="merge-count">{merges.length} rule{merges.length !== 1 ? 's' : ''}</span></h2>
       <input class="merge-search" type="text" placeholder="Filter merges..." bind:value={mergeSearch} />
     </div>
     {#if groups.length > 0}
@@ -186,7 +186,7 @@
 {#if !loading}
   <div class="card section-card">
     <div class="merge-header">
-      <h2 class="section-title">Relations <span class="merge-count">{relations.length} link{relations.length !== 1 ? 's' : ''}</span></h2>
+      <h2 class="section-title merge-title">Relations <span class="merge-count">{relations.length} link{relations.length !== 1 ? 's' : ''}</span></h2>
     </div>
     {#if relations.length === 0}
       <p style="color: var(--text-muted); padding: 0.5rem 0;">
@@ -223,11 +223,12 @@
 {/if}
 
 <style>
+  /* volver a la izquierda, escanear a la derecha: lo reparte la fila */
   .page-header {
     display: flex;
     align-items: baseline;
+    justify-content: space-between;
     gap: 1rem;
-    margin-bottom: 1.5rem;
   }
   .back-link {
     font-size: var(--fs-md);
@@ -238,7 +239,6 @@
     color: var(--accent);
   }
   .scan-link {
-    margin-left: auto;
     font-size: var(--fs-md);
     color: var(--accent);
     text-decoration: none;
@@ -247,14 +247,11 @@
     text-decoration: underline;
   }
 
+  /* cabecera y contenido de la card apilados */
   .section-card {
-    margin-bottom: 1.5rem;
-  }
-  /* el margen superior de .section-title es para separar secciones sueltas; dentro de
-     una card el título ya va pegado al borde */
-  .section-card > .section-title,
-  .merge-header .section-title {
-    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
   }
 
   .merge-header {
@@ -262,7 +259,12 @@
     align-items: center;
     justify-content: space-between;
     gap: 1rem;
-    margin-bottom: 0.75rem;
+  }
+  /* el título y su recuento en una fila con su hueco */
+  .merge-title {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
   }
   .merge-count {
     font-size: var(--fs-md);
@@ -270,7 +272,6 @@
     text-transform: none;
     letter-spacing: 0;
     color: var(--text-muted);
-    margin-left: 0.5rem;
   }
   .merge-search {
     background: var(--bg);
@@ -346,15 +347,18 @@
     flex-shrink: 0;
   }
 
+  /* la lista sangra sus filas bajo el nombre del grupo; el grupo abierto deja aire debajo */
   .merge-flat {
     list-style: none;
-    margin: 0 0 0.4rem 2.25rem;
-    padding: 0;
+    padding: 0 0 0 2.25rem;
     display: flex;
     flex-direction: column;
   }
+  .merge-group--open {
+    padding-bottom: 0.4rem;
+  }
   /* la lista de relaciones no cuelga de ningún grupo: sin sangrado */
-  .merge-flat--flush { margin-left: 0; }
+  .merge-flat--flush { padding-left: 0; }
   .merge-row {
     display: flex;
     align-items: center;

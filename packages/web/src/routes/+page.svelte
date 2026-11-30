@@ -56,7 +56,7 @@
     <div class="card new-reports-card">
       <div class="new-reports-header">
         <IconChart />
-        <span>New reports</span>
+        <span class="new-reports-title">New reports</span>
         <button class="new-reports-dismiss" onclick={() => closedChartsStore.dismissAll()} title="Dismiss">&times;</button>
       </div>
       <div class="new-reports-list">
@@ -95,7 +95,6 @@
   }
 
   .empty-account-card p {
-    margin: 0 0 1rem;
     color: var(--text-muted);
     font-size: var(--fs-md);
     line-height: 1.5;
@@ -108,6 +107,9 @@
   .empty-account-actions .range-btn { text-decoration: none; }
 
   .new-reports-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
     border-color: var(--accent-a25);
     background: var(--accent-a05);
   }
@@ -121,10 +123,11 @@
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: var(--track);
-    margin-bottom: 0.5rem;
+  }
+  .new-reports-title {
+    flex: 1;
   }
   .new-reports-dismiss {
-    margin-left: auto;
     background: none;
     border: none;
     color: var(--text-muted);
@@ -156,10 +159,10 @@
     color: var(--accent);
   }
   .new-report-range {
+    flex: 1;
     color: var(--text-muted);
   }
   .new-report-link :global(svg) {
-    margin-left: auto;
     opacity: 0;
     transition: opacity 0.05s;
   }

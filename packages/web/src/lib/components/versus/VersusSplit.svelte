@@ -57,8 +57,11 @@
 {/if}
 
 <style>
+  /* barra y leyenda apiladas */
   .vs-split {
-    margin-bottom: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
   }
   .vs-split-bar {
     display: flex;
@@ -91,7 +94,6 @@
     display: flex;
     flex-wrap: wrap;
     gap: 0.25rem 1rem;
-    margin: 0.5rem 0 0;
     padding: 0;
     list-style: none;
     font-size: var(--fs-sm);

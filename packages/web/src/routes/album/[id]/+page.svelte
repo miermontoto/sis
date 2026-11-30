@@ -624,7 +624,6 @@
 <style>
   .member-picker {
     padding: 0.75rem;
-    margin-bottom: 0.5rem;
   }
   .track-sort-toggle {
     display: flex;

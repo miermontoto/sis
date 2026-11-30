@@ -106,7 +106,6 @@
 
 <style>
   .lr-summary {
-    margin: 0 0 0.6rem;
     display: flex;
     flex-wrap: wrap;
     align-items: center;

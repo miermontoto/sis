@@ -104,7 +104,8 @@
     const evs = (eventsByIdx.get(idx) ?? [])
       .map(e => `<div class="tl-event"><span class="tl-muted">${EVENT_LABEL[e.kind]}</span> ${escapeHtml(e.label)}</div>`)
       .join('');
-    return lines.join('<br/>') + evs;
+    // cifras y eventos apilados con el hueco del contenedor (.tl-tip)
+    return `<div class="tl-tip"><div>${lines.join('<br/>')}</div>${evs}</div>`;
   }
 
   let chartOption = $derived.by<EChartsOption>(() => {
@@ -179,7 +180,11 @@
 {/if}
 
 <style>
+  /* carril de lanzamientos y gráfica apilados */
   .chart-card {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
     padding: 1rem;
   }
   .chart-card.clickable {
@@ -189,8 +194,12 @@
   :global(.tl-muted) {
     color: var(--text-muted);
   }
+  :global(.tl-tip) {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
   :global(.tl-event) {
     font-size: 11px;
-    margin-top: 3px;
   }
 </style>

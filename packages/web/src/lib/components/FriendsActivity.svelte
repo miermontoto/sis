@@ -112,6 +112,9 @@
 
 <style>
   .friends-activity {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
     padding: 0.25rem 0;
     cursor: pointer;
   }
@@ -122,17 +125,14 @@
   }
 
   .friends-label {
-    display: block;
     font-size: var(--fs-xs);
     text-transform: uppercase;
     letter-spacing: var(--track);
     color: var(--text-muted);
-    margin-bottom: 0.35rem;
     transition: color 0.15s;
   }
 
   .friends-empty {
-    display: block;
     font-size: var(--fs-xs);
     color: var(--text-muted);
     font-style: italic;

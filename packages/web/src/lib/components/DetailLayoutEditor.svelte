@@ -108,12 +108,14 @@
 </script>
 
 <div class="dl" bind:this={rootEl}>
-  <div class="dl-tabs" role="tablist">
-    {#each KINDS as k}
-      <button class="dl-tab" class:dl-tab--active={tab === k} role="tab" aria-selected={tab === k} onclick={() => selectKind(k)}>
-        {KIND_LABELS[k]}
-      </button>
-    {/each}
+  <div class="dl-tabs">
+    <div class="dl-tab-list" role="tablist">
+      {#each KINDS as k}
+        <button class="dl-tab" class:dl-tab--active={tab === k} role="tab" aria-selected={tab === k} onclick={() => selectKind(k)}>
+          {KIND_LABELS[k]}
+        </button>
+      {/each}
+    </div>
     {#if tab !== 'dashboard'}<button class="dl-reset" onclick={reset} title="Reset to default order">Reset</button>{/if}
   </div>
 
@@ -183,7 +185,8 @@
 
 <style>
   .dl { display: flex; flex-direction: column; gap: 0.6rem; }
-  .dl-tabs { display: flex; align-items: center; gap: 2px; }
+  .dl-tabs { display: flex; align-items: center; justify-content: space-between; gap: 2px; }
+  .dl-tab-list { display: flex; align-items: center; gap: 2px; }
   .dl-tab {
     background: none; border: none; color: var(--text-muted);
     padding: 0.25rem 0.6rem; border-radius: var(--radius); cursor: pointer;
@@ -192,7 +195,7 @@
   .dl-tab:hover { color: var(--text); }
   .dl-tab--active { background: var(--accent); color: #fff; }
   .dl-reset {
-    margin-left: auto; background: none; border: 1px solid var(--border);
+    background: none; border: 1px solid var(--border);
     color: var(--text-muted); padding: 0.2rem 0.55rem; border-radius: var(--radius);
     cursor: pointer; font-size: var(--fs-xs); transition: all 0.05s;
   }

@@ -138,11 +138,13 @@
     </div>
 
     <div class="compare-meter">
-      <div class="compare-percent">{data.overlapPercent}%</div>
-      <div class="compare-bar">
-        <div class="compare-bar-fill" style:width="{data.overlapPercent}%"></div>
+      <div class="compare-overall">
+        <div class="compare-percent">{data.overlapPercent}%</div>
+        <div class="compare-bar">
+          <div class="compare-bar-fill" style:width="{data.overlapPercent}%"></div>
+        </div>
+        <span class="compare-meta">taste overlap</span>
       </div>
-      <span class="compare-meta">taste overlap</span>
       <div class="compare-breakdown">
         <div class="breakdown-row">
           <span class="breakdown-label">Artists</span>
@@ -175,7 +177,7 @@
   </div>
 
   <!-- head-to-head all-time: no depende del rango -->
-  <section class="compare-section">
+  <section class="detail-section">
     <h2 class="section-title">Head to head</h2>
     <div class="card h2h-card">
       {#each headToHead as row}
@@ -194,7 +196,7 @@
   {#each SHARED_SECTIONS as section}
     {@const items = data[section.key]}
     {#if items.length > 0}
-      <section class="compare-section">
+      <section class="detail-section">
         <h2 class="section-title">{section.title}</h2>
         <div class="shared-grid">
           {#each items.slice(0, 12) as item (item.id)}
@@ -219,7 +221,7 @@
     </div>
   {/if}
 
-  <section class="compare-section">
+  <section class="detail-section">
     <div class="section-header">
       <h2 class="section-title">Tops side by side</h2>
       <EntityTypePicker variant="pills" value={toSingular(sideEntity)} onchange={(t) => sideEntity = toPlural(t)} />
@@ -266,7 +268,6 @@
     grid-template-columns: 1fr auto 1fr;
     gap: 1.5rem;
     align-items: start;
-    margin-bottom: 1.25rem;
   }
 
   .compare-user {
@@ -317,12 +318,21 @@
     color: var(--text-muted);
   }
 
+  /* la cifra global y su desglose son dos grupos: más hueco entre ellos que dentro */
   .compare-meter {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 0.4rem;
+    gap: 0.75rem;
     min-width: 200px;
+  }
+
+  .compare-overall {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.4rem;
+    width: 100%;
   }
 
   .compare-percent {
@@ -353,7 +363,6 @@
     display: flex;
     flex-direction: column;
     gap: 0.25rem;
-    margin-top: 0.35rem;
   }
 
   .breakdown-row {
@@ -434,13 +443,6 @@
     text-align: center;
   }
 
-  .compare-section {
-    margin-bottom: 1.75rem;
-  }
-  .compare-section > .section-title {
-    margin-top: 0;
-  }
-
   .shared-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
@@ -509,7 +511,6 @@
     text-transform: uppercase;
     letter-spacing: var(--track);
     color: var(--text-muted);
-    margin-bottom: 0.25rem;
   }
 
   .side-row {
@@ -574,7 +575,6 @@
   .side-hint {
     font-size: var(--fs-xs);
     color: var(--text-muted);
-    margin-top: 0.5rem;
   }
 
   @media (max-width: 640px) {

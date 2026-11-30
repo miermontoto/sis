@@ -230,7 +230,7 @@
 
       <div class="concert-target">
         <IconTicket size={18} />
-        <span>{artist.name}</span>
+        <span class="concert-target-name">{artist.name}</span>
         {#if onChangeArtist && !editing}
           <button class="concert-change-artist" onclick={() => { close(); onChangeArtist(); }}>Change</button>
         {/if}
@@ -248,7 +248,7 @@
       {/if}
 
       {#if error}
-        <div class="concert-error">{error}</div>
+        <div class="concert-error-wrap"><div class="concert-error">{error}</div></div>
       {/if}
 
       {#if tab === 'setlistfm' && !editing && configured}
@@ -304,7 +304,7 @@
                          veían idénticos a los del artista solo y parecía que
                          faltaban -->
                     {#if billedAs(s.artistName, searchedName)}
-                      <span class="concert-item-billing">{s.artistName}</span>
+                      <span class="concert-item-billing">{s.artistName}</span>{' · '}
                     {/if}
                     {s.songs.length} song{s.songs.length === 1 ? '' : 's'}{s.tour ? ` · ${s.tour}` : ''}
                   </div>
@@ -422,8 +422,12 @@
     color: var(--accent);
   }
   .concert-target span { color: var(--text); }
+  /* el nombre crece y deja "Change" al final */
+  .concert-target-name {
+    flex: 1;
+    min-width: 0;
+  }
   .concert-change-artist {
-    margin-left: auto;
     background: none;
     border: none;
     color: var(--text-muted);
@@ -477,8 +481,10 @@
   }
   .concert-year:focus { outline: none; border-color: var(--accent); }
   .concert-year:disabled { opacity: 0.6; }
+  /* el recuento ocupa el resto de la fila, alineado a la derecha */
   .concert-filter-hint {
-    margin-left: auto;
+    flex: 1;
+    text-align: right;
     font-size: var(--fs-xs);
     color: var(--text-muted);
   }
@@ -493,8 +499,11 @@
   }
   .concert-show-all:hover { text-decoration: underline; }
 
+  /* el aviso va con el sangrado de las secciones del modal, que pone su contenedor */
+  .concert-error-wrap {
+    padding: 0.75rem 1.25rem 0;
+  }
   .concert-error {
-    margin: 0.75rem 1.25rem 0;
     padding: 0.5rem 0.75rem;
     color: var(--danger);
     font-size: var(--fs-sm);
@@ -547,7 +556,7 @@
     width: 5.5rem;
     flex-shrink: 0;
   }
-  .concert-item-info { flex: 1; min-width: 0; }
+  .concert-item-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.1rem; }
   .concert-item-venue {
     font-size: var(--fs-md);
     overflow: hidden;
@@ -557,11 +566,9 @@
   .concert-item-meta {
     font-size: var(--fs-xs);
     color: var(--text-muted);
-    margin-top: 0.1rem;
   }
   .concert-item-billing {
     color: var(--accent);
-    margin-right: 0.35rem;
   }
   .concert-item-action {
     font-size: var(--fs-sm);
@@ -639,7 +646,6 @@
   .concert-form-actions {
     display: flex;
     gap: 0.5rem;
-    margin-top: 0.3rem;
   }
   .concert-form-actions button {
     border: 1px solid var(--border);

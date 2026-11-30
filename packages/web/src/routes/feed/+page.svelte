@@ -198,7 +198,6 @@
     gap: 1rem;
     overflow-x: auto;
     padding: 0.25rem 0 0.85rem;
-    margin-bottom: 1.25rem;
     border-bottom: 1px solid var(--border);
   }
 
@@ -343,18 +342,18 @@
   }
 
   .discover {
-    margin-top: 1.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
     padding-top: 0.85rem;
     border-top: 1px solid var(--border);
   }
 
   .discover-title {
-    display: block;
     font-size: var(--fs-xs);
     text-transform: uppercase;
     letter-spacing: var(--track);
     color: var(--text-muted);
-    margin-bottom: 0.6rem;
   }
 
   .discover-row {

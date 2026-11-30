@@ -264,15 +264,10 @@
   }
   @keyframes spin { to { transform: rotate(360deg); } }
 
-  .embed-section {
-    margin-bottom: 1.5rem;
-  }
-
   .stats-grid {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
     gap: 0.75rem;
-    margin-bottom: 1rem;
   }
   .stat-card {
     background: var(--bg-card);
@@ -288,7 +283,6 @@
   .stat-label {
     font-size: var(--fs-sm);
     color: var(--text-muted);
-    margin-top: 0.2rem;
   }
 
   .refresh-btn {
@@ -309,18 +303,22 @@
   .refresh-btn:disabled { cursor: default; }
   .refresh-btn--spinning :global(svg) { animation: spin 0.8s linear infinite; }
 
-  /* el hueco entre tarjetas lo pone el gap de la rejilla; hasta la lista de tracks, su margen */
-  .charts-grid { margin-bottom: 1.5rem; }
-  .charts-grid .card { height: 100%; margin-bottom: 0; }
+  /* el hueco entre tarjetas lo pone el gap de la rejilla; hasta la lista de tracks, el de la página */
+  .charts-grid .card { height: 100%; }
 
   .card {
     background: var(--bg-card);
     border: 1px solid var(--border);
     border-radius: var(--radius);
     padding: 1.5rem;
-    margin-bottom: 1.5rem;
   }
-  h2 { margin: 0 0 1rem; font-size: var(--fs-lg); }
+  /* título y contenido de la tarjeta apilados */
+  .card:has(> h2) {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+  h2 { font-size: var(--fs-lg); }
 
   .track-list-detail {
     display: flex;

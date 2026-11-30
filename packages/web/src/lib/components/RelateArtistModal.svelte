@@ -267,6 +267,9 @@
   .relate-target-info {
     flex: 1;
     min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
   }
   .relate-target-name {
     font-weight: 500;
@@ -275,7 +278,6 @@
   .relate-target-label {
     font-size: var(--fs-sm);
     color: var(--text-muted);
-    margin-top: 0.1rem;
   }
 
   .relate-error {

@@ -97,7 +97,11 @@
 {/if}
 
 <style>
+  /* titular, mayores movimientos y nota apilados */
   .impact {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
     background: color-mix(in srgb, var(--warning) 7%, transparent);
     border: 1px solid color-mix(in srgb, var(--warning) 25%, transparent);
     border-radius: var(--radius);
@@ -113,7 +117,6 @@
 
   .impact-movers {
     list-style: none;
-    margin: 0.4rem 0 0;
     padding: 0;
     display: flex;
     flex-direction: column;
@@ -140,7 +143,6 @@
   }
 
   .impact-note {
-    margin-top: 0.35rem;
     font-size: var(--fs-xs);
     color: var(--text-muted);
   }

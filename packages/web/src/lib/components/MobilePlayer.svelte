@@ -316,7 +316,6 @@
     flex-shrink: 0;
     height: 24px;
     padding: 0 0.375rem;
-    margin-right: 0.125rem;
     border: 1px solid color-mix(in srgb, var(--info) 25%, transparent);
     border-radius: var(--radius);
     background: color-mix(in srgb, var(--info) 10%, transparent);
@@ -396,6 +395,7 @@
   }
 
   .mp-sheet-bar {
+    justify-content: space-between;
     display: flex;
     align-items: center;
     gap: 0.5rem;
@@ -424,7 +424,6 @@
   .mp-jumps {
     display: flex;
     gap: 0.25rem;
-    margin-left: auto;
   }
 
   .mp-jumps .range-btn {
@@ -432,7 +431,11 @@
     font-size: var(--fs-2xs);
   }
 
+  /* las secciones de la ficha se apilan con el hueco de los detalles */
   .mp-sheet-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--detail-gap);
     position: relative;
     z-index: 1;
     flex: 1 0 auto;

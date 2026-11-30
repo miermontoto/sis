@@ -180,9 +180,7 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
-  }
-  .changes-card--bare .changes-header {
-    margin: 0 0 0.6rem;
+    gap: 0.6rem;
   }
   .changes-card--bare .changes-header .section-title {
     font-size: var(--fs-sm);

@@ -502,29 +502,31 @@
 </div>
 
 <div class="card controls">
-  <div class="control-group">
-    <span class="control-label">Format</span>
-    <div class="toggle-group">
-      {#each FORMAT_IDS as id}
-        <button class="toggle-btn" class:active={format === id} onclick={() => format = id}>{FORMATS[id].label}</button>
-      {/each}
+  <div class="controls-main">
+    <div class="control-group">
+      <span class="control-label">Format</span>
+      <div class="toggle-group">
+        {#each FORMAT_IDS as id}
+          <button class="toggle-btn" class:active={format === id} onclick={() => format = id}>{FORMATS[id].label}</button>
+        {/each}
+      </div>
     </div>
-  </div>
 
-  <div class="control-group">
-    <span class="control-label">Draw</span>
-    <div class="toggle-group">
-      {#each DRAW_MODES as mode}
-        <button class="toggle-btn" class:active={draw === mode} title={DRAW_HINTS[mode]} onclick={() => draw = mode}>{DRAW_LABELS[mode]}</button>
-      {/each}
+    <div class="control-group">
+      <span class="control-label">Draw</span>
+      <div class="toggle-group">
+        {#each DRAW_MODES as mode}
+          <button class="toggle-btn" class:active={draw === mode} title={DRAW_HINTS[mode]} onclick={() => draw = mode}>{DRAW_LABELS[mode]}</button>
+        {/each}
+      </div>
     </div>
-  </div>
 
-  <div class="control-group">
-    <span class="control-label">Stats</span>
-    <div class="toggle-group">
-      <button class="toggle-btn" class:active={!blind} onclick={() => blind = false}>Shown</button>
-      <button class="toggle-btn" class:active={blind} title="Hide seeds and play stats until a champion is crowned" onclick={() => blind = true}>Blind</button>
+    <div class="control-group">
+      <span class="control-label">Stats</span>
+      <div class="toggle-group">
+        <button class="toggle-btn" class:active={!blind} onclick={() => blind = false}>Shown</button>
+        <button class="toggle-btn" class:active={blind} title="Hide seeds and play stats until a champion is crowned" onclick={() => blind = true}>Blind</button>
+      </div>
     </div>
   </div>
 
@@ -639,17 +641,19 @@
         </div>
         <div class="recap">
           <span class="recap-label">Heart vs data</span>
-          {#if upsetList.length === 0}
-            You sided with your stats in all {played} picks: every matchup went to the higher seed.
-          {:else}
-            You went against your own stats in <strong>{upsetList.length}</strong> of {played} picks
-            ({Math.round((upsetList.length / played) * 100)}%).
-            {#if biggestUpset}
-              Biggest upset: <strong>#{entries[biggestUpset.winner].seed} {entries[biggestUpset.winner].name}</strong>
-              over <strong>#{entries[biggestUpset.loser].seed} {entries[biggestUpset.loser].name}</strong>
-              ({biggestUpset.label}).
+          <p>
+            {#if upsetList.length === 0}
+              You sided with your stats in all {played} picks: every matchup went to the higher seed.
+            {:else}
+              You went against your own stats in <strong>{upsetList.length}</strong> of {played} picks
+              ({Math.round((upsetList.length / played) * 100)}%).
+              {#if biggestUpset}
+                Biggest upset: <strong>#{entries[biggestUpset.winner].seed} {entries[biggestUpset.winner].name}</strong>
+                over <strong>#{entries[biggestUpset.loser].seed} {entries[biggestUpset.loser].name}</strong>
+                ({biggestUpset.label}).
+              {/if}
             {/if}
-          {/if}
+          </p>
         </div>
         <div class="champion-actions">
           <button class="download-btn" onclick={download} disabled={rendering}>
@@ -750,7 +754,17 @@
     flex-wrap: wrap;
     gap: 1.25rem;
     align-items: flex-end;
-    margin-bottom: 1rem;
+  }
+
+  /* los grupos de control ocupan lo que deja la acción del final (que va a la altura de su
+     último renglón); en un teléfono la acción baja a su propia fila */
+  .controls-main {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: inherit;
+    align-items: flex-end;
   }
 
   .control-group {
@@ -767,7 +781,6 @@
   }
 
   .control-actions {
-    margin-left: auto;
     display: flex;
     gap: 0.4rem;
   }
@@ -814,7 +827,6 @@
     padding: 0.6rem 0.9rem;
     color: var(--text-muted);
     font-size: var(--fs-md);
-    margin-bottom: 1rem;
     line-height: 1.5;
   }
 
@@ -837,7 +849,6 @@
     display: flex;
     flex-direction: column;
     gap: 0.85rem;
-    margin-bottom: 1rem;
   }
 
   .roster {
@@ -906,14 +917,15 @@
   }
 
   .progress-rail {
-    margin-bottom: 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
   }
 
   .progress-meta {
     display: flex;
     justify-content: space-between;
     align-items: baseline;
-    margin-bottom: 0.4rem;
   }
 
   .round-name {
@@ -1209,7 +1221,6 @@
     text-align: center;
     color: var(--text-muted);
     font-size: var(--fs-sm);
-    margin-top: 0.9rem;
   }
 
   /* entra cuando el fantasma de la final ya se ha ido */
@@ -1326,6 +1337,9 @@
   /* bloque y no flex: el texto lleva <strong> en línea, y en flex cada trozo
      sería un item suelto en su propia fila */
   .recap {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
     padding-top: 0.9rem;
     border-top: 1px solid var(--border);
     color: var(--text-muted);
@@ -1334,8 +1348,6 @@
   }
 
   .recap-label {
-    display: block;
-    margin-bottom: 0.3rem;
     font-size: var(--fs-sm);
     text-transform: uppercase;
     letter-spacing: var(--track);
@@ -1363,7 +1375,6 @@
   .download-btn:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
 
   .bracket-section {
-    margin-top: 1.5rem;
     display: flex;
     flex-direction: column;
     align-items: flex-start;
@@ -1433,6 +1444,7 @@
   }
 
   @media (max-width: 640px) {
+    .controls-main { flex-basis: 100%; }
     .matchup {
       grid-template-columns: 1fr;
     }
@@ -1446,8 +1458,5 @@
       height: 120px;
     }
 
-    .control-actions {
-      margin-left: 0;
-    }
   }
 </style>
