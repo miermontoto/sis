@@ -16,7 +16,7 @@ export { HISTORY_SOURCES } from './history.js';
 export type { NowPlayingResponse, LandedPlay, SpotifyDevice, DevicesResponse, PlayContextRequest, PlayContextResponse, QueueResponse, PlaybackQueueItem, PlaybackQueueRef, PlaybackQueueResponse, FriendActivity, FriendsActivityResponse } from './now-playing.js';
 
 // configuración
-export type { RankingMetric, WeekStartOption, Granularity, EntityType, DateRangeParams, LocaleSetting, RankChangeLookback, AlbumTrackDisplay, SessionTrackingDisplay, SessionRankDisplay, NowPlayingDisplay, SocialVisibility, ArtistBackdrop } from './settings.js';
+export type { RankingMetric, WeekStartOption, Granularity, EntityType, DateRangeParams, AsOfParams, LocaleSetting, RankChangeLookback, AlbumTrackDisplay, SessionTrackingDisplay, SessionRankDisplay, NowPlayingDisplay, SocialVisibility, ArtistBackdrop } from './settings.js';
 export { LOCALE_OPTIONS } from './settings.js';
 
 // constantes compartidas

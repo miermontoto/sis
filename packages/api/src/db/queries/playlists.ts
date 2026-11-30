@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import type { Db, Sort, EntityType } from './helpers.js';
-import { getRangeStart, orderByCol, userFilter, rangeWhere, playDuration, resolvedPlayJoins, entityGroupCol, entityMergeJoin, trackArtistsFor } from './helpers.js';
+import { namedRangeWindow, parseAsOf, orderByCol, userFilter, rangeWhere, playDuration, resolvedPlayJoins, entityGroupCol, entityMergeJoin, trackArtistsFor } from './helpers.js';
 import { getTopEntities } from './entity.js';
 import { getRawRanking } from './charts.js';
 import type { TimeRange } from '../../constants.js';
@@ -20,6 +20,8 @@ interface RangeParams {
   range: TimeRange | 'custom';
   startDate?: string;
   endDate?: string;
+  // rango con nombre anclado en un día pasado ("as of" de /top)
+  asOf?: string;
 }
 
 export interface TopRangeParams extends PlaylistStrategyParams, RangeParams {}
@@ -54,10 +56,7 @@ function resolveRange(params: RangeParams) {
       rangeEnd: params.endDate + 'T23:59:59.999Z',
     };
   }
-  return {
-    rangeStart: getRangeStart(params.range as TimeRange),
-    rangeEnd: null as string | null,
-  };
+  return namedRangeWindow(params.range as TimeRange, parseAsOf(params.asOf));
 }
 
 // excluir tracks locales (no se pueden añadir a playlists de spotify). se evalúa

@@ -45,15 +45,35 @@ export interface RecentPlayRow {
 // Ambos helpers indexan TIME_RANGES, así que un `range` no reconocido daría
 // `undefined` y, tras la aritmética, un Invalid Date cuyo toISOString() lanza
 // RangeError (un 500 por un query param inválido). Se normaliza a la entrada.
-export function getRangeStart(range: Exclude<TimeRange, 'all'>): string;
-export function getRangeStart(range: TimeRange | string): string | null;
-export function getRangeStart(range: TimeRange | string): string | null {
+// `anchor` es el final de la ventana ("as of" de /top); sin él, ahora.
+export function getRangeStart(range: Exclude<TimeRange, 'all'>, anchor?: Date): string;
+export function getRangeStart(range: TimeRange | string, anchor?: Date): string | null;
+export function getRangeStart(range: TimeRange | string, anchor?: Date): string | null {
   const days = TIME_RANGES[isTimeRange(range) ? range : DEFAULT_TIME_RANGE];
   if (days === 0) return null;
-  if (days === -1) return new Date(Date.UTC(new Date().getFullYear(), 0, 1)).toISOString();
-  const d = new Date();
+  const now = anchor ?? new Date();
+  if (days === -1) return new Date(Date.UTC(now.getUTCFullYear(), 0, 1)).toISOString();
+  const d = new Date(now);
   d.setDate(d.getDate() - days);
   return d.toISOString();
+}
+
+const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Final (UTC) del día pasado `YYYY-MM-DD` en el que se ancla un rango con nombre: el
+ *  "as of" de /top. Hoy, el futuro o una clave inválida = sin ancla (la ventana llega a ahora). */
+export function parseAsOf(raw: unknown): Date | null {
+  if (typeof raw !== 'string' || !DAY_KEY.test(raw)) return null;
+  const end = new Date(`${raw}T23:59:59.999Z`);
+  // la vuelta descarta un 30 de febrero, que Date desborda al mes siguiente
+  if (Number.isNaN(end.getTime()) || end.toISOString().slice(0, 10) !== raw) return null;
+  return end.getTime() < Date.now() ? end : null;
+}
+
+/** Ventana de un rango con nombre: hasta ahora o, anclada, hasta el final de ese día.
+ *  'all' anclado no tiene inicio, sólo fin (el all-time tal y como estaba ese día). */
+export function namedRangeWindow(range: TimeRange, anchor: Date | null): { rangeStart: string | null; rangeEnd: string | null } {
+  return { rangeStart: getRangeStart(range, anchor ?? undefined), rangeEnd: anchor?.toISOString() ?? null };
 }
 
 export function getPreviousPeriodRange(range: TimeRange | string): { prevStart: string; prevEnd: string } | null {
@@ -77,12 +97,14 @@ export function getPreviousPeriodRange(range: TimeRange | string): { prevStart: 
   return { prevStart: prevStart.toISOString(), prevEnd: prevEnd.toISOString() };
 }
 
+// con `anchor` ("as of") el delta se mide contra lookbackDays antes de ese día, no de hoy
 export function getLookbackPreviousPeriodRange(
   range: TimeRange,
   lookbackDays: number,
+  anchor?: Date,
 ): { prevStart: string; prevEnd: string } | null {
   const days = TIME_RANGES[range];
-  const now = new Date();
+  const now = anchor ?? new Date();
   const prevEnd = new Date(now.getTime() - lookbackDays * 86_400_000);
 
   if (days === 0) {
@@ -90,7 +112,7 @@ export function getLookbackPreviousPeriodRange(
   }
   if (days === -1) {
     return {
-      prevStart: new Date(Date.UTC(now.getFullYear(), 0, 1)).toISOString(),
+      prevStart: new Date(Date.UTC(now.getUTCFullYear(), 0, 1)).toISOString(),
       prevEnd: prevEnd.toISOString(),
     };
   }
@@ -533,16 +555,23 @@ export function getPreviousPeriodRangeCustom(startDate: string, endDate: string)
   return { prevStart: prevStart.toISOString(), prevEnd: prevEnd.toISOString() };
 }
 
+// sin inicio pero con fin = all-time hasta ese instante ("as of" de /top): antes el fin
+// sin inicio se tiraba en silencio, porque ningún llamador lo mandaba
+function rangeCondition(rangeStart: string | null, rangeEnd?: string | null): SqlChunk | null {
+  if (rangeStart && rangeEnd) return sql`lh.played_at >= ${rangeStart} AND lh.played_at <= ${rangeEnd}`;
+  if (rangeStart) return sql`lh.played_at >= ${rangeStart}`;
+  if (rangeEnd) return sql`lh.played_at <= ${rangeEnd}`;
+  return null;
+}
+
 export function rangeWhere(rangeStart: string | null, rangeEnd?: string | null): SqlChunk {
-  if (!rangeStart) return sql``;
-  if (rangeEnd) return sql`AND lh.played_at >= ${rangeStart} AND lh.played_at <= ${rangeEnd}`;
-  return sql`AND lh.played_at >= ${rangeStart}`;
+  const cond = rangeCondition(rangeStart, rangeEnd);
+  return cond ? sql`AND ${cond}` : sql``;
 }
 
 export function rangeWhereClause(rangeStart: string | null, rangeEnd?: string | null): SqlChunk {
-  if (!rangeStart) return sql``;
-  if (rangeEnd) return sql`WHERE lh.played_at >= ${rangeStart} AND lh.played_at <= ${rangeEnd}`;
-  return sql`WHERE lh.played_at >= ${rangeStart}`;
+  const cond = rangeCondition(rangeStart, rangeEnd);
+  return cond ? sql`WHERE ${cond}` : sql``;
 }
 
 /** Construir IN (...) o = para lista de IDs de álbum */

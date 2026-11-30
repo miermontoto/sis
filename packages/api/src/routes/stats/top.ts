@@ -18,7 +18,7 @@ const LOOKBACK_QUALIFYING_RANGES = new Set<string>(['3months', '6months', 'year'
 type FormatTopRows = (rows: AggregateRow[], userId: number) => Promise<object[]>;
 
 async function handleTopEntities(c: Context, entityType: EntityType, format: FormatTopRows) {
-  const { range, limit, rangeStart, rangeEnd, sort, released } = parseParams(c);
+  const { range, limit, rangeStart, rangeEnd, sort, released, asOf } = parseParams(c);
   const userId = c.get('userId');
 
   const rows = await dbRead('getTopEntities', entityType, rangeStart, sort, limit, rangeEnd, userId, released);
@@ -29,7 +29,7 @@ async function handleTopEntities(c: Context, entityType: EntityType, format: For
   const qualifies = range !== 'custom' && !released && LOOKBACK_QUALIFYING_RANGES.has(range);
 
   const prev = (lookbackDays && qualifies)
-    ? getLookbackPreviousPeriodRange(range as TimeRange, lookbackDays)
+    ? getLookbackPreviousPeriodRange(range as TimeRange, lookbackDays, asOf ?? undefined)
     : null;
   const prevRankMap = prev
     ? buildRankChangeMap(await dbRead('getPrevPeriodEntities', entityType, prev.prevStart, prev.prevEnd, sort, userId))

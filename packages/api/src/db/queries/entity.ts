@@ -172,15 +172,11 @@ export function getGlobalSeries(db: Db, rangeStart: string | null, granularity: 
     ? sql`strftime('%Y-W%W', ${at})`
     : sql`date(${at})`;
 
-  const whereClause = rangeStart
-    ? (rangeEnd ? sql`WHERE lh.played_at >= ${rangeStart} AND lh.played_at <= ${rangeEnd}` : sql`WHERE lh.played_at >= ${rangeStart}`)
-    : sql`WHERE 1=1`;
-
   return db.all(sql`
     SELECT ${dateTrunc} as period, count(*) as play_count, sum(${playDuration()}) as total_ms
     FROM listening_history lh
     JOIN tracks t ON t.spotify_id = lh.track_id
-    ${whereClause} ${uf}
+    WHERE 1=1 ${rangeWhere(rangeStart, rangeEnd)} ${uf}
     GROUP BY period
     ORDER BY period ASC
   `) as SeriesRow[];

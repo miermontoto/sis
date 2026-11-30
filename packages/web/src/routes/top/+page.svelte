@@ -15,9 +15,10 @@
   import { onMount, onDestroy, tick, untrack } from 'svelte';
   import { TOP_PAGE_LIMIT } from '@sis/shared';
   import { goto, afterNavigate } from '$app/navigation';
-  import { api, invalidateCache, createFetchController, getRankingMetric, getRankChangeLookback, type TopTrackItem, type TopArtistItem, type TopAlbumItem, type RankingMetric, type RankChangeLookback, type DateRangeParams } from '$lib/api';
+  import { api, invalidateCache, createFetchController, getRankingMetric, getRankChangeLookback, type TopTrackItem, type TopArtistItem, type TopAlbumItem, type RankingMetric, type RankChangeLookback, type DateRangeParams, type AsOfParams } from '$lib/api';
   import { formatDuration, formatNumber, formatShortDate } from '$lib/utils/format';
   import { getQueryParam, setQueryParams } from '$lib/utils/query-state';
+  import { todayKey } from '$lib/utils/calendar';
   import TrackList from '$lib/components/TrackList.svelte';
   import CollectionBadge from '$lib/components/CollectionBadge.svelte';
   import { attributionVersion } from '$lib/stores/attribution';
@@ -43,6 +44,8 @@
   let range = $state('month');
   let startDate = $state('');
   let endDate = $state('');
+  // día en que acaba el rango con nombre ('' = hoy): el ranking a esa fecha (?asOf=)
+  let asOf = $state('');
   let metric = $state<RankingMetric>('time');
   let lookback = $state<RankChangeLookback>('disabled');
 
@@ -390,8 +393,8 @@
   async function loadVelocity(tab: typeof activeTab, entries: { id: string; name: string }[], r: string) {
     if (entries.length === 0) { velSeries = []; return; }
     velLoading = true;
-    // con rango personalizado la ventana va en las fechas, no en el nombre
-    const dates = getCustomDates();
+    // con rango personalizado o anclado la ventana va en las fechas, no sólo en el nombre
+    const dates = rangeWindow();
     try {
       const results = await Promise.all(entries.map(async ({ id, name }) => {
         try {
@@ -424,7 +427,7 @@
   // optimista recrea las listas con los mismos ids y no debe recargar nada
   let velKey = $derived(
     chartMode === 'velocity' && !loading && velTopEntries.length > 0
-      ? [activeTab, range, startDate, endDate, metric, velTopEntries.map(e => e.id).join(',')].join('|')
+      ? [activeTab, range, startDate, endDate, asOf, metric, velTopEntries.map(e => e.id).join(',')].join('|')
       : '',
   );
   let velLoadedKey = '';
@@ -544,6 +547,7 @@
     void metric;
     void startDate;
     void endDate;
+    void asOf;
     void chartCount;
     velHiddenIds = new Set();
   });
@@ -567,9 +571,10 @@
     });
   });
 
-  function getCustomDates(): DateRangeParams | undefined {
-    if (range === 'custom' && startDate && endDate) return { startDate, endDate };
-    return undefined;
+  // ventana explícita: las fechas de custom o, en un rango con nombre, el día en que acaba
+  function rangeWindow(): DateRangeParams | AsOfParams | undefined {
+    if (range === 'custom') return startDate && endDate ? { startDate, endDate } : undefined;
+    return asOf ? { asOf } : undefined;
   }
 
   const PAGE_SIZE = 50;
@@ -591,7 +596,7 @@
       visibleCount = PAGE_SIZE;
     }
     try {
-      const dates = getCustomDates();
+      const dates = rangeWindow();
       const lb = lookback !== 'disabled' && LOOKBACK_QUALIFYING_RANGES.has(range) ? lookback : undefined;
       // un play confirmado desde la última purga deja viejas todas las listas
       // cacheadas, de cualquier rango que llegue hasta hoy: se purgan antes de leer.
@@ -665,16 +670,24 @@
       endDate = '';
       setQueryParams({ range: r, tab: activeTab, startDate: null, endDate: null });
     } else {
-      // default a últimos 30 días si no hay fechas
+      // default a últimos 30 días si no hay fechas, o a los 30 que acaban en el día
+      // anclado: custom ya trae su propio fin, así que el ancla se disuelve en él
       if (!startDate || !endDate) {
-        const now = new Date();
+        const now = asOf ? new Date(asOf) : new Date();
         endDate = now.toISOString().split('T')[0];
         const start = new Date(now);
         start.setDate(start.getDate() - 30);
         startDate = start.toISOString().split('T')[0];
       }
-      setQueryParams({ range: r, tab: activeTab, startDate, endDate });
+      asOf = '';
+      setQueryParams({ range: r, tab: activeTab, startDate, endDate, asOf: null });
     }
+  }
+
+  function setAsOf(day: string) {
+    // hoy (o después) es "ahora": sin ancla, la ventana vuelve a llegar al último play
+    asOf = day && day < todayKey() ? day : '';
+    setQueryParams({ asOf: asOf || null });
   }
 
   function setCustomDates(s: string, e: string) {
@@ -696,12 +709,14 @@
     const newRange = getQueryParam('range', 'month');
     const newStartDate = getQueryParam('startDate', '');
     const newEndDate = getQueryParam('endDate', '');
+    const newAsOf = getQueryParam('asOf', '');
     const newTab = getQueryParam('tab', 'tracks') as 'tracks' | 'artists' | 'albums';
     const changed = newRange !== range || newStartDate !== startDate
-      || newEndDate !== endDate || newTab !== activeTab;
+      || newEndDate !== endDate || newAsOf !== asOf || newTab !== activeTab;
     range = newRange;
     startDate = newStartDate;
     endDate = newEndDate;
+    asOf = newAsOf;
     activeTab = newTab;
     const focus = getQueryParam('focus', '') || null;
     if (!focus) return;
@@ -775,9 +790,9 @@
   let lastOptimisticSeq = 0;
 
   // el parche sólo vale si la ventana visible llega hasta ahora: un rango
-  // custom que termina en el pasado no puede recibir el play de hoy
+  // custom que termina en el pasado, o uno anclado, no puede recibir el play de hoy
   function rangeIncludesNow(): boolean {
-    if (range !== 'custom') return true;
+    if (range !== 'custom') return !asOf;
     return !!endDate && endDate >= new Date().toISOString().slice(0, 10);
   }
 
@@ -863,6 +878,7 @@
     void metric;
     void startDate;
     void endDate;
+    void asOf;
     // un merge, una colección o unos créditos corregidos cambian a qué entidad cuenta
     // cada play (ver attributionVersion): hay que releer cuando alguien toca uno
     void attributionVersion();
@@ -879,6 +895,7 @@
     void range;
     void startDate;
     void endDate;
+    void asOf;
     createdPlaylistId = null;
   });
 
@@ -901,6 +918,8 @@
       if (range === 'custom' && startDate && endDate) {
         params.startDate = startDate;
         params.endDate = endDate;
+      } else if (asOf) {
+        params.asOf = asOf;
       }
       const result = await api.generatePlaylist({ strategy: 'top', params });
       if ('id' in result) createdPlaylistId = result.libraryPlaylistId ?? result.id;
@@ -912,7 +931,7 @@
 <EntityTypePicker value={toSingular(activeTab)} onchange={(t) => setTab(toPlural(t))} />
 
 <div class="range-row">
-  <TimeRangeSelector value={range} onchange={setRange} {startDate} {endDate} ondatechange={setCustomDates} />
+  <TimeRangeSelector value={range} onchange={setRange} {startDate} {endDate} ondatechange={setCustomDates} {asOf} onasofchange={setAsOf} />
   {#if !loading}
     {#if createdPlaylistId}
       <a href="/playlists/{createdPlaylistId}" class="range-btn range-btn--playlist range-btn--ok">

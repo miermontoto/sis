@@ -1,4 +1,4 @@
-import type { DateRangeParams } from '@sis/shared';
+import type { DateRangeParams, AsOfParams } from '@sis/shared';
 
 // cache layer: L1 (memoria, ms) + L2 (IndexedDB, persistente) con SWR.
 // se enchufa vía lookup()/fetchAndStore(); ttls por endpoint en cache/config.ts.
@@ -379,8 +379,8 @@ export async function apiMutate<T>(method: string, path: string, body?: unknown,
 }
 
 // formatea range/dates para query params: si hay rango personalizado usa startDate+endDate,
-// si no usa el alias del rango (week/month/...)
-export function rangeParams(range: string, dates?: DateRangeParams): Record<string, string> {
-  if (dates) return { startDate: dates.startDate, endDate: dates.endDate };
-  return { range };
+// si no usa el alias del rango (week/month/...), anclado en `asOf` si lo trae
+export function rangeParams(range: string, dates?: DateRangeParams | AsOfParams): Record<string, string> {
+  if (dates && 'startDate' in dates) return { startDate: dates.startDate, endDate: dates.endDate };
+  return dates ? { range, asOf: dates.asOf } : { range };
 }

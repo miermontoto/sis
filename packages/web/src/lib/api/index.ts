@@ -8,7 +8,7 @@
 export type {
   TrackInfo, FormattedArtist, FormattedAlbum,
   TopTrackItem, TopArtistItem, TopAlbumItem,
-  RankingMetric, WeekStartOption, Granularity, EntityType, DateRangeParams, LocaleSetting,
+  RankingMetric, WeekStartOption, Granularity, EntityType, DateRangeParams, AsOfParams, LocaleSetting,
   RankChangeLookback, AlbumTrackDisplay, SessionTrackingDisplay, SessionRankDisplay,
   NowPlayingDisplay, SocialVisibility, ArtistBackdrop,
   HistoryItem, HistoryResponse,

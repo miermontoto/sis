@@ -9,7 +9,7 @@ import { getDb } from '../../db/connection.js';
 import { storedTimeZone } from '../../services/user-settings.js';
 import type { TimeRange } from '../../constants.js';
 import { DEFAULT_PAGE_LIMIT, DEFAULT_TIME_RANGE, isTimeRange } from '../../constants.js';
-import { getRangeStart, getPreviousPeriodRange } from '../../db/queries/index.js';
+import { getPreviousPeriodRange, parseAsOf, namedRangeWindow } from '../../db/queries/index.js';
 import type { Sort } from '../../db/queries/index.js';
 
 export type WeekStart = WeekStartOption;
@@ -90,7 +90,7 @@ export function parseParams(c: any) {
     const rangeStart = startDate + 'T00:00:00.000Z';
     const rangeEnd = endDate + 'T23:59:59.999Z';
     const customDays = Math.ceil((new Date(endDate).getTime() - new Date(startDate).getTime()) / (1000 * 60 * 60 * 24));
-    return { range: 'custom' as const, limit, rangeStart, rangeEnd, sort, customDays, released };
+    return { range: 'custom' as const, limit, rangeStart, rangeEnd, sort, customDays, released, asOf: null };
   }
 
   // sin startDate/endDate, un `range=custom` (o cualquier valor no reconocido)
@@ -98,8 +98,10 @@ export function parseParams(c: any) {
   // en la respuesta un `range` que no corresponde a los datos servidos.
   const rangeRaw = c.req.query('range') || DEFAULT_TIME_RANGE;
   const range: TimeRange = isTimeRange(rangeRaw) ? rangeRaw : DEFAULT_TIME_RANGE;
-  const rangeStart = getRangeStart(range);
-  return { range, limit, rangeStart, rangeEnd: null as string | null, sort, customDays: undefined as number | undefined, released };
+  // "as of": la ventana del rango acaba al final de ese día en vez de ahora (ranking a fecha)
+  const asOf = parseAsOf(c.req.query('asOf'));
+  const { rangeStart, rangeEnd } = namedRangeWindow(range, asOf);
+  return { range, limit, rangeStart, rangeEnd, sort, customDays: undefined as number | undefined, released, asOf };
 }
 
 // helper: calcular rank changes entre periodo actual y anterior

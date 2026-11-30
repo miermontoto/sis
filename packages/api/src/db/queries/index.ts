@@ -1,6 +1,6 @@
 // tipos y helpers
 export type { Db, EntityType, Sort, StatsRow, AggregateRow, SeriesRow, RecentPlayRow } from './helpers.js';
-export { getRangeStart, getPreviousPeriodRange, getPreviousPeriodRangeCustom, getLookbackPreviousPeriodRange, getDateTrunc, getDateTruncForDays, albumIdIn } from './helpers.js';
+export { getRangeStart, parseAsOf, namedRangeWindow, getPreviousPeriodRange, getPreviousPeriodRangeCustom, getLookbackPreviousPeriodRange, getDateTrunc, getDateTruncForDays, albumIdIn } from './helpers.js';
 
 // queries genéricas de entidad
 export { getEntityStats, getTrackPlayCounts, getTopEntities, getPrevPeriodEntities, getEntitySeries, getEntitySeriesBatch, getGlobalSeries, getRecentPlays, getHistoryPage, deleteHistoryEntries } from './entity.js';

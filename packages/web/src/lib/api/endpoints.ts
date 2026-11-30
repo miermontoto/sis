@@ -1,5 +1,5 @@
 import type {
-  RankingMetric, DateRangeParams,
+  RankingMetric, DateRangeParams, AsOfParams,
   TopTrackItem, TopArtistItem, TopAlbumItem,
   GenreItem, DiscoveryItem, HistoryResponse, ListeningTimeItem, HeatmapItem, StreaksData, MonthlyDistributionItem,
   NowPlayingResponse, DevicesResponse, PlayContextRequest, PlayContextResponse, QueueResponse, PlaybackQueueResponse, FriendsActivityResponse,
@@ -46,13 +46,13 @@ export const api = {
   friendsActivity: () => apiFetch<FriendsActivityResponse>('/now-playing/friends'),
   playbackQueue: () => apiFetch<PlaybackQueueResponse>('/now-playing/queue'),
 
-  topTracks: (range = 'month', limit = 50, sort: RankingMetric = 'time', dates?: DateRangeParams, lookback?: string, signal?: AbortSignal) =>
+  topTracks: (range = 'month', limit = 50, sort: RankingMetric = 'time', dates?: DateRangeParams | AsOfParams, lookback?: string, signal?: AbortSignal) =>
     apiFetch<TopTrackItem[]>('/stats/top-tracks', { ...rangeParams(range, dates), limit: String(limit), sort, ...(lookback && lookback !== 'disabled' ? { lookback } : {}) }, signal),
 
-  topArtists: (range = 'month', limit = 50, sort: RankingMetric = 'time', dates?: DateRangeParams, lookback?: string, signal?: AbortSignal) =>
+  topArtists: (range = 'month', limit = 50, sort: RankingMetric = 'time', dates?: DateRangeParams | AsOfParams, lookback?: string, signal?: AbortSignal) =>
     apiFetch<TopArtistItem[]>('/stats/top-artists', { ...rangeParams(range, dates), limit: String(limit), sort, ...(lookback && lookback !== 'disabled' ? { lookback } : {}) }, signal),
 
-  topAlbums: (range = 'month', limit = 50, sort: RankingMetric = 'time', dates?: DateRangeParams, lookback?: string, signal?: AbortSignal) =>
+  topAlbums: (range = 'month', limit = 50, sort: RankingMetric = 'time', dates?: DateRangeParams | AsOfParams, lookback?: string, signal?: AbortSignal) =>
     apiFetch<TopAlbumItem[]>('/stats/top-albums', { ...rangeParams(range, dates), limit: String(limit), sort, ...(lookback && lookback !== 'disabled' ? { lookback } : {}) }, signal),
 
   // top de la música publicada en un mes, año o década (`released`, clave de
@@ -124,7 +124,7 @@ export const api = {
   // range='custom' la ventana viaja en startDate/endDate. Mandar 'custom' a
   // secas no describe ningún rango y el backend lo trataría como el rango por
   // defecto, devolviendo datos de otra ventana.
-  artistDetail: (id: string, range = 'all', opts?: { sort?: string; trackLimit?: number; albumLimit?: number; dates?: DateRangeParams; signal?: AbortSignal }) =>
+  artistDetail: (id: string, range = 'all', opts?: { sort?: string; trackLimit?: number; albumLimit?: number; dates?: DateRangeParams | AsOfParams; signal?: AbortSignal }) =>
     apiFetch<ArtistDetail>(`/stats/artist/${encodeURIComponent(id)}`, {
       ...rangeParams(range, opts?.dates),
       ...(opts?.sort && { sort: opts.sort }),
@@ -144,10 +144,10 @@ export const api = {
   artistTopAlbums: (id: string, opts?: { sort?: string; limit?: number; range?: string; dates?: DateRangeParams; signal?: AbortSignal }) =>
     apiFetch<TopAlbumItem[]>(`/stats/artist/${encodeURIComponent(id)}/top/albums`, artistTopParams(opts), opts?.signal),
 
-  albumDetail: (id: string, range = 'all', sort?: string, signal?: AbortSignal, dates?: DateRangeParams) =>
+  albumDetail: (id: string, range = 'all', sort?: string, signal?: AbortSignal, dates?: DateRangeParams | AsOfParams) =>
     apiFetch<AlbumDetail>(`/stats/album/${encodeURIComponent(id)}`, { ...rangeParams(range, dates), ...(sort && { sort }) }, signal),
 
-  trackDetail: (id: string, range = 'all', signal?: AbortSignal, dates?: DateRangeParams) =>
+  trackDetail: (id: string, range = 'all', signal?: AbortSignal, dates?: DateRangeParams | AsOfParams) =>
     apiFetch<TrackDetail>(`/stats/track/${encodeURIComponent(id)}`, rangeParams(range, dates), signal),
 
   // --- colecciones ("álbumes lógicos") ---

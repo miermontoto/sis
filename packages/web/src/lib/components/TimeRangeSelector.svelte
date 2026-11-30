@@ -10,9 +10,13 @@
     ondatechange?: (start: string, end: string) => void;
     // false en las vistas cuyo endpoint no acepta fechas (perfil, compare)
     custom?: boolean;
+    // día pasado en el que acaba el rango con nombre ('' = hoy): el ranking tal y como
+    // estaba. Sólo se pinta con onasofchange y nunca con custom, que ya trae su fin
+    asOf?: string;
+    onasofchange?: (day: string) => void;
   }
 
-  let { value, onchange, startDate = '', endDate = '', ondatechange, custom = true }: Props = $props();
+  let { value, onchange, startDate = '', endDate = '', ondatechange, custom = true, asOf = '', onasofchange }: Props = $props();
 
   const ranges = [
     { key: 'week', label: '7D' },
@@ -59,6 +63,12 @@
       </div>
     {/if}
   {/if}
+  {#if onasofchange && value !== 'custom'}
+    <div class="as-of">
+      <span class="as-of-label">As of</span>
+      <DatePicker value={asOf} label="As of" placeholder="Today" max={today} clearable onchange={onasofchange} />
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -72,5 +82,19 @@
   .date-sep {
     color: var(--text-muted);
     font-size: var(--fs-md);
+  }
+
+  .as-of {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .as-of-label {
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: var(--fs-2xs);
+    letter-spacing: var(--track-wide);
+    text-transform: uppercase;
   }
 </style>

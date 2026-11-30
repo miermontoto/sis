@@ -197,13 +197,13 @@ const RANGE_LABELS: Record<string, string> = {
   year: 'Year', thisYear: 'This Year', all: 'All Time', custom: 'Custom',
 };
 
+const formatDay = (d: Date, includeYear = true) =>
+  d.toLocaleString('en', { month: 'short', day: 'numeric', ...(includeYear ? { year: 'numeric' } : {}) });
+
 function formatCustomRange(startDate: string, endDate: string): string {
   const s = new Date(startDate + 'T00:00:00');
   const e = new Date(endDate + 'T00:00:00');
-  const sameYear = s.getFullYear() === e.getFullYear();
-  const fmt = (d: Date, includeYear: boolean) =>
-    d.toLocaleString('en', { month: 'short', day: 'numeric', ...(includeYear ? { year: 'numeric' } : {}) });
-  return `${fmt(s, !sameYear)} – ${fmt(e, true)}`;
+  return `${formatDay(s, s.getFullYear() !== e.getFullYear())} – ${formatDay(e)}`;
 }
 
 export function autoName(strategy: Strategy, params?: Record<string, unknown>): string {
@@ -220,7 +220,9 @@ export function autoName(strategy: Strategy, params?: Record<string, unknown>): 
       return `[SIS] Top ${entity} — ${rangeStr}`;
     }
     const range = RANGE_LABELS[params.range as string] || '';
-    return `[SIS] Top ${entity}${range ? ` (${range})` : ''} — ${month}`;
+    // anclado en un día pasado, la fecha que cuenta es ésa y no la de creación
+    const asOf = typeof params.asOf === 'string' && params.asOf ? `as of ${formatDay(new Date(params.asOf + 'T00:00:00'))}` : month;
+    return `[SIS] Top ${entity}${range ? ` (${range})` : ''} — ${asOf}`;
   }
   if (strategy === 'chart' && params?.period) {
     const entity = ENTITY_LABELS[params.entityType as string] || 'Tracks';

@@ -30,3 +30,9 @@ export interface DateRangeParams {
   startDate: string;
   endDate: string;
 }
+
+/** Rango con nombre visto a fecha de un día pasado (`YYYY-MM-DD`, "as of" de /top): la
+ *  ventana acaba al final de ese día UTC en vez de ahora */
+export interface AsOfParams {
+  asOf: string;
+}
