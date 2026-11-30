@@ -94,7 +94,7 @@
     <ol class="guide-steps">
       <li>
         <h3>Create a Spotify app</h3>
-        <div class="guide-step-body">
+        <div class="guide-step-body ui-doc-flow">
           <p>
             In the <a href={LINKS.spotifyDashboard} target="_blank" rel="noopener">Spotify developer dashboard</a>,
             create an app that uses the Web API and add <code>{callbackUrl}</code> as its redirect URI, with
@@ -105,7 +105,7 @@
       </li>
       <li>
         <h3>Get sis and configure it</h3>
-        <div class="guide-step-body">
+        <div class="guide-step-body ui-doc-flow">
           {@render code(CLONE)}
           <p>Fill in these three lines of <code>.env</code>; every other setting in it is optional.</p>
           {@render code(ENV)}
@@ -113,7 +113,7 @@
       </li>
       <li>
         <h3>Start it</h3>
-        <div class="guide-step-body">
+        <div class="guide-step-body ui-doc-flow">
           {@render code(START)}
           <p>
             The first build compiles everything and takes a few minutes. sis answers on port {HOST_PORT} of the
@@ -124,7 +124,7 @@
       </li>
       <li>
         <h3>Publish it over https</h3>
-        <div class="guide-step-body">
+        <div class="guide-step-body ui-doc-flow">
           <p>
             Point your reverse proxy or tunnel for {exampleHost} at <code>http://localhost:{HOST_PORT}</code>.
           </p>
@@ -132,7 +132,7 @@
       </li>
       <li>
         <h3>Sign in</h3>
-        <div class="guide-step-body">
+        <div class="guide-step-body ui-doc-flow">
           <p>
             Open your address and sign in with Spotify. The first account to sign in becomes the admin, and from
             then on the instance is invite-only.
@@ -141,7 +141,7 @@
       </li>
       <li>
         <h3>Invite people</h3>
-        <div class="guide-step-body">
+        <div class="guide-step-body ui-doc-flow">
           <p>
             In <a href="/settings?tab=account">Settings → Account</a> → User management, add each person by
             Spotify user ID (the username on their Spotify account page) or Last.fm username. People who sign
@@ -234,7 +234,7 @@
     list-style: none;
     counter-reset: guide-step;
   }
-  /* título y cuerpo del paso apilados; dentro del cuerpo manda el flujo de prosa de DocPage */
+  /* título y cuerpo del paso apilados; el cuerpo apila su prosa con el hueco de DocPage (.ui-doc-flow) */
   .guide-steps > li {
     position: relative;
     display: flex;
@@ -262,13 +262,6 @@
   .guide-steps h3 {
     line-height: 1.65rem;
   }
-  /* los pasos son un bloque maquetado dentro de la prosa: fuera de los márgenes de prosa de
-     DocPage (platform) para h3 y li, que se sumarían al hueco de su columna */
-  .guide-steps > li,
-  .guide-steps h3 {
-    margin: 0;
-  }
-
   /* aviso: lo que en las apps de la store depende de la instancia oficial */
   .guide-note {
     padding: 0.8rem 1rem;
