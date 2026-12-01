@@ -8,6 +8,17 @@ interface SpotifyRequestOptions {
   params?: Record<string, string>;
   method?: 'GET' | 'PUT' | 'POST' | 'DELETE';
   body?: unknown;
+  // sin respuesta útil (5xx, 4xx, rate limit) lanza SpotifyUnavailableError en vez de
+  // devolver null: para quien un null significa algo (currently-playing: 204 = nada sonando)
+  strict?: boolean;
+}
+
+// spotify no contestó con datos: distinto de un 204, que sí es una respuesta
+export class SpotifyUnavailableError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message);
+    this.name = 'SpotifyUnavailableError';
+  }
 }
 
 // Rate-limit global en memoria. Spotify aplica el throttle por app-client, así que
@@ -87,6 +98,7 @@ export async function spotifyFetch<T>(endpoint: string, options: SpotifyRequestO
   // si estamos en castigo global, saltar llamadas de fondo para no extenderlo
   if (isRateLimited()) {
     logRateLimitSkipOccasionally(endpoint);
+    if (options.strict) throw new SpotifyUnavailableError(429, 'rate limited');
     return null;
   }
 
@@ -123,6 +135,7 @@ export async function spotifyFetch<T>(endpoint: string, options: SpotifyRequestO
     if (retryAfter > 30) {
       markRateLimited(retryAfter);
       log.info(`rate limited ${retryAfter}s, marcando lockout global`);
+      if (options.strict) throw new SpotifyUnavailableError(429, 'rate limited');
       return null;
     }
     log.info(`rate limited, esperando ${retryAfter}s`);
@@ -134,7 +147,9 @@ export async function spotifyFetch<T>(endpoint: string, options: SpotifyRequestO
   if (res.status === 204) return null;
 
   if (!res.ok) {
-    log.error(`error ${res.status}: ${await res.text()}`);
+    const detail = `error ${res.status}: ${await res.text()}`;
+    if (options.strict) throw new SpotifyUnavailableError(res.status, detail);
+    log.error(detail);
     return null;
   }
 

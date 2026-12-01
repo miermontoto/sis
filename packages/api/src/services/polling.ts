@@ -2,7 +2,7 @@ import { eq, sql } from 'drizzle-orm';
 import { runJob, type JobContext, type JobOptions } from '@platform/observability';
 import { getDb } from '../db/connection.js';
 import { pollingState } from '../db/schema.js';
-import { spotifyFetch } from './spotify-client.js';
+import { spotifyFetch, SpotifyUnavailableError } from './spotify-client.js';
 import { insertPlay, insertLocalPlay, upsertTrack, enrichArtistMetadata, enrichAlbumMetadata, fixVideoCovers, recoverSingleCovers, enrichLocalAlbumCovers, enrichImportTrackDurations, resolveLocalFileIds, resolveDuplicateTrackId, resolveImportArtists, resolveImportAlbums, fixTrackAlbumAssignments, fixTrackArtistAssociations, deduplicateTracks, deduplicateAlbums, deduplicateAlbumShells, deduplicateEmptyAlbumShells, deduplicateLocalAlbums, deduplicateSyntheticTracks, pruneOrphanSearchIndex, cleanOrphanImports, cleanDuplicatePlays, cleanBasicExtendedDuplicates, cleanCrossTrackDuplicates, cleanStartEndTwins, cleanStaleShortDurations, mergeImportTracks, cleanNonMusicImports, harvestTrackIsrcs, enrichImportTrackIdentity, mergeTracksByIdentity, mergeDuplicateTracksByIsrc } from './ingestion.js';
 import { getStoredTokens } from './token-manager.js';
 import { getAllActiveUsersWithTokens, getUserById } from './user-manager.js';
@@ -263,7 +263,9 @@ function computeNextPollDelay(data: SpotifyCurrentlyPlayingResponse | null): num
 
 async function pollCurrentlyPlaying(userId: number, job?: JobContext): Promise<number> {
   try {
-    const data = await spotifyFetch<SpotifyCurrentlyPlayingResponse>('/me/player/currently-playing', { userId });
+    // strict: un 5xx devolvía null como un 204 y caía en la rama idle, así que una caída
+    // de spotify cerraba el play en curso, vaciaba la tarjeta y, pasado SESSION_GAP_MS, la sesión
+    const data = await spotifyFetch<SpotifyCurrentlyPlayingResponse>('/me/player/currently-playing', { userId, strict: true });
 
     if (!data || !data.item || data.currently_playing_type !== 'track') {
       const lastActive = userActiveTrack.get(userId);
@@ -355,6 +357,8 @@ async function pollCurrentlyPlaying(userId: number, job?: JobContext): Promise<n
     }
     return computeNextPollDelay(data);
   } catch (err) {
+    // sin respuesta el estado se queda como estaba; el castigo de rate limit ya lo anota el cliente
+    if (err instanceof SpotifyUnavailableError && err.status === 429) return CURRENTLY_PLAYING_INTERVAL_MS;
     job?.fail(err);
     log.child(userId).error(`error en currently playing:`, err);
     return CURRENTLY_PLAYING_INTERVAL_MS;
