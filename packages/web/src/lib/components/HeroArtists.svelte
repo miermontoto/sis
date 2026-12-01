@@ -1,7 +1,7 @@
 <script lang="ts">
   // Línea de artistas del hero de álbum y tema. Junto a cada uno, la posición de esta
   // entidad dentro de su catálogo: la fila que ocupa en sus top albums/tracks all-time, la
-  // misma que enseña la página del artista que enlaza el nombre ("Eminem #3", el detalle en
+  // misma que enseña la página del artista que enlaza el nombre ("Eminem (#3)", el detalle en
   // el title)
   import { api, createFetchController, type ArtistScopedRank, type RankingMetric } from '$lib/api';
   import { attributionVersion } from '$lib/stores/attribution';
@@ -49,7 +49,7 @@
   {#each artists as artist, i (artist.id)}
     {@const pos = ranks[artist.id]}
     <!-- con un solo tema/álbum del artista en la biblioteca, el #1 no dice nada -->
-    <a href="/artist/{artist.id}">{artist.name}</a>{#if pos && pos.total > 1}&nbsp;<span class="artist-rank" title="#{pos.rank} of {artist.name}'s {pos.total} {entityType}s, all time by {metricLabel}">#{pos.rank}</span>{/if}{#if i < artists.length - 1}{', '}{/if}
+    <a href="/artist/{artist.id}">{artist.name}</a>{#if pos && pos.total > 1}&nbsp;<span class="artist-rank" title="#{pos.rank} of {artist.name}'s {pos.total} {entityType}s, all time by {metricLabel}">(#{pos.rank})</span>{/if}{#if i < artists.length - 1}{', '}{/if}
   {/each}
 </p>
 
