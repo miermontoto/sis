@@ -347,9 +347,11 @@ async function pollCurrentlyPlaying(userId: number, job?: JobContext): Promise<n
     const db = getDb();
     db.run(sql`UPDATE polling_state SET is_playing = ${data.is_playing ? 1 : 0}, progress_ms = ${progressMs} WHERE user_id = ${userId}`);
 
-    // nueva sesión: si el track anterior era null (idle → playing)
-    if (trackChanged && !state?.lastCurrentlyPlayingTrackId) {
-      db.run(sql`UPDATE polling_state SET session_started_at = ${new Date().toISOString()} WHERE user_id = ${userId}`);
+    // nueva sesión sólo si la anterior se cerró (la rama idle la borra tras SESSION_GAP_MS).
+    // "el track anterior era null" no vale: un hueco corto sin track (las locuciones del DJ
+    // de spotify, un anuncio, un 204 suelto) también lo vacía y partía la sesión en cada tema
+    if (trackChanged) {
+      db.run(sql`UPDATE polling_state SET session_started_at = ${new Date().toISOString()} WHERE user_id = ${userId} AND session_started_at IS NULL`);
     }
     return computeNextPollDelay(data);
   } catch (err) {
