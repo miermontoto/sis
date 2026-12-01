@@ -18,7 +18,7 @@
   import { filterChanges } from '$lib/utils/session-ranks';
   import { entityContextActions, trackEntity } from '$lib/utils/entity-context';
   import { formatNumber, formatTrackLength } from '$lib/utils/format';
-  import ArtistRankStats from './ArtistRankStats.svelte';
+  import HeroArtists from './HeroArtists.svelte';
   import EntityActionsMenu from './EntityActionsMenu.svelte';
   import EntityCardStats from './EntityCardStats.svelte';
   import LiveEq from './LiveEq.svelte';
@@ -120,16 +120,11 @@
     {/if}
     <div class="detail-header-info">
       <h1><a class="nps-title" href="/track/{track.id}">{track.name}</a><span class="live-badge"><span class="live-dot"></span> Live</span></h1>
-      <p class="detail-subtitle">
-        {#each track.artists as artist, i (artist.id)}
-          <a href="/artist/{artist.id}">{artist.name}</a>{#if i < track.artists.length - 1}{', '}{/if}
-        {/each}
-      </p>
+      <HeroArtists entityType="track" entityId={track.id} artists={track.artists} {metric} />
       {#if track.album}
         <p class="detail-album">
           <a class="meta-stat" href="/album/{track.album.id}">{track.album.name}</a>
           {#if track.durationMs > 0}<span class="detail-meta meta-stat">{formatTrackLength(track.durationMs)}</span>{/if}
-          <ArtistRankStats entityType="track" entityId={track.id} artists={track.artists} {metric} />
         </p>
       {/if}
     </div>

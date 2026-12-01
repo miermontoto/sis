@@ -1,8 +1,8 @@
 <script lang="ts">
-  // Posición de esta entidad dentro del catálogo de cada artista acreditado: la fila que
-  // ocupa en sus top albums/tracks all-time, la misma que enseña la página del artista.
-  // Se pinta como una cifra más de la línea de meta del hero ("· #3 in Eminem", el detalle
-  // en el title): un .meta-stat, que recibe el separador del css (app.css) como sus vecinas
+  // Línea de artistas del hero de álbum y tema. Junto a cada uno, la posición de esta
+  // entidad dentro de su catálogo: la fila que ocupa en sus top albums/tracks all-time, la
+  // misma que enseña la página del artista que enlaza el nombre ("Eminem #3", el detalle en
+  // el title)
   import { api, createFetchController, type ArtistScopedRank, type RankingMetric } from '$lib/api';
   import { attributionVersion } from '$lib/stores/attribution';
 
@@ -28,11 +28,7 @@
   // nuevo con los mismos artistas, que no debe relanzar un escaneo por artista
   let artistKey = $derived(artists.map(a => a.id).join(','));
 
-  // con un solo tema/álbum del artista en la biblioteca, el #1 no dice nada
-  let shown = $derived(artists.flatMap(a => {
-    const pos = ranks[a.id];
-    return pos && pos.total > 1 ? [{ ...pos, name: a.name }] : [];
-  }));
+  let metricLabel = $derived(metric === 'plays' ? 'plays' : 'listening time');
 
   $effect(() => {
     const ids = artistKey ? artistKey.split(',') : [];
@@ -48,6 +44,18 @@
   });
 </script>
 
-<!-- el espacio explícito es el punto de corte entre cifras: svelte quita el que hay al
-     principio y al final de cada bloque -->
-{#each shown as s (s.name)}{' '}<span class="detail-meta meta-stat" title="#{s.rank} of {s.name}'s {s.total} {entityType}s, all time by {metric === 'plays' ? 'plays' : 'listening time'}">#{s.rank} in {s.name}</span>{/each}
+<!-- el nbsp pega la posición a su artista: al partirse la línea bajan juntos -->
+<p class="detail-subtitle">
+  {#each artists as artist, i (artist.id)}
+    {@const pos = ranks[artist.id]}
+    <!-- con un solo tema/álbum del artista en la biblioteca, el #1 no dice nada -->
+    <a href="/artist/{artist.id}">{artist.name}</a>{#if pos && pos.total > 1}&nbsp;<span class="artist-rank" title="#{pos.rank} of {artist.name}'s {pos.total} {entityType}s, all time by {metricLabel}">#{pos.rank}</span>{/if}{#if i < artists.length - 1}{', '}{/if}
+  {/each}
+</p>
+
+<style>
+  .artist-rank {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+</style>

@@ -19,7 +19,7 @@
   import EntityRelations from '$lib/components/EntityRelations.svelte';
   import AliasBadge from '$lib/components/AliasBadge.svelte';
   import HiddenBadge from '$lib/components/HiddenBadge.svelte';
-  import ArtistRankStats from '$lib/components/ArtistRankStats.svelte';
+  import HeroArtists from '$lib/components/HeroArtists.svelte';
   import StatsGrid from '$lib/components/StatsGrid.svelte';
   import ChartStats from '$lib/components/ChartStats.svelte';
   import RankingBadges from '$lib/components/RankingBadges.svelte';
@@ -513,18 +513,13 @@
         <!-- una colección del barrido de álbumes que vienen ES ese álbum hasta que sale -->
         {#if collectionId !== null}<div class="data-label">{data.upcoming ? 'Upcoming album' : 'Collection'}</div>{/if}
         <h1>{data.album.name}{#if nowPlayingStore.isLive('album', albumId)}<span class="live-badge"><span class="live-dot"></span> Live</span>{/if}{#if mergedInto}<AliasBadge entityType="album" target={mergedInto} />{/if}<HiddenBadge entityType="album" id={albumId} /></h1>
-        <p class="detail-subtitle">
-          {#each data.artists as artist, i}
-            <a href="/artist/{artist.id}">{artist.name}</a>{#if i < data.artists.length - 1}{', '}{/if}
-          {/each}
-        </p>
+        <HeroArtists entityType="album" entityId={albumId} artists={data.artists} {metric} ranked={rankable} />
         {#if data.album.releaseDate || data.album.totalTracks || albumLengthMs > 0 || data.upcoming || data.rating}
           <p class="detail-meta-line">
             {#if data.upcoming}<span class="meta-stat">Out {formatCalendarDate(data.upcoming.releaseDate)}</span>{/if}
             {#if data.album.releaseDate}<span class="meta-stat">{data.album.releaseDate}</span>{/if}
             {#if data.album.totalTracks}<span class="meta-stat">{data.album.totalTracks} tracks</span>{/if}
             {#if albumLengthMs > 0}<span class="meta-stat">{formatDuration(albumLengthMs)}</span>{/if}
-            <ArtistRankStats entityType="album" entityId={albumId} artists={data.artists} {metric} ranked={rankable} />
             <!-- la valoración vive en su sección (review): aquí sólo la cifra, que lleva a ella
                  salvo que el usuario la haya ocultado -->
             {#if data.rating}
