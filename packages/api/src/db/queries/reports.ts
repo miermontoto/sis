@@ -18,7 +18,7 @@ import {
   REPORT_TOP_LIMIT, REPORT_GENRES_LIMIT, REPORT_GENRES_PREV_LIMIT,
 } from '@sis/shared';
 import type { Db, SqlChunk, AggregateRow, EntityType } from './helpers.js';
-import { playDuration, resolvedEntityId, entityMergeJoin, trackJoinResolvingMerges, trackArtistsFor, trackArtistsWhere, localPlayedAt } from './helpers.js';
+import { playDuration, resolvedEntityId, entityMergeJoin, trackJoinResolvingMerges, trackArtistsFor, trackArtistsWhere, localPlayedAt, hiddenFilter } from './helpers.js';
 import { getTopEntities, getPrevPeriodEntities, getGlobalSeries } from './entity.js';
 import { getChartPeaks } from './charts.js';
 import { getTopGenres } from './inline.js';
@@ -247,6 +247,7 @@ function getDecades(db: Db, userId: number, start: string, end: string, totalPla
       ${entityMergeJoin('artist', userId)}
       WHERE ${periodWhere(userId, start, end)} AND length(al.release_date) >= ${RELEASE_YEAR_CHARS}
       GROUP BY 1, 2
+      HAVING 1=1 ${hiddenFilter('artist', userId)}
     )
     SELECT decade, artist_id FROM (
       SELECT d.*, row_number() OVER (PARTITION BY decade ORDER BY plays DESC, artist_id) AS rn FROM d
@@ -301,8 +302,10 @@ const metricCol = (sort: Sort) => sort === 'plays' ? sql`plays` : sql`total_ms`;
 
 // totales del tipo y su estreno más escuchado en una pasada: la CTE con el probe se
 // materializa y los escalares del top leen de ella en vez de repetir el probe
-function discoveryTotals(db: Db, period: SqlChunk, isNew: SqlChunk, sort: Sort): (DiscoveryTotals & DiscoveryTop) | undefined {
-  const top = (col: SqlChunk) => sql`(SELECT ${col} FROM q WHERE is_new ORDER BY ${metricCol(sort)} DESC, id LIMIT 1)`;
+// `hidden` (hiddenFilter sobre `id`) sólo acota el estreno destacado: los totales son
+// cifras del periodo y ocultar no borra plays
+function discoveryTotals(db: Db, period: SqlChunk, isNew: SqlChunk, sort: Sort, hidden: SqlChunk): (DiscoveryTotals & DiscoveryTop) | undefined {
+  const top = (col: SqlChunk) => sql`(SELECT ${col} FROM q WHERE is_new ${hidden} ORDER BY ${metricCol(sort)} DESC, id LIMIT 1)`;
   return db.get(sql`
     WITH p AS (${period}),
     q AS MATERIALIZED (SELECT p.id, p.plays, p.total_ms, ${isNew} AS is_new FROM p)
@@ -331,7 +334,7 @@ function trackDiscoveryParts(userId: number, start: string, end: string): Discov
 
 function trackDiscovery(db: Db, userId: number, start: string, end: string, sort: Sort) {
   const { period, isNew } = trackDiscoveryParts(userId, start, end);
-  return discoveryTotals(db, period, isNew, sort);
+  return discoveryTotals(db, period, isNew, sort, hiddenFilter('track', userId, sql`id`));
 }
 
 function albumDiscoveryParts(userId: number, start: string, end: string): DiscoveryParts {
@@ -359,12 +362,12 @@ function albumDiscoveryParts(userId: number, start: string, end: string): Discov
 
 function albumDiscovery(db: Db, userId: number, start: string, end: string, sort: Sort) {
   const { period, isNew } = albumDiscoveryParts(userId, start, end);
-  return discoveryTotals(db, period, isNew, sort);
+  return discoveryTotals(db, period, isNew, sort, hiddenFilter('album', userId, sql`id`));
 }
 
 // los artistas vuelven fila a fila (agregado por track + expansión a artista resuelto,
 // como topArtistsAggregate); totales y estreno se sacan en memoria
-type ArtistDiscoveryRow = { id: string; plays: number; total_ms: number; is_new: number };
+type ArtistDiscoveryRow = { id: string; plays: number; total_ms: number; is_new: number; hidden: number };
 
 function artistDiscoveryRows(db: Db, userId: number, start: string, end: string, sort: Sort): ArtistDiscoveryRow[] {
   const artistTracks = sql`
@@ -385,7 +388,8 @@ function artistDiscoveryRows(db: Db, userId: number, start: string, end: string,
       ) am ON am.track_id = pt.track_id
       GROUP BY am.artist_id
     )
-    SELECT p.id, p.plays, p.total_ms, ${noPlayBefore(userId, start, artistTracks)} AS is_new
+    SELECT p.id, p.plays, p.total_ms, ${noPlayBefore(userId, start, artistTracks)} AS is_new,
+      CASE WHEN 1=1 ${hiddenFilter('artist', userId, sql`p.id`)} THEN 0 ELSE 1 END AS hidden
     FROM p
     ORDER BY ${sort === 'plays' ? sql`p.plays` : sql`p.total_ms`} DESC, p.id
   `) as ArtistDiscoveryRow[];
@@ -400,7 +404,7 @@ function artistDiscovery(db: Db, userId: number, start: string, end: string, sor
     new_plays: acc.new_plays + (r.is_new ? r.plays : 0),
   }), { total: 0, new_count: 0, total_plays: 0, new_plays: 0 });
 
-  return { totals, top: rows.find(r => r.is_new) ?? null };
+  return { totals, top: rows.find(r => r.is_new && !r.hidden) ?? null };
 }
 
 /** Estrenos de [start, end): entidades del rango sin ningún play anterior a `start`,
@@ -409,7 +413,7 @@ function artistDiscovery(db: Db, userId: number, start: string, end: string, sor
 export function getNewEntities(db: Db, entityType: EntityType, userId: number, start: string, end: string, sort: Sort, limit: number): AggregateRow[] {
   if (entityType === 'artist') {
     return artistDiscoveryRows(db, userId, start, end, sort)
-      .filter(r => r.is_new)
+      .filter(r => r.is_new && !r.hidden)
       .slice(0, limit)
       .map(r => ({ entity_id: r.id, play_count: r.plays, total_ms: r.total_ms }));
   }
@@ -418,7 +422,7 @@ export function getNewEntities(db: Db, entityType: EntityType, userId: number, s
     WITH p AS (${period}),
     q AS MATERIALIZED (SELECT p.id, p.plays, p.total_ms, ${isNew} AS is_new FROM p)
     SELECT id AS entity_id, plays AS play_count, total_ms
-    FROM q WHERE is_new
+    FROM q WHERE is_new ${hiddenFilter(entityType, userId, sql`id`)}
     ORDER BY ${metricCol(sort)} DESC, id
     LIMIT ${limit}
   `) as AggregateRow[];
@@ -473,6 +477,7 @@ function monthlyLeaders(db: Db, userId: number, start: string, end: string, time
       FROM listening_history lh ${joins}
       WHERE ${periodWhere(userId, start, end)}
       GROUP BY 1, 2
+      HAVING 1=1 ${hiddenFilter(type, userId)}
     )
     SELECT month, id FROM (
       SELECT m.*, row_number() OVER (PARTITION BY month ORDER BY val DESC, id) AS rn FROM m

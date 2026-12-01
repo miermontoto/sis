@@ -466,6 +466,17 @@ export const favouriteItems = sqliteTable('favourite_items', {
   uniqueIndex('idx_favourite_items_item').on(table.userId, table.itemType, table.basis, table.span, table.itemId),
 ]);
 
+// entidades que el usuario oculta de los rankings (ver legacy-ddl.ts). Por su id
+// canónico de merge; un álbum oculto arrastra a sus temas (hiddenFilter en helpers.ts)
+export const hiddenEntities = sqliteTable('hidden_entities', {
+  userId: integer('user_id').notNull().references(() => users.id),
+  hiddenType: text('hidden_type').notNull(), // 'track' | 'album' | 'artist'
+  hiddenId: text('hidden_id').notNull(),
+  createdAt: text('created_at').notNull().$defaultFn(() => new Date().toISOString()),
+}, (table) => [
+  primaryKey({ columns: [table.userId, table.hiddenType, table.hiddenId] }),
+]);
+
 // singles que el barrido automático (services/single-fold.ts) ya plegó en su álbum para
 // un usuario. Es la memoria que impide repetirlo: deshacer el merge a mano tiene que
 // durar, y sin esta fila la pasada siguiente lo volvería a crear. Sin FK en los ids por

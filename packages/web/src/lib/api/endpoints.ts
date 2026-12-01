@@ -19,6 +19,7 @@ import type {
   UpcomingLinkResult,
   CreditSubjectType, EntityCredits, MemoriesResponse,
   FavouriteBasis, FavouriteList, FavouritePick, ProfileShowcase,
+  HiddenEntity,
 } from '@sis/shared';
 import { UPLOAD_MAX_BYTES, UPLOAD_TOO_LARGE_ERROR } from '@sis/shared';
 import { apiFetch, apiFetchStream, apiMutate, publicFetch, rangeParams, applyMutationInvalidation, apiBase } from './client.js';
@@ -545,6 +546,16 @@ export const api = {
 
   resetEntityCredits: (type: CreditSubjectType, id: string) =>
     apiMutate<EntityCredits>('DELETE', `/credits/${type}/${encodeURIComponent(id)}`),
+
+  // --- entidades ocultas de los rankings (ver shared/hidden.ts) ---
+  // ocultar cambia qué entidades rankean, o sea TODO top, chart, record y report: las
+  // mutaciones caen en el fallback de applyMutationInvalidation (cache entero), como
+  // las colecciones
+  hiddenEntities: () => apiFetch<HiddenEntity[]>('/hidden'),
+  hideEntity: (type: EntityType, id: string) =>
+    apiMutate<{ success: boolean }>('PUT', `/hidden/${type}/${encodeURIComponent(id)}`),
+  unhideEntity: (type: EntityType, id: string) =>
+    apiMutate<{ success: boolean }>('DELETE', `/hidden/${type}/${encodeURIComponent(id)}`),
 
   // las subidas van por fetch directo (FormData, no JSON), así que invalidan a mano
   uploadAlbumCover: (albumId: string, file: File) =>

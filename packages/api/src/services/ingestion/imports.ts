@@ -2,7 +2,7 @@ import { sql } from 'drizzle-orm';
 import { getDb } from '../../db/connection.js';
 import { artists, albums, trackArtists } from '../../db/schema.js';
 import { spotifyFetch, isRateLimited } from '../spotify-client.js';
-import { reassignTrackRefs, reassignFavouriteItems } from './upsert.js';
+import { reassignTrackRefs, reassignFavouriteItems, reassignHidden } from './upsert.js';
 import { rewriteMergeRules, dropOrphanMergeRules } from './merge-rules.js';
 import type { SpotifyTrack, SpotifySearchArtistResult, SpotifySearchAlbumResult } from '../../types/spotify.js';
 import { createLogger } from '../logger.js';
@@ -115,6 +115,7 @@ function repointArtistAnnotations(db: ReturnType<typeof getDb>, fromId: string, 
   db.run(sql`UPDATE OR IGNORE credit_overrides SET artist_id = ${toId} WHERE artist_id = ${fromId}`);
   db.run(sql`DELETE FROM credit_overrides WHERE artist_id = ${fromId}`);
   reassignFavouriteItems(db, 'artist', fromId, toId);
+  reassignHidden(db, 'artist', fromId, toId);
 }
 
 // resolver artistas import: buscándolos en spotify por nombre. el que no tiene un

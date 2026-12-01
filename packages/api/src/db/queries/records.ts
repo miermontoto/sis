@@ -9,7 +9,7 @@ import type {
   RecordsResponse, RankingMetric, PeriodCalendar, EntityType,
 } from '@sis/shared';
 import { periodForDate } from '@sis/shared';
-import { albumArtistId, albumArtistName, resolvedEntityId, entityMergeJoin, userFilter, resolvedPlayJoins, playDuration, periodExpr, trackArtistsFor, primaryArtistOf, artistNameOf } from './helpers.js';
+import { albumArtistId, albumArtistName, resolvedEntityId, entityMergeJoin, userFilter, resolvedPlayJoins, playDuration, periodExpr, trackArtistsFor, primaryArtistOf, artistNameOf, hiddenFilter } from './helpers.js';
 import { CHART_SIZE, DOMINANCE_MIN_WEEK_PLAYS } from '../../constants.js';
 import {
   computeLongestGap, computeGoldenOldies, computeLatestDiscoveries,
@@ -73,6 +73,7 @@ function getTrackRecords(db: Db, calendar: PeriodCalendar, sort: Sort, limit: nu
       ${trackMrJoin}
       WHERE 1=1 ${uf}
       GROUP BY w, eid
+      HAVING 1=1 ${hiddenFilter('track', userId)}
     ),
     first_week AS (
       SELECT eid, MIN(w) as debut_week FROM weekly GROUP BY eid
@@ -100,6 +101,7 @@ function getTrackRecords(db: Db, calendar: PeriodCalendar, sort: Sort, limit: nu
     LEFT JOIN merge_rules mr_track ON mr_track.entity_type = 'track' AND mr_track.source_id = spt.track_id AND mr_track.user_id = ${userId}
     JOIN tracks t ON t.spotify_id = COALESCE(mr_track.target_id, spt.track_id)
     LEFT JOIN albums al ON al.spotify_id = t.album_id
+    WHERE 1=1 ${hiddenFilter('track', userId, sql`COALESCE(mr_track.target_id, spt.track_id)`)}
     GROUP BY COALESCE(mr_track.target_id, spt.track_id)
     HAVING value > 1
     ORDER BY value DESC
@@ -133,6 +135,7 @@ function getAlbumRecords(db: Db, calendar: PeriodCalendar, sort: Sort, limit: nu
       ${resolvedPlayJoins('album', userId)}
       WHERE t.album_id IS NOT NULL ${uf}
       Group by w, eid
+      HAVING 1=1 ${hiddenFilter('album', userId)}
     ),
     first_week AS (
       SELECT eid, MIN(w) as debut_week FROM weekly GROUP BY eid
@@ -161,7 +164,7 @@ function getAlbumRecords(db: Db, calendar: PeriodCalendar, sort: Sort, limit: nu
       ${entityMergeJoin('album', userId)}
       WHERE t.album_id IS NOT NULL
       GROUP BY eid
-      HAVING value > 1
+      HAVING value > 1 ${hiddenFilter('album', userId)}
     )
     SELECT ap.eid as entityId, al.name, al.image_url as imageUrl,
            ${albumArtistId(sql`ap.eid`, userId)} as artistId,
@@ -208,6 +211,7 @@ function getArtistRecords(db: Db, calendar: PeriodCalendar, sort: Sort, limit: n
              ROW_NUMBER() OVER (PARTITION BY w ORDER BY ${metricDedup} DESC) as rank
       FROM plays_dedup
       GROUP BY w, eid
+      HAVING 1=1 ${hiddenFilter('artist', userId, sql`eid`)}
     ),
     first_week AS (
       SELECT eid, MIN(w) as debut_week FROM weekly GROUP BY eid
@@ -237,13 +241,14 @@ function getArtistRecords(db: Db, calendar: PeriodCalendar, sort: Sort, limit: n
       JOIN tracks t ON t.spotify_id = lh.track_id
       WHERE 1=1 ${uf}
       GROUP BY w, lh.track_id
+      HAVING 1=1 ${hiddenFilter('track', userId, sql`lh.track_id`)}
     )
     SELECT ${resolvedTa} as artistId, a.name, a.image_url as imageUrl, COUNT(DISTINCT wt.tid) as count
     FROM weekly_tracks wt
     JOIN ${trackArtistsFor(userId)} ta ON ta.track_id = wt.tid AND ta.position = 0
     ${artistResolveJoin}
     JOIN artists a ON a.spotify_id = ${resolvedTa}
-    WHERE wt.rank = 1
+    WHERE wt.rank = 1 ${hiddenFilter('artist', userId, resolvedTa)}
     GROUP BY ${resolvedTa}
     ORDER BY count DESC
     LIMIT ${limit}
@@ -257,6 +262,7 @@ function getArtistRecords(db: Db, calendar: PeriodCalendar, sort: Sort, limit: n
       ${resolvedPlayJoins('album', userId)}
       WHERE t.album_id IS NOT NULL ${uf}
       GROUP BY w, aid
+      HAVING 1=1 ${hiddenFilter('album', userId)}
     )
     SELECT ${resolvedTa} as artistId, a.name, a.image_url as imageUrl, COUNT(DISTINCT wa.aid) as count
     -- CROSS JOIN fija el orden (los #1 semanales primero, unos cientos de filas): con
@@ -267,7 +273,7 @@ function getArtistRecords(db: Db, calendar: PeriodCalendar, sort: Sort, limit: n
     CROSS JOIN ${trackArtistsFor(userId)} ta ON ta.track_id = t2.spotify_id AND ta.position = 0
     ${artistResolveJoin}
     JOIN artists a ON a.spotify_id = ${resolvedTa}
-    WHERE wa.rank = 1
+    WHERE wa.rank = 1 ${hiddenFilter('artist', userId, resolvedTa)}
     GROUP BY ${resolvedTa}
     ORDER BY count DESC
     LIMIT ${limit}
@@ -281,6 +287,7 @@ function getArtistRecords(db: Db, calendar: PeriodCalendar, sort: Sort, limit: n
     JOIN ${trackArtistsFor(userId)} ta ON ta.track_id = spt.track_id AND ta.position = 0
     ${artistResolveJoin}
     JOIN artists a ON a.spotify_id = ${resolvedTa}
+    WHERE 1=1 ${hiddenFilter('artist', userId, resolvedTa)}
     GROUP BY ${resolvedTa}
     ORDER BY value DESC
     LIMIT ${limit}

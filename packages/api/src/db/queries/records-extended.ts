@@ -9,7 +9,7 @@ import type {
   RecordEntry, ArtistRecordEntry, EntityRecords, TrackRecords, AlbumRecords, ArtistRecordsData,
   MonthCountEntry, YearEndFinish, YearRank, RankingMetric, PeriodCalendar,
 } from '@sis/shared';
-import { resolvedEntityId, entityMergeJoin, resolvedPlayJoins, albumArtistId, albumArtistName, albumNullFilter, trackArtistsFor, primaryArtistOf, artistNameOf, localPlayedAt, playDuration } from './helpers.js';
+import { resolvedEntityId, entityMergeJoin, resolvedPlayJoins, albumArtistId, albumArtistName, albumNullFilter, hiddenFilter, trackArtistsFor, primaryArtistOf, artistNameOf, localPlayedAt, playDuration } from './helpers.js';
 import { periodBounds, periodForDate, topDistinctEntries, COLLECTION_ID_PREFIX } from '@sis/shared';
 import { getTopEntities } from './entity.js';
 import { RECORDS_LIMIT, CHART_SIZE, AVG_YEAR_FINISH_MIN_YEARS, AVG_ALBUM_RANK_TOP, AVG_ALBUM_RANK_MIN_ALBUMS } from '../../constants.js';
@@ -27,7 +27,7 @@ export function entityCtx(entity: Ent, userId: number) {
     return {
       eidExpr: resolvedEntityId('track'),
       extraJoins: entityMergeJoin('track', userId),
-      filter: sql``,
+      filter: hiddenFilter('track', userId),
       finalJoin: sql`
         JOIN tracks t ON t.spotify_id = eid
         LEFT JOIN albums al ON al.spotify_id = t.album_id
@@ -42,7 +42,7 @@ export function entityCtx(entity: Ent, userId: number) {
     return {
       eidExpr: resolvedEntityId('album'),
       extraJoins: resolvedPlayJoins('album', userId),
-      filter: sql`AND t.album_id IS NOT NULL`,
+      filter: sql`AND t.album_id IS NOT NULL ${hiddenFilter('album', userId)}`,
       finalJoin: sql`JOIN albums al ON al.spotify_id = eid`,
       finalName: sql`al.name`,
       finalImg: sql`al.image_url`,
@@ -54,7 +54,7 @@ export function entityCtx(entity: Ent, userId: number) {
   return {
     eidExpr: resolvedEntityId('artist'),
     extraJoins: sql`JOIN ${trackArtistsFor(userId)} ta ON ta.track_id = lh.track_id ${entityMergeJoin('artist', userId)}`,
-    filter: sql``,
+    filter: hiddenFilter('artist', userId),
     finalJoin: sql`JOIN artists a ON a.spotify_id = eid`,
     finalName: sql`a.name`,
     finalImg: sql`a.image_url`,
@@ -444,6 +444,7 @@ export function computeMostConcerts(db: Db, userId: number, limit: number): Reco
            NULL AS artist_id, NULL AS artist_name
     FROM agg
     JOIN artists a ON a.spotify_id = agg.eid
+    WHERE 1=1 ${hiddenFilter('artist', userId, sql`agg.eid`)}
     ORDER BY agg.shows DESC, a.name ASC
     LIMIT ${limit}
   `) as any[];
@@ -478,7 +479,7 @@ export function computeMostHeardLive(db: Db, userId: number, limit: number): Rec
            ${ctx.finalArtistName} AS artist_name
     FROM agg
     ${ctx.finalJoin}
-    WHERE agg.shows > 1
+    WHERE agg.shows > 1 ${hiddenFilter('track', userId, sql`agg.eid`)}
     ORDER BY agg.shows DESC, ${ctx.finalName} ASC
     LIMIT ${limit}
   `) as any[];
@@ -591,6 +592,7 @@ function artistAlbumRanks(db: Db, userId: number, sort: Sort): AlbumRankRow[] {
         ${resolvedPlayJoins('album', userId)}
         WHERE lh.user_id = ${userId} ${albumNullFilter('album')}
         GROUP BY 1
+        HAVING 1=1 ${hiddenFilter('album', userId)}
       )
     ),
     uncredited AS (
@@ -625,6 +627,7 @@ function artistAlbumRanks(db: Db, userId: number, sort: Sort): AlbumRankRow[] {
     JOIN albums al ON al.spotify_id = r.eid
     LEFT JOIN merge_rules mr ON mr.entity_type = 'artist' AND mr.source_id = c.artist_id AND mr.user_id = ${userId}
     WHERE al.album_type IS NOT 'single' AND NOT (${syntheticSingle})
+      ${hiddenFilter('artist', userId, sql`COALESCE(mr.target_id, c.artist_id)`)}
   `) as AlbumRankRow[];
 }
 

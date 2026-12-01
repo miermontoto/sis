@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { COLLECTION_ID_PREFIX, type ArtistScopedRank } from '@sis/shared';
 import type { Db, Sort, SqlChunk } from './helpers.js';
-import { rangeWhere, orderByCol, resolvedEntityId, userFilter, tracksWithArtistIn, artistPlaysPredicate, resolvedPlayJoins, playDuration, artistCreditedAlbums, trackArtistsFor, albumNullFilter } from './helpers.js';
+import { rangeWhere, orderByCol, resolvedEntityId, userFilter, tracksWithArtistIn, artistPlaysPredicate, resolvedPlayJoins, playDuration, artistCreditedAlbums, trackArtistsFor, albumNullFilter, hiddenFilter } from './helpers.js';
 import { resolveEntityIds } from './merge.js';
 
 /** Plays por track canónico (merge-aware) de los temas del grupo de artista `ids`: la base
@@ -12,7 +12,8 @@ function artistTrackScores(ids: string[], wr: SqlChunk, userId: number): SqlChun
     FROM listening_history lh
     ${resolvedPlayJoins('track', userId)}
     WHERE ${tracksWithArtistIn(ids, userId)} ${wr} ${userFilter(userId)}
-    GROUP BY ${resolvedEntityId('track')}`;
+    GROUP BY ${resolvedEntityId('track')}
+    HAVING 1=1 ${hiddenFilter('track', userId)}`;
 }
 
 /** Plays por álbum resuelto de los álbumes del grupo de artista `ids`. Sólo los que lo
@@ -54,6 +55,7 @@ function artistAlbumScores(ids: string[], wr: SqlChunk, userId: number): SqlChun
         AND (${rowId} IN ${artistCreditedAlbums(ids, userId)}
           OR ${rowId} IN (SELECT ${COLLECTION_ID_PREFIX} || ac.id FROM album_collections ac WHERE ac.user_id = ${userId} AND ac.artist_id ${artistCmp}))
       GROUP BY ${rowId}
+      HAVING 1=1 ${hiddenFilter('album', userId)}
     )
     GROUP BY album_id`;
 }

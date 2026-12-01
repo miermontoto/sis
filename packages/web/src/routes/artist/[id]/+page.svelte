@@ -23,6 +23,7 @@
   import RankingChart, { type RankingChartItem, type RankingChartMode } from '$lib/components/charts/RankingChart.svelte';
   import EntityRelations from '$lib/components/EntityRelations.svelte';
   import AliasBadge from '$lib/components/AliasBadge.svelte';
+  import HiddenBadge from '$lib/components/HiddenBadge.svelte';
   import ConcertList from '$lib/components/ConcertList.svelte';
   import CollectionModal from '$lib/components/CollectionModal.svelte';
   import ConcertModal from '$lib/components/ConcertModal.svelte';
@@ -36,7 +37,7 @@
   import RankingBadges from '$lib/components/RankingBadges.svelte';
   import Accolades from '$lib/components/Accolades.svelte';
   import { nowPlayingStore } from '$lib/stores/now-playing.svelte';
-  import { isSpotifyId } from '$lib/utils/entity-context';
+  import { isSpotifyId, hiddenAction } from '$lib/utils/entity-context';
   import IconPlay from '$lib/icons/IconPlay.svelte';
   import IconExternalLink from '$lib/icons/IconExternalLink.svelte';
   import IconShare from '$lib/icons/IconShare.svelte';
@@ -423,7 +424,7 @@
           onUploadBackground={handleBackgroundUpload}
         />
         <div class="detail-header-info">
-          <h1>{d.artist.name}{#if nowPlayingStore.isLive('artist', artistId)}<span class="live-badge"><span class="live-dot"></span> Live</span>{/if}{#if mergedInto}<AliasBadge entityType="artist" target={mergedInto} />{/if}</h1>
+          <h1>{d.artist.name}{#if nowPlayingStore.isLive('artist', artistId)}<span class="live-badge"><span class="live-dot"></span> Live</span>{/if}{#if mergedInto}<AliasBadge entityType="artist" target={mergedInto} />{/if}<HiddenBadge entityType="artist" id={artistId} /></h1>
         </div>
       </div>
       <div class="hero-actions">
@@ -463,6 +464,7 @@
               { label: 'Compare with…', icon: IconSwap, onClick: () => artistCompare.open({ id: d.artist.id, name: d.artist.name }) },
               { label: 'Log concert', icon: IconTicket, onClick: () => openConcertModal(null) },
               { label: 'Collections', icon: IconAlbum, onClick: () => { showCollectionModal = true; } },
+              hiddenAction('artist', artistId),
             ]}
           />
         </div>

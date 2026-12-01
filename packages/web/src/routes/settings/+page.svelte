@@ -15,6 +15,8 @@
   import IconUpload from '$lib/icons/IconUpload.svelte';
   import IconDownload from '$lib/icons/IconDownload.svelte';
   import DetailLayoutEditor from '$lib/components/DetailLayoutEditor.svelte';
+  import TrackItem from '$lib/components/TrackItem.svelte';
+  import { hiddenStore } from '$lib/stores/hidden.svelte';
   import { themeStore, THEME_PREFERENCES, type ThemePreference } from '$lib/stores/theme.svelte';
   import { listLoginSessions, logoutOtherSessions, type SessionInfo, type UserRecord } from '$lib/api';
   import { isForeignInstance, isNativeApp, instanceLabel, instanceOrigin } from '$lib/instance';
@@ -1200,6 +1202,33 @@
           </div>
         </div>
       </section>
+      <!-- lo oculto de los rankings: el índice ya cargado en el layout es la lista -->
+      <section class="prefs-group">
+        <div class="prefs-subtitle">Hidden from rankings</div>
+        <div class="section-note">
+          {hiddenStore.items.length === 0 ? 'Nothing hidden. ' : ''}Hidden tracks, albums and artists stay out of your tops, charts, records and reports, but their plays still count everywhere else. Hiding an album also hides its tracks. Hide or show anything from its menu.
+        </div>
+        {#if hiddenStore.items.length > 0}
+          <div class="track-list">
+            {#each hiddenStore.items as h (`${h.type}:${h.id}`)}
+              {@const href = `/${h.type}/${encodeURIComponent(h.id)}`}
+              <TrackItem
+                name={h.name}
+                imageUrl={h.imageUrl}
+                imageRound={h.type === 'artist'}
+                nameHref={href}
+                imageHref={href}
+                entity={{ type: h.type, id: h.id, name: h.name, imageUrl: h.imageUrl }}
+              >
+                {#snippet subtitle()}<span class="hidden-type">{h.type}</span>{#if h.artistName} · {h.artistName}{/if}{/snippet}
+                {#snippet meta()}
+                  <button class="action-btn action-btn--secondary" onclick={() => hiddenStore.setHidden(h.type, h.id, false)}>Show</button>
+                {/snippet}
+              </TrackItem>
+            {/each}
+          </div>
+        {/if}
+      </section>
     </div>
   {:else if activeTab === 'account'}
     <div class="card prefs-card">
@@ -1428,6 +1457,10 @@
 
   /* nota neutra dentro de una sección (cargando, lista vacía): ocupa lo mismo
      que una pref-row para que la sección no dé un salto al llegar los datos */
+  .hidden-type {
+    text-transform: capitalize;
+  }
+
   .section-note {
     font-size: var(--fs-sm);
     color: var(--text-muted);

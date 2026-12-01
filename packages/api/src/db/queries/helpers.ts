@@ -287,7 +287,8 @@ export function artistPerTrackScores(userId: number, cols: Record<string, SqlChu
       // ventana acotada: los pares se limitan a sus tracks (la misma ventana, por índice)
       ? sql`SELECT lh.track_id FROM listening_history lh WHERE lh.user_id = ${userId} ${opts.where ?? sql``}`
       : undefined)} am ON am.track_id = pt.track_id
-    GROUP BY ${bucket ? sql`pt.period, am.eid` : sql`am.eid`}`;
+    GROUP BY ${bucket ? sql`pt.period, am.eid` : sql`am.eid`}
+    HAVING 1=1 ${hiddenFilter('artist', userId, sql`am.eid`)}`;
 }
 
 type CreditCol = 'track_id' | 'artist_id' | 'position';
@@ -395,6 +396,48 @@ export function albumArtistName(eidExpr: SqlChunk, userId: number): SqlChunk {
  *  ella aunque el track no tenga álbum, que es el caso de los sintéticos sin shell. */
 export function albumNullFilter(entityType: EntityType): SqlChunk {
   return entityType === 'album' ? sql`AND (t.album_id IS NOT NULL OR acm_track.collection_id IS NOT NULL)` : sql``;
+}
+
+// --- entidades ocultas (hidden_entities): fuera de los rankings, sus plays cuentan igual ---
+
+/** ¿Oculta el usuario algo que afecte al eje `type`? Un álbum oculto arrastra a sus
+ *  temas, así que el eje track mira también los álbumes. Misma idea que
+ *  hasCreditOverrides: casi nadie oculta nada, y así su SQL —y su plan— es el de siempre.
+ *  Bajada de PK por query, sin cache (cada worker tiene su conexión). */
+function hasHiddenEntities(userId: number, type: EntityType): boolean {
+  const types = type === 'track' ? sql`'track', 'album'` : sql`${type}`;
+  return getDb().get(sql`SELECT 1 AS ok FROM hidden_entities WHERE user_id = ${userId} AND hidden_type IN (${types}) LIMIT 1`) !== undefined;
+}
+
+/** Ids del eje `type` que el usuario no quiere ver en un ranking. En álbum y artista es
+ *  la tabla tal cual (ya guarda el id canónico, que es el que rankea). En track suma los
+ *  temas de los álbumes ocultos: los del propio álbum y de los que tiene absorbidos por
+ *  merge, y si el álbum oculto es una colección, sus miembros (temas sueltos y los
+ *  temas de sus álbumes). Subconsulta no correlada: sqlite la materializa una vez. */
+function hiddenIdSet(userId: number, type: EntityType): SqlChunk {
+  const direct = (t: EntityType) => sql`SELECT hidden_id FROM hidden_entities WHERE user_id = ${userId} AND hidden_type = ${t}`;
+  if (type !== 'track') return direct(type);
+  const hiddenCollections = sql`SELECT acm_h.collection_id FROM album_collection_members acm_h
+    WHERE acm_h.user_id = ${userId} AND ${COLLECTION_ID_PREFIX} || acm_h.collection_id IN (${direct('album')})`;
+  const albums = sql`${direct('album')}
+    UNION SELECT member_id FROM album_collection_members
+      WHERE user_id = ${userId} AND member_type = 'album' AND collection_id IN (${hiddenCollections})`;
+  return sql`${direct('track')}
+    UNION SELECT member_id FROM album_collection_members
+      WHERE user_id = ${userId} AND member_type = 'track' AND collection_id IN (${hiddenCollections})
+    UNION SELECT th.spotify_id FROM tracks th WHERE th.album_id IN (
+      ${albums}
+      UNION SELECT source_id FROM merge_rules WHERE user_id = ${userId} AND entity_type = 'album' AND target_id IN (${albums}))`;
+}
+
+/** `AND <id> NOT IN (ocultos)` para los escaneos de ranking. `idExpr` es la columna de
+ *  grupo de la fila (por defecto resolvedEntityId, que exige su entityMergeJoin en el
+ *  query); en el eje artista agregado por track es `am.eid`. Va SOLO en lo que ordena
+ *  entidades —tops, charts, records, reports, widgets, posiciones—, nunca en las cifras
+ *  de una entidad ni en totales: ocultar no borra plays. */
+export function hiddenFilter(type: EntityType, userId: number, idExpr: SqlChunk = resolvedEntityId(type)): SqlChunk {
+  if (!hasHiddenEntities(userId, type)) return sql``;
+  return sql`AND ${idExpr} NOT IN (${hiddenIdSet(userId, type)})`;
 }
 
 export function entityGroupCol(entityType: EntityType): SqlChunk {

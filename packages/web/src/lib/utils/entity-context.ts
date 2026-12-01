@@ -6,6 +6,7 @@ import { creditsModal } from '$lib/stores/credits-modal.svelte';
 import { artistCompare } from '$lib/stores/artist-compare.svelte';
 import { playlistPicker } from '$lib/stores/playlist-picker.svelte';
 import { collectionMembersModal } from '$lib/stores/collection-members-modal.svelte';
+import { hiddenStore } from '$lib/stores/hidden.svelte';
 import { parseCollectionKey } from '@sis/shared';
 import IconPlay from '$lib/icons/IconPlay.svelte';
 import IconQueue from '$lib/icons/IconQueue.svelte';
@@ -16,6 +17,8 @@ import IconArtist from '$lib/icons/IconArtist.svelte';
 import IconSwap from '$lib/icons/IconSwap.svelte';
 import IconEdit from '$lib/icons/IconEdit.svelte';
 import IconTrash from '$lib/icons/IconTrash.svelte';
+import IconEye from '$lib/icons/IconEye.svelte';
+import IconEyeOff from '$lib/icons/IconEyeOff.svelte';
 
 // `collection:` entra en la misma familia que local:/import:: un álbum lógico tiene
 // fila en `albums` pero no existe en spotify, así que no hay nada que abrir, encolar
@@ -71,6 +74,19 @@ export async function queueEntity(type: 'album' | 'track', id: string): Promise<
   }
 }
 
+/** "Hide from rankings" / "Show in rankings": la saca de tops, charts, records y
+ *  reports sin tocar sus plays (ver shared/hidden.ts). La comparten el menú contextual
+ *  de cualquier fila y el del hero del detalle. */
+// onClick sin argumentos: así encaja también en el MenuAction de EntityActionsMenu
+export function hiddenAction(type: EntityType, id: string): Omit<ContextMenuAction, 'onClick'> & { onClick: () => void } {
+  const hidden = hiddenStore.isHidden(type, id);
+  return {
+    label: hidden ? 'Show in rankings' : 'Hide from rankings',
+    icon: hidden ? IconEye : IconEyeOff,
+    onClick: () => { void hiddenStore.setHidden(type, id, !hidden); },
+  };
+}
+
 /** Menú de una colección (también de un álbum que viene, que lo es por debajo): no tiene
  *  uri, así que Play y la cola van por su tracklist natural; no se mergea, así que sus
  *  "Relations" son lo que tiene dentro (decisión de Juan, 2026-11-17: todas las
@@ -89,6 +105,7 @@ function collectionContextActions(collectionId: number, entity: EntityContext, r
       danger: true,
       onClick: async () => { await (await actions()).deleteCollection(collectionId, entity.name, upcoming); },
     },
+    hiddenAction('album', entity.id),
   ];
 }
 
@@ -184,6 +201,7 @@ export function entityContextActions(entity: EntityContext, { relations = true, 
       }),
     });
   }
+  actions.push(hiddenAction(entity.type, entity.id));
   return actions;
 }
 

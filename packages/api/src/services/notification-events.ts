@@ -9,7 +9,7 @@ import { eq, sql } from 'drizzle-orm';
 import { adjacentPeriod, periodForDate, resolveTimeZone, topDistinctEntries } from '@sis/shared';
 import { getDb } from '../db/connection.js';
 import { getChart, getReleaseAnniversaries, getFirstListenAnniversaries } from '../db/queries/index.js';
-import { userFilter, entityGroupCol, resolvedPlayJoins, resolvedEntityId, entityMergeJoin, albumNullFilter, trackArtistsFor } from '../db/queries/helpers.js';
+import { userFilter, entityGroupCol, resolvedPlayJoins, resolvedEntityId, entityMergeJoin, albumNullFilter, hiddenFilter, trackArtistsFor } from '../db/queries/helpers.js';
 import type { Db, EntityType } from '../db/queries/index.js';
 import { fetchEntityMetadata } from '../db/queries/charts.js';
 import { userSettings } from '../db/schema.js';
@@ -437,7 +437,7 @@ function emitMilestones(db: Db, userId: number, locale: NotifyLocale, cutoff: st
                sum(CASE WHEN played_at < ${cutoff} THEN 1 ELSE 0 END) as playsBefore
         FROM plays_dedup
         GROUP BY eid
-        HAVING playsNow >= ${minThreshold} AND playsBefore < playsNow
+        HAVING playsNow >= ${minThreshold} AND playsBefore < playsNow ${hiddenFilter('artist', userId, sql`eid`)}
       `) as MilestoneRow[];
     } else {
       // alias 'eid' (no 'id'): un alias 'id' sería ambiguo con lh.id en el GROUP BY
@@ -448,7 +448,7 @@ function emitMilestones(db: Db, userId: number, locale: NotifyLocale, cutoff: st
         ${resolvedPlayJoins(entityType, userId)}
         WHERE 1=1 ${uf} ${albumNullFilter(entityType)}
         GROUP BY eid
-        HAVING playsNow >= ${minThreshold} AND playsBefore < playsNow
+        HAVING playsNow >= ${minThreshold} AND playsBefore < playsNow ${hiddenFilter(entityType, userId)}
       `) as MilestoneRow[];
     }
 

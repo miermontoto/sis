@@ -22,6 +22,7 @@
   import { EntityRanks } from '$lib/stores/entity-ranks.svelte';
   import EntityRelations from '$lib/components/EntityRelations.svelte';
   import AliasBadge from '$lib/components/AliasBadge.svelte';
+  import HiddenBadge from '$lib/components/HiddenBadge.svelte';
   import ArtistRankStats from '$lib/components/ArtistRankStats.svelte';
   import StatsGrid from '$lib/components/StatsGrid.svelte';
   import ChartStats from '$lib/components/ChartStats.svelte';
@@ -32,7 +33,7 @@
   import { collectionKey } from '$lib/api';
   import MergeEntityModal from '$lib/components/MergeEntityModal.svelte';
   import { nowPlayingStore } from '$lib/stores/now-playing.svelte';
-  import { isSpotifyId, queueEntity } from '$lib/utils/entity-context';
+  import { isSpotifyId, queueEntity, hiddenAction } from '$lib/utils/entity-context';
   import { creditsModal } from '$lib/stores/credits-modal.svelte';
   import IconPlay from '$lib/icons/IconPlay.svelte';
   import IconHeartFilled from '$lib/icons/IconHeartFilled.svelte';
@@ -386,7 +387,7 @@
         <div class="detail-image detail-image--placeholder"></div>
       {/if}
       <div class="detail-header-info">
-        <h1>{data.track.name}{#if nowPlayingStore.isLive('track', trackId)}<span class="live-badge"><span class="live-dot"></span> Live</span>{/if}{#if mergedInto}<AliasBadge entityType="track" target={mergedInto} />{/if}</h1>
+        <h1>{data.track.name}{#if nowPlayingStore.isLive('track', trackId)}<span class="live-badge"><span class="live-dot"></span> Live</span>{/if}{#if mergedInto}<AliasBadge entityType="track" target={mergedInto} />{/if}<HiddenBadge entityType="track" id={trackId} /></h1>
         <p class="detail-subtitle">
           {#each data.track.artists as artist, i}
             <a href="/artist/{artist.id}">{artist.name}</a>{#if i < data.track.artists.length - 1}{', '}{/if}
@@ -516,6 +517,7 @@
             { label: 'Relations', icon: IconMerge, onClick: () => { showMergeModal = true; } },
             { label: data?.collection ? 'Collection' : 'Add to a collection', icon: IconAlbum, onClick: () => { showCollectionModal = true; } },
             { label: 'Credits', icon: IconArtist, onClick: () => data && creditsModal.open({ type: 'track', entity: { id: trackId, name: data.track.name, imageUrl: data.track.album?.imageUrl ?? null } }) },
+            hiddenAction('track', trackId),
           ]}
         />
       </div>

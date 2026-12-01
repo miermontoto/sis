@@ -647,6 +647,21 @@ export function applyLegacyDdl(sqlite: Database.Database): void {
     )`);
   } catch {}
 
+  // entidades ocultas por el usuario: no salen en ningún ranking (tops, charts, records,
+  // reports, widgets) pero sus plays siguen contando para todo lo demás. Se guardan por
+  // su id canónico de merge, igual que los miembros de colección. hidden_* y no entity_*
+  // por el GROUP BY entity_id ambiguo (ver album_collection_members). Sin FK en el id:
+  // reassignTrackRefs/reassignAlbumRefs lo re-apuntan
+  try {
+    sqlite.exec(`CREATE TABLE IF NOT EXISTS hidden_entities (
+      user_id INTEGER NOT NULL REFERENCES users(id),
+      hidden_type TEXT NOT NULL,
+      hidden_id TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (user_id, hidden_type, hidden_id)
+    )`);
+  } catch {}
+
   // rotación del barrido de iTunes: cuándo se preguntó por última vez por cada artista
   try {
     sqlite.exec(`CREATE TABLE IF NOT EXISTS upcoming_artist_checks (

@@ -2,7 +2,7 @@ import { sql } from 'drizzle-orm';
 import type { Db, SqlChunk } from './helpers.js';
 import type { ChartEntry, DropoutEntry, ChartResponse, ChartHistoryResponse, ChartPeakStats, RankingMetric, PeriodCalendar, Granularity, EntityType } from '@sis/shared';
 import { periodBounds } from '@sis/shared';
-import { resolvedEntityId, entityMergeJoin, userFilter, resolvedPlayJoins, albumNullFilter, playDuration, periodExpr, albumArtistId, albumArtistName, trackArtistsFor, artistPerTrackScores } from './helpers.js';
+import { resolvedEntityId, entityMergeJoin, userFilter, resolvedPlayJoins, albumNullFilter, hiddenFilter, playDuration, periodExpr, albumArtistId, albumArtistName, trackArtistsFor, artistPerTrackScores } from './helpers.js';
 import { CHART_SIZE } from '../../constants.js';
 import { ChartPeaksAccumulator, peakSlices, periodYear, type ChartRankSlice, type PeakSlice, type RankSliceRow } from '../../services/chart-peaks.js';
 
@@ -56,6 +56,7 @@ export function getRawRanking(db: Db, entityType: EntityType, granularity: Granu
         WHERE lh.user_id = ${userId} AND ${inPeriod}
       )
       GROUP BY entity_id
+      HAVING 1=1 ${hiddenFilter('artist', userId, sql`entity_id`)}
       ORDER BY ${metric} DESC
       LIMIT ${limit}
     `) as { entity_id: string; plays: number; total_ms: number }[];
@@ -71,6 +72,7 @@ export function getRawRanking(db: Db, entityType: EntityType, granularity: Granu
     WHERE ${inPeriod} ${uf}
     ${albumNullFilter(entityType)}
     GROUP BY entity_id
+    HAVING 1=1 ${hiddenFilter(entityType, userId)}
     ORDER BY ${metric} DESC
     LIMIT ${limit}
   `) as { entity_id: string; plays: number; total_ms: number }[];
@@ -102,7 +104,7 @@ export function getChartFirstPeriods(db: Db, entityType: EntityType, granularity
       ${entityType === 'track'
         ? sql`AND COALESCE(mr_track.target_id, lh.track_id) IN (${idsIn})`
         : sql`AND COALESCE(mr_album.target_id, t.album_id) IN (${idsIn})`}
-      ${albumNullFilter(entityType)}
+      ${albumNullFilter(entityType)} ${hiddenFilter(entityType, userId)}
       GROUP BY entity_id
     `) as { entity_id: string; first_period: string }[];
 
@@ -141,7 +143,7 @@ export function getChartRankSlice(db: Db, entityType: EntityType, granularity: G
           WHERE lh.user_id = ${userId} ${window}
         )
         GROUP BY period, entity_id
-        HAVING period <= ${currentPeriod}
+        HAVING period <= ${currentPeriod} ${hiddenFilter('artist', userId, sql`entity_id`)}
       )
       WHERE rank <= ${CHART_SIZE}
     `) as { period: string; entity_id: string; rank: number }[];
@@ -155,7 +157,7 @@ export function getChartRankSlice(db: Db, entityType: EntityType, granularity: G
         ${resolvedPlayJoins(entityType, userId)}
         WHERE 1=1 ${userFilter(userId)} ${window} ${albumNullFilter(entityType)}
         GROUP BY period, entity_id
-        HAVING period <= ${currentPeriod}
+        HAVING period <= ${currentPeriod} ${hiddenFilter(entityType, userId)}
       )
       WHERE rank <= ${CHART_SIZE}
     `) as { period: string; entity_id: string; rank: number }[];
@@ -404,6 +406,7 @@ export function getEntityChartHistory(db: Db, entityType: EntityType, entityId: 
       ${joinClause}
       WHERE 1=1 ${uf} ${albumFilter}
       GROUP BY period, eid
+      HAVING 1=1 ${hiddenFilter(entityType, userId, groupCol)}
     `) as { period: string; eid: string; val: number }[];
   }
 

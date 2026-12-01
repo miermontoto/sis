@@ -47,6 +47,7 @@
   import { artistCompare } from '$lib/stores/artist-compare.svelte';
   import { pickedVersusHref } from '$lib/utils/artist-versus';
   import { collectionsStore } from '$lib/stores/collections.svelte';
+  import { hiddenStore } from '$lib/stores/hidden.svelte';
   import { relateModal } from '$lib/stores/relate-modal.svelte';
   import { shortcutStore } from '$lib/stores/keyboard-shortcuts.svelte';
   import { prewarmer, setUser, hydrateUser, bootCleanup } from '$lib/cache';
@@ -408,6 +409,8 @@
             // decidir de forma síncrona si ofrece "add to collection". Sólo tras el gate:
             // pedido en onMount corría también en /login y su 401 lo recargaba en bucle
             collectionsStore.ensure();
+            // lo oculto de los rankings, por lo mismo: el menú dice "Hide" o "Show" sin pedir nada
+            hiddenStore.ensure();
             nowPlayingStore.startPolling();
             if (sessionTrackingDisplay !== 'off') projectionsStore.startPolling();
             // namespacing del cache por usuario + limpieza foreign/LRU + prewarming

@@ -18,6 +18,7 @@
   import { EntityRanks } from '$lib/stores/entity-ranks.svelte';
   import EntityRelations from '$lib/components/EntityRelations.svelte';
   import AliasBadge from '$lib/components/AliasBadge.svelte';
+  import HiddenBadge from '$lib/components/HiddenBadge.svelte';
   import ArtistRankStats from '$lib/components/ArtistRankStats.svelte';
   import StatsGrid from '$lib/components/StatsGrid.svelte';
   import ChartStats from '$lib/components/ChartStats.svelte';
@@ -32,7 +33,7 @@
   import TrackItem from '$lib/components/TrackItem.svelte';
   import ImagePicker from '$lib/components/ImagePicker.svelte';
   import { nowPlayingStore } from '$lib/stores/now-playing.svelte';
-  import { isSpotifyId, queueEntity } from '$lib/utils/entity-context';
+  import { isSpotifyId, queueEntity, hiddenAction } from '$lib/utils/entity-context';
   import { creditsModal } from '$lib/stores/credits-modal.svelte';
   import IconPlay from '$lib/icons/IconPlay.svelte';
   import IconQueue from '$lib/icons/IconQueue.svelte';
@@ -510,7 +511,7 @@
       <div class="detail-header-info">
         <!-- una colección del barrido de álbumes que vienen ES ese álbum hasta que sale -->
         {#if collectionId !== null}<div class="data-label">{data.upcoming ? 'Upcoming album' : 'Collection'}</div>{/if}
-        <h1>{data.album.name}{#if nowPlayingStore.isLive('album', albumId)}<span class="live-badge"><span class="live-dot"></span> Live</span>{/if}{#if mergedInto}<AliasBadge entityType="album" target={mergedInto} />{/if}</h1>
+        <h1>{data.album.name}{#if nowPlayingStore.isLive('album', albumId)}<span class="live-badge"><span class="live-dot"></span> Live</span>{/if}{#if mergedInto}<AliasBadge entityType="album" target={mergedInto} />{/if}<HiddenBadge entityType="album" id={albumId} /></h1>
         <p class="detail-subtitle">
           {#each data.artists as artist, i}
             <a href="/artist/{artist.id}">{artist.name}</a>{#if i < data.artists.length - 1}{', '}{/if}
@@ -578,6 +579,7 @@
               { label: 'Rename', icon: IconEdit, onClick: renameCollection },
               { label: data?.upcoming ? 'Stop tracking' : 'Delete collection', icon: IconTrash, danger: true, onClick: deleteCollection },
             ]),
+            hiddenAction('album', albumId),
           ]}
         />
       </div>

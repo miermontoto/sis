@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import type { Db, EntityType, Sort, StatsRow, AggregateRow, SeriesRow, RecentPlayRow, SqlChunk } from './helpers.js';
-import { entityGroupCol, entityWhereCol, rangeWhere, orderByCol, getDateTrunc, getDateTruncForDays, resolvedEntityId, userFilter, albumIdIn, tracksWithArtistIn, albumPlaysPredicate, releasedPlaysPredicate, resolvedPlayJoins, albumNullFilter, trackJoinResolvingMerges, playDuration, trackArtistPairs, localPlayedAt } from './helpers.js';
+import { entityGroupCol, entityWhereCol, rangeWhere, orderByCol, getDateTrunc, getDateTruncForDays, resolvedEntityId, userFilter, albumIdIn, tracksWithArtistIn, albumPlaysPredicate, releasedPlaysPredicate, resolvedPlayJoins, albumNullFilter, hiddenFilter, trackJoinResolvingMerges, playDuration, trackArtistPairs, localPlayedAt } from './helpers.js';
 import type { TimeRange } from '../../constants.js';
 import { resolveEntityIds } from './merge.js';
 import { getCollectionSeries } from './collections.js';
@@ -63,6 +63,7 @@ function topArtistsAggregate(db: Db, playsWhere: SqlChunk, ob: SqlChunk, limit: 
     FROM pt
     JOIN ${trackArtistPairs(userId, sql`SELECT track_id FROM pt`)} am ON am.track_id = pt.track_id
     GROUP BY am.eid
+    HAVING 1=1 ${hiddenFilter('artist', userId, sql`am.eid`)}
     ORDER BY ${ob} DESC
     LIMIT ${limit}
   `) as AggregateRow[];
@@ -87,6 +88,7 @@ export function getTopEntities(db: Db, entityType: EntityType, rangeStart: strin
     ${resolvedPlayJoins(entityType, userId)}
     WHERE 1=1 ${wr} ${uf} ${albumNullFilter(entityType)}
     GROUP BY entity_id
+    HAVING 1=1 ${hiddenFilter(entityType, userId, sql`entity_id`)}
     ORDER BY ${ob} DESC
     LIMIT ${limit}
   `) as AggregateRow[];
@@ -109,6 +111,7 @@ export function getPrevPeriodEntities(db: Db, entityType: EntityType, prevStart:
     ${resolvedPlayJoins(entityType, userId)}
     WHERE lh.played_at >= ${prevStart} AND lh.played_at < ${prevEnd} ${uf} ${albumNullFilter(entityType)}
     GROUP BY entity_id
+    HAVING 1=1 ${hiddenFilter(entityType, userId)}
     ORDER BY ${ob} DESC
     LIMIT 200
   `) as AggregateRow[];

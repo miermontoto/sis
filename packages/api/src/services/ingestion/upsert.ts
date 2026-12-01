@@ -341,6 +341,7 @@ export function reassignTrackRefs(db: ReturnType<typeof getDb>, sourceTrackId: s
   db.run(sql`UPDATE polling_state SET last_currently_playing_track_id = ${targetTrackId}
     WHERE last_currently_playing_track_id = ${sourceTrackId}`);
   reassignCreditOverrides(db, 'track', sourceTrackId, targetTrackId);
+  reassignHidden(db, 'track', sourceTrackId, targetTrackId);
   reassignCollectionMembers(db, 'track', sourceTrackId, targetTrackId);
   reassignFavouriteItems(db, 'track', sourceTrackId, targetTrackId);
   rewriteMergeRules(db, 'track', sourceTrackId, targetTrackId);
@@ -383,6 +384,7 @@ export function reassignAlbumRefs(db: ReturnType<typeof getDb>, sourceAlbumId: s
   db.run(sql`DELETE FROM single_folds WHERE single_id = ${sourceAlbumId}`);
   db.run(sql`UPDATE single_folds SET album_id = ${targetAlbumId} WHERE album_id = ${sourceAlbumId}`);
   reassignCreditOverrides(db, 'album', sourceAlbumId, targetAlbumId);
+  reassignHidden(db, 'album', sourceAlbumId, targetAlbumId);
   reassignCollectionMembers(db, 'album', sourceAlbumId, targetAlbumId);
   reassignFavouriteItems(db, 'album', sourceAlbumId, targetAlbumId);
   rewriteMergeRules(db, 'album', sourceAlbumId, targetAlbumId);
@@ -398,6 +400,13 @@ function reassignCreditOverrides(db: ReturnType<typeof getDb>, type: 'track' | '
     WHERE subject_type = ${type} AND subject_id = ${sourceId}
       AND user_id NOT IN (SELECT user_id FROM credit_overrides WHERE subject_type = ${type} AND subject_id = ${targetId})`);
   db.run(sql`DELETE FROM credit_overrides WHERE subject_type = ${type} AND subject_id = ${sourceId}`);
+}
+
+// entidades ocultas (hidden_entities): el oculto sigue a la fila que sobrevive. OR
+// IGNORE + limpieza, porque el usuario puede tenerlas ocultas las dos
+export function reassignHidden(db: ReturnType<typeof getDb>, type: 'track' | 'album' | 'artist', sourceId: string, targetId: string) {
+  db.run(sql`UPDATE OR IGNORE hidden_entities SET hidden_id = ${targetId} WHERE hidden_type = ${type} AND hidden_id = ${sourceId}`);
+  db.run(sql`DELETE FROM hidden_entities WHERE hidden_type = ${type} AND hidden_id = ${sourceId}`);
 }
 
 function findNearbyPlay(db: ReturnType<typeof getDb>, trackId: string, playedAt: string, userId: number) {

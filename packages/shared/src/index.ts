@@ -78,6 +78,8 @@ export type { RelatedArtist, ArtistRelationRule, EntityRelation, RelationKind } 
 
 // atribuciones corregidas por el usuario (artistas de un tema o un álbum)
 export type { CreditSubjectType, CreditArtist, EntityCredits, CreditsInput } from './credits.js';
+export type { HiddenEntity } from './hidden.js';
+export { isHiddenType } from './hidden.js';
 export { isCreditSubjectType, CREDITS_MAX_ARTISTS } from './credits.js';
 
 // proyecciones de ranking

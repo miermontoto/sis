@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
 import type { Db, EntityType, Sort } from './helpers.js';
 import type { RankingHistoryPoint, RankingHistoryPointWithCrossovers, RankingsWithHistory, RecentRankChange, RecentRankChangeItem } from '@sis/shared';
-import { getRangeStart, entityGroupCol, userFilter, resolvedPlayJoins, albumNullFilter, playDuration, artistPerTrackScores } from './helpers.js';
+import { getRangeStart, entityGroupCol, userFilter, resolvedPlayJoins, albumNullFilter, hiddenFilter, playDuration, artistPerTrackScores } from './helpers.js';
 import { fetchEntityMetadata } from './charts.js';
 
 /** Rankings: posición de una entidad en 4 rangos fijos (week, month, thisYear, all).
@@ -64,6 +64,7 @@ export function computeRankings(db: Db, entityType: EntityType, entityId: string
       ${resolvedPlayJoins(entityType, userId)}
       WHERE 1=1 ${uf} ${albumNullFilter(entityType)}
       GROUP BY eid
+      HAVING 1=1 ${hiddenFilter(entityType, userId)}
     ),
     target AS (
       SELECT val_all, val_week, val_month, val_year FROM entity_scores WHERE eid = ${entityId}
@@ -110,6 +111,7 @@ export function computeRankingsBatch(db: Db, entityType: 'track' | 'album', enti
       ${resolvedPlayJoins(entityType, userId)}
       WHERE 1=1 ${uf} ${albumNullFilter(entityType)}
       GROUP BY eid
+      HAVING 1=1 ${hiddenFilter(entityType, userId)}
     ),
     ranked AS (
       SELECT eid, RANK() OVER (ORDER BY val DESC) as rnk FROM entity_scores
@@ -168,6 +170,7 @@ function scanPrePostScores(db: Db, entityType: EntityType, sort: Sort, userId: n
     ${resolvedPlayJoins(entityType, userId)}
     WHERE 1=1 ${uf} ${albumNullFilter(entityType)} ${playWindow}
     GROUP BY eid
+    HAVING 1=1 ${hiddenFilter(entityType, userId)}
   `) as ScoreRow[];
 }
 
@@ -414,6 +417,7 @@ function monthlyEntityRows(db: Db, entityType: EntityType, sort: Sort, userId: n
       ${resolvedPlayJoins(entityType, userId)}
       WHERE 1=1 ${uf} ${albumNullFilter(entityType)}
       GROUP BY period, eid
+      HAVING 1=1 ${hiddenFilter(entityType, userId)}
       ORDER BY period
     `) as { period: string; eid: string; val: number }[];
   }
@@ -572,6 +576,7 @@ export function getRankingsWithHistory(db: Db, entityType: EntityType, entityId:
         ${resolvedPlayJoins(entityType, userId)}
         WHERE 1=1 ${userFilter(userId)} ${albumNullFilter(entityType)} AND lh.played_at >= ${monthStart}
         GROUP BY eid
+        HAVING 1=1 ${hiddenFilter(entityType, userId)}
       `)) as { eid: string; val_week: number | null; val_month: number | null }[];
   const week = new Map(recent.map(r => [r.eid, r.val_week ?? 0]));
   const month = new Map(recent.map(r => [r.eid, r.val_month ?? 0]));
