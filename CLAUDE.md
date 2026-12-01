@@ -85,7 +85,7 @@ App Store 5.1.1(v): el usuario borra su cuenta desde Settings → Account → De
 ### API data flow
 - `services/polling.ts` — setInterval-based polling (currently-playing 30s, recently-played 5m, artist metadata 24h)
 - `services/ingestion.ts` — `upsertTrack()` upserts album/artists/track from Spotify data; `enrichArtistMetadata()` batch-fetches full artist details (images, genres) via `/v1/artists?ids=`
-- `services/spotify-client.ts` — `spotifyFetch<T>()` handles auth headers, 401 token refresh, and 429 rate-limit retry
+- `services/spotify-client.ts` — `spotifyFetch<T>()` handles auth headers, 401 token refresh, and 429 rate-limit retry. It returns `null` for a 204 **and** for any error (5xx, 4xx, rate-limit lockout); a caller for whom `null` means something passes `strict: true` and gets `SpotifyUnavailableError` instead. The currently-playing poll does: before, a Spotify 503 outage (2026-12-01) read as "nothing playing", ending the play, blanking the card and, after `SESSION_GAP_MS`, the session.
 - `services/token-manager.ts` — stores tokens in DB, auto-refreshes before expiry
 - `services/logger.ts` — `createLogger(scope)` for all API logging; no raw `console.*` in `packages/api` (the linter would let one through, so keep it by convention). Output is `[scope] message`, and `log.child(userId)` gives `[scope:12]` for per-user cycles. Chatty per-cycle lines belong at `debug`.
 
