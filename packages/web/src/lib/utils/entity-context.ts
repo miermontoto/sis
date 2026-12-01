@@ -176,6 +176,14 @@ export function entityContextActions(entity: EntityContext, { relations = true, 
         entity: { id: entity.id, name: entity.name, imageUrl: entity.imageUrl },
       }),
     });
+    // renombrar (del catálogo: lo ve toda la instancia). Una colección va por su propio
+    // Rename, que es otro nombre (el de album_collections)
+    const type = entity.type;
+    actions.push({
+      label: 'Rename',
+      icon: IconEdit,
+      onClick: async () => { await (await import('$lib/utils/rename-entity')).renameEntity(type, entity.id, entity.name); },
+    });
   }
   if (entity.type === 'artist') {
     actions.push({

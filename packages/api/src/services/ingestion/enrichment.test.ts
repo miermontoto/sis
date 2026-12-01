@@ -33,8 +33,8 @@ import { TRACK_DURATION_NOT_FOUND, TRACK_DURATION_PENDING } from '../../constant
 // sólo las columnas que tocan estos caminos
 const DDL = `
   CREATE TABLE artists (spotify_id TEXT PRIMARY KEY, name TEXT NOT NULL, genres TEXT DEFAULT '[]', mbid TEXT, updated_at TEXT NOT NULL DEFAULT '');
-  CREATE TABLE albums (spotify_id TEXT PRIMARY KEY, name TEXT NOT NULL, image_url TEXT, mbid TEXT, updated_at TEXT NOT NULL DEFAULT '');
-  CREATE TABLE tracks (spotify_id TEXT PRIMARY KEY, name TEXT NOT NULL, album_id TEXT, duration_ms INTEGER NOT NULL DEFAULT 0, isrc TEXT, mbid TEXT, updated_at TEXT NOT NULL DEFAULT '');
+  CREATE TABLE albums (spotify_id TEXT PRIMARY KEY, name TEXT NOT NULL, original_name TEXT, image_url TEXT, mbid TEXT, updated_at TEXT NOT NULL DEFAULT '');
+  CREATE TABLE tracks (spotify_id TEXT PRIMARY KEY, name TEXT NOT NULL, original_name TEXT, album_id TEXT, duration_ms INTEGER NOT NULL DEFAULT 0, isrc TEXT, mbid TEXT, updated_at TEXT NOT NULL DEFAULT '');
   CREATE TABLE track_artists (track_id TEXT NOT NULL, artist_id TEXT NOT NULL, position INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (track_id, artist_id));
   CREATE TABLE album_covers (album_id TEXT NOT NULL, image_url TEXT NOT NULL, source TEXT, UNIQUE (album_id, image_url));
   CREATE TABLE listening_history (id INTEGER PRIMARY KEY, track_id TEXT NOT NULL, played_at TEXT NOT NULL, user_id INTEGER, duration_played_ms INTEGER, source TEXT, UNIQUE (user_id, played_at));

@@ -1,5 +1,5 @@
 // versión snapshot (formato minecraft: YYwWWx)
-export const VERSION = '26w49i';
+export const VERSION = '26w49j';
 
 // scheme del deep link de la app android (oauth móvil): debe coincidir con el
 // intent-filter de AndroidManifest.xml y con el listener del cliente web
@@ -487,3 +487,8 @@ export const REPORT_WARM_INTERVAL_MS = 60 * 60_000;
 // reports cacheados por usuario (los últimos cerrados + los que vaya abriendo del
 // historial); por encima se descartan los más antiguos
 export const REPORT_CACHE_MAX_PER_USER = 24;
+
+// --- nombres renombrados a mano (services/entity-names.ts) ---
+
+// largo máximo de un nombre de tema o álbum renombrado; los de spotify no pasan de ~200
+export const ENTITY_NAME_MAX_LENGTH = 300;

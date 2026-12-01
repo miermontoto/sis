@@ -44,6 +44,8 @@
   import IconMerge from '$lib/icons/IconMerge.svelte';
   import IconArtist from '$lib/icons/IconArtist.svelte';
   import IconAlbum from '$lib/icons/IconAlbum.svelte';
+  import IconEdit from '$lib/icons/IconEdit.svelte';
+  import { renameEntity } from '$lib/utils/rename-entity';
   import PlaylistPopover from '$lib/components/PlaylistPopover.svelte';
   import { playlistMembershipStore } from '$lib/stores/playlist-membership.svelte';
   import { canShare, publicHref, shareEntity } from '$lib/utils/share';
@@ -518,6 +520,7 @@
             { label: data?.collection ? 'Collection' : 'Add to a collection', icon: IconAlbum, onClick: () => { showCollectionModal = true; } },
             { label: 'Credits', icon: IconArtist, onClick: () => data && creditsModal.open({ type: 'track', entity: { id: trackId, name: data.track.name, imageUrl: data.track.album?.imageUrl ?? null } }) },
             hiddenAction('track', trackId),
+            { label: 'Rename', icon: IconEdit, onClick: () => { if (data) renameEntity('track', trackId, data.track.name); } },
           ]}
         />
       </div>

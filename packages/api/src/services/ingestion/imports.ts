@@ -509,7 +509,7 @@ export function mergeImportTracks() {
     FROM tracks i
     JOIN track_artists tai ON tai.track_id = i.spotify_id AND tai.position = 0
     JOIN track_artists tar ON tar.artist_id = tai.artist_id AND tar.position = 0
-    JOIN tracks r ON r.spotify_id = tar.track_id AND LOWER(TRIM(r.name)) = LOWER(TRIM(i.name))
+    JOIN tracks r ON r.spotify_id = tar.track_id AND LOWER(TRIM(COALESCE(r.original_name, r.name))) = LOWER(TRIM(COALESCE(i.original_name, i.name)))
     WHERE i.spotify_id LIKE 'import:%'
       AND r.spotify_id NOT LIKE 'import:%'
       AND r.spotify_id NOT LIKE 'local:%'

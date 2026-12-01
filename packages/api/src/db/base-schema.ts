@@ -31,7 +31,8 @@ export const BASE_TABLES = `
     artist_ids TEXT,
     mbid TEXT,
     color TEXT,
-    tracklist_checked_at TEXT
+    tracklist_checked_at TEXT,
+    original_name TEXT
   );
   CREATE TABLE IF NOT EXISTS tracks (
     spotify_id text PRIMARY KEY NOT NULL,
@@ -47,6 +48,7 @@ export const BASE_TABLES = `
     disc_number INTEGER,
     isrc TEXT,
     mbid TEXT,
+    original_name TEXT,
     FOREIGN KEY (album_id) REFERENCES albums(spotify_id)
   );
   CREATE TABLE IF NOT EXISTS track_artists (

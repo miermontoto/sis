@@ -47,6 +47,8 @@ export const albums = sqliteTable('albums', {
   color: text('color'),
   // último tracklist completo pedido a spotify (ver ensureFullAlbumTracks)
   tracklistCheckedAt: text('tracklist_checked_at'),
+  // nombre de la fuente cuando el usuario lo renombró; NULL = `name` es el de la fuente
+  originalName: text('original_name'),
   updatedAt: text('updated_at').notNull().$defaultFn(() => new Date().toISOString()),
 });
 
@@ -63,6 +65,8 @@ export const tracks = sqliteTable('tracks', {
   verifiedArtists: integer('verified_artists'),
   isrc: text('isrc'),
   mbid: text('mbid'),
+  // nombre de la fuente cuando el usuario lo renombró; NULL = `name` es el de la fuente
+  originalName: text('original_name'),
   updatedAt: text('updated_at').notNull().$defaultFn(() => new Date().toISOString()),
 });
 

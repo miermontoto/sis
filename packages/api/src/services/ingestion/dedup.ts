@@ -50,7 +50,7 @@ export function deduplicateTracks() {
   const db = getDb();
 
   const groups = db.all(sql`
-    SELECT LOWER(t.name) as track_name,
+    SELECT LOWER(COALESCE(t.original_name, t.name)) as track_name,
            (SELECT MIN(artist_id) FROM track_artists WHERE track_id = t.spotify_id AND position = 0) as artist_id,
            GROUP_CONCAT(t.spotify_id) as ids
     FROM tracks t
@@ -120,7 +120,7 @@ export function deduplicateAlbums() {
   const db = getDb();
 
   const groups = db.all(sql`
-    SELECT LOWER(al.name) as album_name,
+    SELECT LOWER(COALESCE(al.original_name, al.name)) as album_name,
            MIN(ta.artist_id) as artist_id,
            GROUP_CONCAT(DISTINCT al.spotify_id) as ids,
            count(DISTINCT al.spotify_id) as cnt
@@ -194,7 +194,7 @@ export function deduplicateAlbumShells() {
   const db = getDb();
 
   const groups = db.all(sql`
-    SELECT LOWER(name) as lname, release_date, album_type, artist_ids,
+    SELECT LOWER(COALESCE(original_name, name)) as lname, release_date, album_type, artist_ids,
            GROUP_CONCAT(spotify_id) as ids, count(*) as cnt
     FROM albums
     WHERE spotify_id NOT LIKE 'import:%'
@@ -274,7 +274,7 @@ export function deduplicateEmptyAlbumShells() {
   // índice sobre LOWER(name), así que cada uno de los 2.3k shells vacíos escaneaba los
   // 26k álbumes enteros. 13s de main thread bloqueado contra los 60ms de esto.
   const keyed = db.all(sql`
-    SELECT a.spotify_id AS id, a.name, LOWER(a.name) AS lname, a.album_type AS atype, a.artist_ids AS aids,
+    SELECT a.spotify_id AS id, a.name, LOWER(COALESCE(a.original_name, a.name)) AS lname, a.album_type AS atype, a.artist_ids AS aids,
            (SELECT COUNT(*) FROM tracks t WHERE t.album_id = a.spotify_id) AS ntracks
     FROM albums a
     WHERE a.spotify_id NOT LIKE 'import:%'
@@ -326,7 +326,7 @@ export function deduplicateLocalAlbums() {
   // sólo miraba local:%, y como los dos caminos acuñan el álbum con el mismo hash y
   // distinto prefijo, el mismo disco vivía partido en dos (ver syntheticIdPredicate)
   const groups = db.all(sql`
-    SELECT LOWER(al.name) as album_name,
+    SELECT LOWER(COALESCE(al.original_name, al.name)) as album_name,
            MIN(ta.artist_id) as artist_id,
            GROUP_CONCAT(DISTINCT al.spotify_id) as ids,
            count(DISTINCT al.spotify_id) as cnt
@@ -363,7 +363,7 @@ export function deduplicateLocalAlbums() {
       for (const dupe of dupes) {
         // mover tracks al álbum canónico, deduplicando por nombre
         const dupeTracks = db.all(sql`
-          SELECT spotify_id, LOWER(name) as lname, duration_ms FROM tracks WHERE album_id = ${dupe}
+          SELECT spotify_id, LOWER(COALESCE(original_name, name)) as lname, duration_ms FROM tracks WHERE album_id = ${dupe}
         `) as { spotify_id: string; lname: string; duration_ms: number }[];
 
         for (const dt of dupeTracks) {
@@ -372,7 +372,7 @@ export function deduplicateLocalAlbums() {
           // 334s se comía la de 331s. Si no cuadra, el track se mueve pero no se fusiona
           const existing = db.get(sql`
             SELECT spotify_id FROM tracks
-            WHERE album_id = ${canonical} AND LOWER(name) = ${dt.lname}
+            WHERE album_id = ${canonical} AND LOWER(COALESCE(original_name, name)) = ${dt.lname}
               AND (duration_ms <= 0 OR ${dt.duration_ms} <= 0
                    OR ABS(duration_ms - ${dt.duration_ms}) <= ${TRACK_DEDUP_DURATION_TOLERANCE_MS})
           `) as { spotify_id: string } | undefined;
@@ -410,8 +410,8 @@ export function deduplicateSyntheticTracks() {
 
   const rows = db.all(sql`
     SELECT t.spotify_id, t.name, t.duration_ms,
-           LOWER(t.name) as lname,
-           LOWER(COALESCE(al.name, '')) as lalbum,
+           LOWER(COALESCE(t.original_name, t.name)) as lname,
+           LOWER(COALESCE(al.original_name, al.name, '')) as lalbum,
            (SELECT MIN(artist_id) FROM track_artists WHERE track_id = t.spotify_id AND position = 0) as artist_id,
            COALESCE((SELECT count(*) FROM listening_history WHERE track_id = t.spotify_id), 0) as play_count
     FROM tracks t
@@ -582,7 +582,7 @@ export function cleanCrossTrackDuplicates() {
 
   const trackMeta = new Map<string, { base: string; artist: string | null; durMs: number }>();
   for (const t of db.all(sql`
-    SELECT t.spotify_id, t.name, t.duration_ms,
+    SELECT t.spotify_id, COALESCE(t.original_name, t.name) AS name, t.duration_ms,
            (SELECT ta.artist_id FROM track_artists ta WHERE ta.track_id = t.spotify_id AND ta.position = 0 LIMIT 1) AS artist_id
     FROM tracks t
   `) as { spotify_id: string; name: string; duration_ms: number | null; artist_id: string | null }[]) {

@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { getDb } from '../db/connection.js';
 import { syntheticId } from './ids.js';
+import { sourceNameIs } from './entity-names.js';
 import { MIN_PLAY_MS } from '../constants.js';
 import { createLogger } from './logger.js';
 
@@ -41,7 +42,7 @@ function resolveAlbumId(artistId: string, artistName: string, albumName: string)
   // evita colapsar álbumes distintos con el mismo nombre de artistas distintos
   const existing = db.get(sql`
     SELECT spotify_id FROM albums
-    WHERE LOWER(name) = ${albumName.toLowerCase()}
+    WHERE ${sourceNameIs('albums', albumName)}
       AND (
         json_extract(artist_ids, '$[0]') = ${artistId}
         OR EXISTS (
@@ -115,7 +116,7 @@ function resolveTrackId(artistName: string, trackName: string, ids?: ExternalTra
     sql`SELECT t.spotify_id FROM tracks t
         JOIN track_artists ta ON ta.track_id = t.spotify_id AND ta.position = 0
         JOIN artists a ON a.spotify_id = ta.artist_id
-        WHERE LOWER(t.name) = ${trackName.toLowerCase()}
+        WHERE ${sourceNameIs('t', trackName)}
           AND LOWER(a.name) = ${artistName.toLowerCase()}
         ORDER BY CASE
           WHEN t.spotify_id LIKE 'local:%' THEN 2
@@ -363,7 +364,7 @@ function normalizeEntries(data: unknown[]): NormalizedEntry[] {
 function buildPlayIndex(userId: number): Map<string, number[]> {
   const db = getDb();
   const rows = db.all(sql`
-    SELECT LOWER(t.name) as name, strftime('%s', lh.played_at) as ts
+    SELECT LOWER(COALESCE(t.original_name, t.name)) as name, strftime('%s', lh.played_at) as ts
     FROM listening_history lh
     JOIN tracks t ON t.spotify_id = lh.track_id
     WHERE lh.user_id = ${userId}
@@ -406,7 +407,7 @@ function hasPlayInRangeSql(userId: number, trackName: string, fromS: number, toS
     WHERE lh.user_id = ${userId}
       AND lh.played_at >= ${new Date(fromS * 1000).toISOString()}
       AND lh.played_at <= ${new Date(toS * 1000).toISOString()}
-      AND LOWER(t.name) = LOWER(${trackName})
+      AND ${sourceNameIs('t', trackName)}
     LIMIT 1
   `);
   return !!row;

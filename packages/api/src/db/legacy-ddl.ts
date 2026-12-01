@@ -141,6 +141,11 @@ export function applyLegacyDdl(sqlite: Database.Database): void {
   // última vez que ensureFullAlbumTracks pidió el tracklist a spotify y lo terminó: con
   // él no se repite durante ALBUM_TRACKLIST_RECHECK_MS aunque el recuento no cuadre
   try { sqlite.exec('ALTER TABLE albums ADD COLUMN tracklist_checked_at TEXT'); } catch {}
+  // nombre renombrado a mano (services/entity-names.ts): `name` es el que se enseña y aquí
+  // queda el de la fuente, que es con el que siguen llegando plays e imports. NULL = sin
+  // renombrar
+  try { sqlite.exec('ALTER TABLE albums ADD COLUMN original_name TEXT'); } catch {}
+  try { sqlite.exec('ALTER TABLE tracks ADD COLUMN original_name TEXT'); } catch {}
 
   // multi-user: unique en user_id para auth_tokens y polling_state
   try { sqlite.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_auth_tokens_user_id ON auth_tokens(user_id)'); } catch {}

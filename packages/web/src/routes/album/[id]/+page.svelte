@@ -50,6 +50,7 @@
   import { contextMenu } from '$lib/stores/context-menu.svelte';
   import { collectionsStore } from '$lib/stores/collections.svelte';
   import { collectionMembersModal } from '$lib/stores/collection-members-modal.svelte';
+  import { renameEntity } from '$lib/utils/rename-entity';
   import { playCollection, renameCollection as renameCollectionAction, deleteCollection as deleteCollectionAction } from '$lib/utils/collection-actions';
   import { entityContextActions } from '$lib/utils/entity-context';
   import { toastStore } from '$lib/stores/toast.svelte';
@@ -573,6 +574,7 @@
               { label: 'Relations', icon: IconMerge, onClick: () => { mergeInitialStep = undefined; showMergeModal = true; } },
               { label: data?.collection ? 'Collection' : 'Add to a collection', icon: IconAlbum, onClick: () => { showCollectionModal = true; } },
               { label: 'Credits', icon: IconArtist, onClick: () => data && creditsModal.open({ type: 'album', entity: { id: albumId, name: data.album.name, imageUrl: data.album.imageUrl } }) },
+              { label: 'Rename', icon: IconEdit, onClick: () => { if (data) renameEntity('album', albumId, data.album.name); } },
             ] : [
               // sus "Relations" son lo que tiene dentro: una colección no se mergea
               { label: 'Relations', icon: IconMerge, onClick: () => collectionId !== null && data && collectionMembersModal.open({ id: collectionId, name: data.album.name }) },

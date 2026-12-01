@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import { getDb } from '../../db/connection.js';
 import { artists, albums, tracks, trackArtists, listeningHistory } from '../../db/schema.js';
 import { syntheticId, syntheticIdPredicate, syntheticPreference } from '../ids.js';
+import { sourceNameIs, upsertName, upsertOriginalName } from '../entity-names.js';
 import { rewriteMergeRules } from './merge-rules.js';
 import { TRACK_DEDUP_DURATION_TOLERANCE_MS } from '../../constants.js';
 import type { SpotifyTrack, SpotifyPlayHistoryItem, SpotifyImage } from '../../types/spotify.js';
@@ -65,7 +66,7 @@ export function resolveLocalFileIds(track: SpotifyTrack) {
   const primaryArtistId = track.artists[0]?.id;
   const existingAlbum = primaryArtistId ? db.get(
     sql`SELECT a.spotify_id FROM albums a
-        WHERE LOWER(a.name) = LOWER(${albumName}) AND ${syntheticIdPredicate('a.spotify_id')}
+        WHERE ${sourceNameIs('a', albumName)} AND ${syntheticIdPredicate('a.spotify_id')}
           AND EXISTS (
             SELECT 1 FROM tracks t
             JOIN track_artists ta ON ta.track_id = t.spotify_id AND ta.position = 0
@@ -84,7 +85,7 @@ export function resolveLocalFileIds(track: SpotifyTrack) {
   // sin enriquecer) no bloquea — el nombre + artista + álbum ya son tres componentes.
   const existingTrack = db.get(
     sql`SELECT spotify_id FROM tracks
-        WHERE LOWER(name) = LOWER(${track.name}) AND album_id = ${track.album.id}
+        WHERE ${sourceNameIs('tracks', track.name)} AND album_id = ${track.album.id}
           AND ${syntheticIdPredicate('spotify_id')}
           AND (duration_ms <= 0 OR ${track.duration_ms} <= 0
                OR ABS(duration_ms - ${track.duration_ms}) <= ${TRACK_DEDUP_DURATION_TOLERANCE_MS})
@@ -144,7 +145,7 @@ export function upsertTrack(track: SpotifyTrack) {
   if (primaryArtistId && track.album.id) {
     const existing = db.get(sql`
       SELECT spotify_id FROM albums
-      WHERE LOWER(name) = LOWER(${track.album.name})
+      WHERE ${sourceNameIs('albums', track.album.name)}
         AND spotify_id != ${track.album.id}
         AND (
           json_extract(artist_ids, '$[0]') = ${primaryArtistId}
@@ -180,7 +181,9 @@ export function upsertTrack(track: SpotifyTrack) {
     .onConflictDoUpdate({
       target: albums.spotifyId,
       set: {
-        name: track.album.name,
+        // un álbum renombrado a mano conserva su nombre (ver services/entity-names.ts)
+        name: upsertName('albums', track.album.name),
+        originalName: upsertOriginalName('albums', track.album.name),
         // solo sobrescribir con una portada propia; nunca degradar a una de vídeo ni
         // borrar la existente si este play solo trae miniatura de vídeo
         imageUrl: sql`COALESCE(${albumCover}, albums.image_url)`,
@@ -235,7 +238,8 @@ export function upsertTrack(track: SpotifyTrack) {
         // pisar los del canónico: título y numeración son los de SU edición, y el título
         // parpadearía entre créditos según desde qué shell se reprodujese
         ...(redirected ? {} : {
-          name: track.name,
+          name: upsertName('tracks', track.name),
+          originalName: upsertOriginalName('tracks', track.name),
           trackNumber: track.track_number,
           discNumber: track.disc_number ?? 1,
         }),
@@ -340,6 +344,7 @@ export function reassignTrackRefs(db: ReturnType<typeof getDb>, sourceTrackId: s
   // la fila y devuelve playing:false si no está) y sacaba al usuario del feed social
   db.run(sql`UPDATE polling_state SET last_currently_playing_track_id = ${targetTrackId}
     WHERE last_currently_playing_track_id = ${sourceTrackId}`);
+  inheritRename(db, 'tracks', sourceTrackId, targetTrackId);
   reassignCreditOverrides(db, 'track', sourceTrackId, targetTrackId);
   reassignHidden(db, 'track', sourceTrackId, targetTrackId);
   reassignCollectionMembers(db, 'track', sourceTrackId, targetTrackId);
@@ -383,12 +388,25 @@ export function reassignAlbumRefs(db: ReturnType<typeof getDb>, sourceAlbumId: s
   db.run(sql`UPDATE OR IGNORE single_folds SET single_id = ${targetAlbumId} WHERE single_id = ${sourceAlbumId}`);
   db.run(sql`DELETE FROM single_folds WHERE single_id = ${sourceAlbumId}`);
   db.run(sql`UPDATE single_folds SET album_id = ${targetAlbumId} WHERE album_id = ${sourceAlbumId}`);
+  inheritRename(db, 'albums', sourceAlbumId, targetAlbumId);
   reassignCreditOverrides(db, 'album', sourceAlbumId, targetAlbumId);
   reassignHidden(db, 'album', sourceAlbumId, targetAlbumId);
   reassignCollectionMembers(db, 'album', sourceAlbumId, targetAlbumId);
   reassignFavouriteItems(db, 'album', sourceAlbumId, targetAlbumId);
   rewriteMergeRules(db, 'album', sourceAlbumId, targetAlbumId);
   db.run(sql`DELETE FROM albums WHERE spotify_id = ${sourceAlbumId}`);
+}
+
+// un rename a mano (services/entity-names.ts) se va con la fila que sobrevive si ella no
+// trae uno propio: el caso típico es el tema `import:` renombrado que acaba fundido en su
+// gemelo de spotify, y sin esto el nombre que eligió el usuario desaparecía con el merge.
+// el destino guarda el suyo como original, que es el que seguirá llegando de la fuente
+function inheritRename(db: ReturnType<typeof getDb>, table: 'tracks' | 'albums', sourceId: string, targetId: string) {
+  const t = sql.raw(table);
+  db.run(sql`UPDATE ${t} SET original_name = name,
+      name = (SELECT name FROM ${t} WHERE spotify_id = ${sourceId})
+    WHERE spotify_id = ${targetId} AND original_name IS NULL
+      AND EXISTS (SELECT 1 FROM ${t} WHERE spotify_id = ${sourceId} AND original_name IS NOT NULL)`);
 }
 
 // créditos corregidos (credit_overrides): la lista de cada usuario se va con la fila

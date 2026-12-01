@@ -11,6 +11,7 @@ import { withoutRemasterSuffix } from '@sis/shared';
 import { createLogger } from '../logger.js';
 import { isTransientStatus } from '../http-retry.js';
 import { syntheticIdPredicate } from '../ids.js';
+import { upsertName, upsertOriginalName } from '../entity-names.js';
 import { mbFetch, searchVerifiedRecording } from './identity.js';
 
 const log = createLogger('metadata');
@@ -71,7 +72,7 @@ export async function ensureFullAlbumTracks(albumId: string, totalTracks: number
       })
       .onConflictDoUpdate({
         target: tracks.spotifyId,
-        set: { name: item.name, trackNumber: item.track_number, discNumber: item.disc_number, durationMs: item.duration_ms, updatedAt: now() },
+        set: { name: upsertName('tracks', item.name), originalName: upsertOriginalName('tracks', item.name), trackNumber: item.track_number, discNumber: item.disc_number, durationMs: item.duration_ms, updatedAt: now() },
       })
       .run();
 
@@ -102,7 +103,7 @@ export async function ensureFullAlbumTracks(albumId: string, totalTracks: number
         })
         .onConflictDoUpdate({
           target: tracks.spotifyId,
-          set: { name: item.name, trackNumber: item.track_number, discNumber: item.disc_number, durationMs: item.duration_ms, updatedAt: now() },
+          set: { name: upsertName('tracks', item.name), originalName: upsertOriginalName('tracks', item.name), trackNumber: item.track_number, discNumber: item.disc_number, durationMs: item.duration_ms, updatedAt: now() },
         })
         .run();
       reconcileTrackArtists(db, item.id, item.artists.filter(a => a.id).map(a => a.id));

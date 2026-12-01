@@ -557,6 +557,12 @@ export const api = {
   unhideEntity: (type: EntityType, id: string) =>
     apiMutate<{ success: boolean }>('DELETE', `/hidden/${type}/${encodeURIComponent(id)}`),
 
+  // renombrar un tema o un álbum (del catálogo, como la portada); null vuelve al de la
+  // fuente. Sin regla propia en MUTATION_INVALIDATIONS a propósito: el nombre viaja en
+  // todo lo que pinta la entidad, así que el fallback que lo purga todo es el correcto
+  renameEntity: (type: 'album' | 'track', id: string, name: string | null) =>
+    apiMutate<{ name: string; originalName: string | null }>('PUT', `/names/${type}/${encodeURIComponent(id)}`, { name }),
+
   // las subidas van por fetch directo (FormData, no JSON), así que invalidan a mano
   uploadAlbumCover: (albumId: string, file: File) =>
     uploadImage(`/covers/${encodeURIComponent(albumId)}`, file),
