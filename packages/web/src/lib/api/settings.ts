@@ -21,6 +21,8 @@ interface SettingsData {
   showAccolades: boolean;
   showGlobalRanks: boolean;
   showPlaylistBadges: boolean;
+  // "(#3)" junto a cada artista del hero de álbum y tema (HeroArtists)
+  showArtistRanks: boolean;
   // junto a cada favorito elegido (perfil, accolades, generador), su puesto por escucha
   favouritesDefaultRank: boolean;
   artistBackdrop: ArtistBackdrop;
@@ -70,6 +72,7 @@ const SETTINGS_DEFAULTS: SettingsData = {
   showGlobalRanks: true,
   // badge de playlists en las filas de las listas de los detalles
   showPlaylistBadges: true,
+  showArtistRanks: true,
   favouritesDefaultRank: false,
   // fondo del detalle de artista: difuminado por defecto (la foto de spotify es
   // cuadrada, estirarla nítida a lo ancho recorta demasiado)
@@ -230,6 +233,7 @@ export const [getAlbumShowDuration, setAlbumShowDuration] = boolSetting('albumSh
 export const [getShowAccolades, setShowAccolades] = boolSetting('showAccolades');
 export const [getShowGlobalRanks, setShowGlobalRanks] = boolSetting('showGlobalRanks');
 export const [getShowPlaylistBadges, setShowPlaylistBadges] = boolSetting('showPlaylistBadges');
+export const [getShowArtistRanks, setShowArtistRanks] = boolSetting('showArtistRanks');
 export const [getFavouritesDefaultRank, setFavouritesDefaultRank] = boolSetting('favouritesDefaultRank');
 export const [getArtistBackdrop, setArtistBackdrop] = stringSetting<ArtistBackdrop>('artistBackdrop', 'blur');
 export const [getSocialVisibility, setSocialVisibility] = stringSetting<SocialVisibility>('socialVisibility', 'visible');

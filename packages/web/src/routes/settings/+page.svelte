@@ -7,7 +7,7 @@
   import IconMier from '$lib/icons/IconMier.svelte';
   import type { LastfmStatus, MieridStatus, ListenTokenStatus } from '$lib/api';
   import IconWifi from '$lib/icons/IconWifi.svelte';
-  import { api, invalidateCache, getRankingMetric, setRankingMetric, getRankChangeLookback, setRankChangeLookback, getWeekStart, setWeekStart, getTimeZone, setTimeZone, deviceTimeZone, getRecordsUnique, setRecordsUnique, getRawLocale, setLocale, getLocale, getAlbumTrackDisplay, setAlbumTrackDisplay, getAlbumShowDuration, setAlbumShowDuration, getShowAccolades, setShowAccolades, getShowGlobalRanks, setShowGlobalRanks, getShowPlaylistBadges, setShowPlaylistBadges, getFavouritesDefaultRank, setFavouritesDefaultRank, getArtistBackdrop, setArtistBackdrop, getSessionRankDisplay, setSessionRankDisplay, getSessionRankLimitYear, setSessionRankLimitYear, getSessionRankLimitAll, setSessionRankLimitAll, getSessionTrackingDisplay, setSessionTrackingDisplay, getNowPlayingDisplay, setNowPlayingDisplay, getNowPlayingUpNext, setNowPlayingUpNext, getSocialVisibility, setSocialVisibility, getAutoMergeSingles, setAutoMergeSingles, getNotificationsEnabled, setNotificationsEnabled, getNotifyRecords, setNotifyRecords, getNotifyNumberOne, setNotifyNumberOne, getNotifyChartClosings, setNotifyChartClosings, getNotifyAnniversaries, setNotifyAnniversaries, getNotifyMilestones, setNotifyMilestones, LOCALE_OPTIONS, type HealthData, type ImportResult, type RankingMetric, type RankChangeLookback, type AlbumTrackDisplay, type SessionTrackingDisplay, type SessionRankDisplay, type NowPlayingDisplay, type SocialVisibility, type ArtistBackdrop, type WeekStartOption, type LocaleSetting, type MeResponse } from '$lib/api';
+  import { api, invalidateCache, getRankingMetric, setRankingMetric, getRankChangeLookback, setRankChangeLookback, getWeekStart, setWeekStart, getTimeZone, setTimeZone, deviceTimeZone, getRecordsUnique, setRecordsUnique, getRawLocale, setLocale, getLocale, getAlbumTrackDisplay, setAlbumTrackDisplay, getAlbumShowDuration, setAlbumShowDuration, getShowAccolades, setShowAccolades, getShowGlobalRanks, setShowGlobalRanks, getShowArtistRanks, setShowArtistRanks, getShowPlaylistBadges, setShowPlaylistBadges, getFavouritesDefaultRank, setFavouritesDefaultRank, getArtistBackdrop, setArtistBackdrop, getSessionRankDisplay, setSessionRankDisplay, getSessionRankLimitYear, setSessionRankLimitYear, getSessionRankLimitAll, setSessionRankLimitAll, getSessionTrackingDisplay, setSessionTrackingDisplay, getNowPlayingDisplay, setNowPlayingDisplay, getNowPlayingUpNext, setNowPlayingUpNext, getSocialVisibility, setSocialVisibility, getAutoMergeSingles, setAutoMergeSingles, getNotificationsEnabled, setNotificationsEnabled, getNotifyRecords, setNotifyRecords, getNotifyNumberOne, setNotifyNumberOne, getNotifyChartClosings, setNotifyChartClosings, getNotifyAnniversaries, setNotifyAnniversaries, getNotifyMilestones, setNotifyMilestones, LOCALE_OPTIONS, type HealthData, type ImportResult, type RankingMetric, type RankChangeLookback, type AlbumTrackDisplay, type SessionTrackingDisplay, type SessionRankDisplay, type NowPlayingDisplay, type SocialVisibility, type ArtistBackdrop, type WeekStartOption, type LocaleSetting, type MeResponse } from '$lib/api';
   import { formatNumber, formatDate, formatHistoryStamp, formatShortDate } from '$lib/utils/format';
   import IconClock from '$lib/icons/IconClock.svelte';
   import IconPlayOutline from '$lib/icons/IconPlayOutline.svelte';
@@ -206,6 +206,7 @@
   let showPlaylistBadgesPref = $state(true);
   let autoMergeSinglesPref = $state(true);
   let showGlobalRanksPref = $state(true);
+  let showArtistRanksPref = $state(true);
   let favouritesDefaultRankPref = $state(false);
   let artistBackdropPref = $state<ArtistBackdrop>('blur');
   let sessionRankDisplayPref = $state<SessionRankDisplay>('all+ytd');
@@ -449,6 +450,7 @@
     showAccoladesPref = getShowAccolades();
     showPlaylistBadgesPref = getShowPlaylistBadges();
     showGlobalRanksPref = getShowGlobalRanks();
+    showArtistRanksPref = getShowArtistRanks();
     favouritesDefaultRankPref = getFavouritesDefaultRank();
     artistBackdropPref = getArtistBackdrop();
     sessionRankDisplayPref = getSessionRankDisplay();
@@ -795,6 +797,18 @@
               <div class="segmented">
                 <button class="segmented-btn" class:segmented-active={!showGlobalRanksPref} onclick={() => { showGlobalRanksPref = false; setShowGlobalRanks(false); }}>Off</button>
                 <button class="segmented-btn" class:segmented-active={showGlobalRanksPref} onclick={() => { showGlobalRanksPref = true; setShowGlobalRanks(true); }}>On</button>
+              </div>
+            </div>
+          </div>
+          <div class="pref-row row-border">
+            <div class="pref-info">
+              <div class="pref-label">Rank within artist</div>
+              <div class="pref-desc">Next to each artist in album and track headers, show where that album or track ranks among the artist's, all time (e.g. Eminem (#3))</div>
+            </div>
+            <div class="pref-control">
+              <div class="segmented">
+                <button class="segmented-btn" class:segmented-active={!showArtistRanksPref} onclick={() => { showArtistRanksPref = false; setShowArtistRanks(false); }}>Off</button>
+                <button class="segmented-btn" class:segmented-active={showArtistRanksPref} onclick={() => { showArtistRanksPref = true; setShowArtistRanks(true); }}>On</button>
               </div>
             </div>
           </div>

@@ -13,7 +13,7 @@ import type { AppVariables } from '../app.js';
 const log = createLogger('settings');
 const settings = new Hono<{ Variables: AppVariables }>();
 
-const VALID_KEYS = ['rankingMetric', 'rankChangeLookback', 'weekStart', 'timeZone', 'recordsUnique', 'locale', 'albumTrackDisplay', 'albumShowDuration', 'showAccolades', 'showGlobalRanks', 'albumShowAccolades', 'artistShowAlbumAccolades', 'artistShowTrackAccolades', 'artistShowGlobalRanks', 'albumShowGlobalRanks', 'showPlaylistBadges', 'favouritesDefaultRank', 'artistBackdrop', 'sessionRankDisplay', 'sessionRankLimitYear', 'sessionRankLimitAll', 'sessionTrackingDisplay', 'nowPlayingDisplay', 'nowPlayingUpNext', 'lastPeriodWeek', 'lastPeriodMonth', 'lastPeriodYear', 'socialVisibility', 'sidebarCollapsed', 'notificationsEnabled', 'notifyRecords', 'notifyNumberOne', 'notifyChartClosings', 'notifyAnniversaries', 'notifyMilestones', 'autoMergeSingles', 'detailLayoutArtist', 'detailLayoutAlbum', 'detailLayoutTrack', 'dashboardLayout', 'dashboardWidgets'] as const;
+const VALID_KEYS = ['rankingMetric', 'rankChangeLookback', 'weekStart', 'timeZone', 'recordsUnique', 'locale', 'albumTrackDisplay', 'albumShowDuration', 'showAccolades', 'showGlobalRanks', 'albumShowAccolades', 'artistShowAlbumAccolades', 'artistShowTrackAccolades', 'artistShowGlobalRanks', 'albumShowGlobalRanks', 'showPlaylistBadges', 'showArtistRanks', 'favouritesDefaultRank', 'artistBackdrop', 'sessionRankDisplay', 'sessionRankLimitYear', 'sessionRankLimitAll', 'sessionTrackingDisplay', 'nowPlayingDisplay', 'nowPlayingUpNext', 'lastPeriodWeek', 'lastPeriodMonth', 'lastPeriodYear', 'socialVisibility', 'sidebarCollapsed', 'notificationsEnabled', 'notifyRecords', 'notifyNumberOne', 'notifyChartClosings', 'notifyAnniversaries', 'notifyMilestones', 'autoMergeSingles', 'detailLayoutArtist', 'detailLayoutAlbum', 'detailLayoutTrack', 'dashboardLayout', 'dashboardWidgets'] as const;
 // toggle unificado -> claves legacy de las que hereda su valor en la primera lectura
 const LEGACY_TOGGLE_SOURCES: [string, string[]][] = [
   ['showAccolades', ['albumShowAccolades', 'artistShowAlbumAccolades', 'artistShowTrackAccolades']],
@@ -43,6 +43,8 @@ const DEFAULTS: Record<string, string> = {
   albumShowGlobalRanks: 'true',
   // badge de playlists en las filas de las listas de los detalles
   showPlaylistBadges: 'true',
+  // "(#3)" junto a cada artista del hero de álbum y tema: su puesto dentro de ese artista
+  showArtistRanks: 'true',
   // junto a cada favorito elegido, su puesto por escucha en el periodo de la lista
   favouritesDefaultRank: 'false',
   // fondo del detalle de artista: off | blur | photo

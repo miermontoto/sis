@@ -57,6 +57,7 @@ export {
   getShowAccolades, setShowAccolades,
   getShowGlobalRanks, setShowGlobalRanks,
   getShowPlaylistBadges, setShowPlaylistBadges,
+  getShowArtistRanks, setShowArtistRanks,
   getFavouritesDefaultRank, setFavouritesDefaultRank,
   getArtistBackdrop, setArtistBackdrop,
   getSocialVisibility, setSocialVisibility,

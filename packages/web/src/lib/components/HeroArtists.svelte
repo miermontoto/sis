@@ -3,7 +3,7 @@
   // entidad dentro de su catálogo: la fila que ocupa en sus top albums/tracks all-time, la
   // misma que enseña la página del artista que enlaza el nombre ("Eminem (#3)", el detalle en
   // el title)
-  import { api, createFetchController, type ArtistScopedRank, type RankingMetric } from '$lib/api';
+  import { api, createFetchController, getShowArtistRanks, type ArtistScopedRank, type RankingMetric } from '$lib/api';
   import { attributionVersion } from '$lib/stores/attribution';
 
   let {
@@ -23,6 +23,9 @@
 
   let ranks = $state<Record<string, ArtistScopedRank>>({});
   const fetchCtrl = createFetchController();
+  // se lee al montar: los heroes y la hoja de now playing remontan al abrirse, así que
+  // cambiarlo en settings ya vale para el siguiente
+  const showRanks = getShowArtistRanks();
 
   // los ids como string: el detalle se relee con cada play confirmado y trae un array
   // nuevo con los mismos artistas, que no debe relanzar un escaneo por artista
@@ -35,7 +38,8 @@
     // merges, colecciones y créditos mueven las posiciones (ver attributionVersion)
     void attributionVersion();
     ranks = {};
-    if (!ranked || ids.length === 0) return;
+    // apagado no se pide: es un escaneo de ranking por artista
+    if (!showRanks || !ranked || ids.length === 0) return;
     const signal = fetchCtrl.reset();
     api.artistScopedRanks(entityType, entityId, ids, metric, signal)
       .then(r => { if (!signal.aborted) ranks = r; })
