@@ -388,6 +388,9 @@ export function reassignAlbumRefs(db: ReturnType<typeof getDb>, sourceAlbumId: s
   db.run(sql`UPDATE OR IGNORE single_folds SET single_id = ${targetAlbumId} WHERE single_id = ${sourceAlbumId}`);
   db.run(sql`DELETE FROM single_folds WHERE single_id = ${sourceAlbumId}`);
   db.run(sql`UPDATE single_folds SET album_id = ${targetAlbumId} WHERE album_id = ${sourceAlbumId}`);
+  // el álbum del que suena el tema actual: sin repuntarlo, la tarjeta volvería al del tema
+  db.run(sql`UPDATE polling_state SET last_currently_playing_album_id = ${targetAlbumId}
+    WHERE last_currently_playing_album_id = ${sourceAlbumId}`);
   inheritRename(db, 'albums', sourceAlbumId, targetAlbumId);
   reassignCreditOverrides(db, 'album', sourceAlbumId, targetAlbumId);
   reassignHidden(db, 'album', sourceAlbumId, targetAlbumId);

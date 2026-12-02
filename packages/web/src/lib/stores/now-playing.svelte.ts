@@ -112,7 +112,9 @@ function applyNowPlaying(data: NowPlayingResponse | null, source: NowPlayingSour
       };
       playUpdatesStore.emitOptimistic({
         trackId: finished.id,
-        albumId: finished.album?.id ?? null,
+        // donde cuenta el play, no el álbum de la tarjeta (del que suena): _data aún es la
+        // lectura del tema saliente, y sin liveIds (tema sin ingestar) queda el de la tarjeta
+        albumIds: _data.liveIds?.album ?? (finished.album ? [finished.album.id] : []),
         artistIds: finished.artists.map(a => a.id),
         playedMs,
         playedAt,

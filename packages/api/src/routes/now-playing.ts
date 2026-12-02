@@ -55,6 +55,17 @@ function canonicalAlbum<A extends { id: string }>(album: A | null, userId: numbe
   return album && (mergedAlbums([album.id], userId).get(album.id) ?? album);
 }
 
+// la fila de biblioteca del álbum del que SUENA el tema, que no tiene por qué ser el de su
+// fila: el gemelo isrc (resolveDuplicateTrackId) lleva el play al tema canónico, que puede
+// vivir en otro shell, y el "Exit" del disco extendido salía como el del single "Fou / Exit".
+// el play sigue contando donde cuenta (liveIds); esto es sólo lo que enseña la tarjeta
+function libraryAlbum(albumId: string | null | undefined) {
+  if (!albumId) return undefined;
+  return getDb().get(sql`
+    SELECT spotify_id AS id, name, image_url AS imageUrl, color FROM albums WHERE spotify_id = ${albumId}
+  `) as NonNullable<EnrichedTrack['album']> | undefined;
+}
+
 // Cola del historial: la marca de agua (played_at más reciente) y, si el cliente
 // manda la suya en `?since=`, los plays que han aterrizado por encima de ella.
 //
@@ -161,7 +172,7 @@ nowPlaying.get('/', (c) => {
     isPlaying: !!(isPlayingRow?.is_playing),
     controllable,
     progressMs: isPlayingRow?.progress_ms ?? null,
-    track: { ...track, album: canonicalAlbum(track.album, userId) },
+    track: { ...track, album: canonicalAlbum(libraryAlbum(state.lastCurrentlyPlayingAlbumId) ?? track.album, userId) },
     updatedAt: state.lastCurrentlyPlayingAt,
     liveIds: getTrackLiveIds(db, track.id, userId) ?? undefined,
     ...tail,
@@ -256,9 +267,10 @@ nowPlaying.get('/live', async (c) => {
       id: item.id,
       name: item.name,
       durationMs: item.duration_ms,
-      // el de la biblioteca (portada y color elegidos, el mismo que el cacheado), o la
-      // tarjeta cambia de carátula cada vez que alterna entre las dos lecturas
-      album: canonicalAlbum(known?.album ?? (item.album ? {
+      // el álbum del que suena, con su fila de biblioteca si la tiene (portada y color
+      // elegidos, la misma que el cacheado), o la tarjeta cambia de carátula cada vez que
+      // alterna entre las dos lecturas
+      album: canonicalAlbum(libraryAlbum(item.album?.id) ?? (item.album ? {
         id: item.album.id,
         name: item.album.name,
         imageUrl: item.album.images?.[0]?.url ?? null,

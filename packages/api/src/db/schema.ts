@@ -319,6 +319,7 @@ export const pollingState = sqliteTable('polling_state', {
   lastPollAt: text('last_poll_at'),
   lastCurrentlyPlayingTrackId: text('last_currently_playing_track_id'),
   lastCurrentlyPlayingAt: text('last_currently_playing_at'),
+  lastCurrentlyPlayingAlbumId: text('last_currently_playing_album_id'),
 });
 
 // relación social dirigida (follower → followed), par único

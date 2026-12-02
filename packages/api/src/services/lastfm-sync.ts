@@ -124,7 +124,8 @@ export function setExternalNowPlaying(userId: number, trackId: string | null): v
   const nowIso = new Date().toISOString();
   if (existing) {
     db.update(pollingState)
-      .set({ lastCurrentlyPlayingTrackId: trackId, lastCurrentlyPlayingAt: nowIso })
+      // estas fuentes no dicen de qué shell de álbum suena: la tarjeta enseña el del tema
+      .set({ lastCurrentlyPlayingTrackId: trackId, lastCurrentlyPlayingAlbumId: null, lastCurrentlyPlayingAt: nowIso })
       .where(eq(pollingState.userId, userId))
       .run();
   } else {

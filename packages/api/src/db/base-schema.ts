@@ -88,7 +88,8 @@ export const BASE_TABLES = `
     is_playing INTEGER DEFAULT 0,
     user_id INTEGER REFERENCES users(id),
     session_started_at TEXT,
-    progress_ms INTEGER
+    progress_ms INTEGER,
+    last_currently_playing_album_id TEXT
   );
   CREATE TABLE IF NOT EXISTS user_settings (
     user_id text NOT NULL,

@@ -36,7 +36,10 @@ export interface PlayUpdate {
   // puede reejecutarse por dependencias ajenas al propio update
   seq: number;
   trackId: string;
-  albumId: string | null;
+  // los álbumes en que cuenta el play, que no tienen por qué ser el de la tarjeta (el álbum
+  // del que suena): en el optimista son los liveIds del servidor (crudo, merge, colección),
+  // y sólo uno de ellos es fila de un ranking
+  albumIds: string[];
   artistIds: string[];
   // ms escuchados, capados a la duración del track: es la misma cifra que el
   // servidor acabará guardando en duration_played_ms, así que el parche
@@ -77,7 +80,7 @@ export function applyHistoryTail(watermark: string | null | undefined, landed?: 
   if (watermark !== null && (_watermark === null || watermark > _watermark)) _watermark = watermark;
   if (fresh.length === 0) return;
 
-  const updates = fresh.map(p => ({ ...p, seq: ++_seq }));
+  const updates = fresh.map(({ albumId, ...p }) => ({ ...p, albumIds: albumId ? [albumId] : [], seq: ++_seq }));
   _confirmed = { seq: ++_seq, updates };
 }
 
@@ -86,7 +89,7 @@ export function applyHistoryTail(watermark: string | null | undefined, landed?: 
 // principal
 export function targetIdsFor(update: PlayUpdate, type: 'tracks' | 'artists' | 'albums'): string[] {
   if (type === 'tracks') return [update.trackId];
-  if (type === 'albums') return update.albumId ? [update.albumId] : [];
+  if (type === 'albums') return update.albumIds;
   return update.artistIds;
 }
 

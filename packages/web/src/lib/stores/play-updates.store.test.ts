@@ -9,6 +9,7 @@ beforeEach(async () => {
   mod = await import('./play-updates.svelte');
 });
 
+// un play tal como llega en landedPlays, y el mismo como señal (PlayUpdate)
 const PLAY = {
   trackId: 'track-a',
   albumId: 'album-a',
@@ -16,15 +17,17 @@ const PLAY = {
   playedMs: 180_000,
   playedAt: '2026-06-05T10:00:00.000Z',
 };
+const { albumId: _album, ...PLAY_FIELDS } = PLAY;
+const UPDATE = { ...PLAY_FIELDS, albumIds: ['album-a'] };
 
 describe('playUpdatesStore: señal optimista', () => {
   it('emite el play con secuencia creciente', () => {
     const { playUpdatesStore } = mod;
-    playUpdatesStore.emitOptimistic(PLAY);
+    playUpdatesStore.emitOptimistic(UPDATE);
     const first = playUpdatesStore.optimistic!;
     expect(first.trackId).toBe('track-a');
 
-    playUpdatesStore.emitOptimistic({ ...PLAY, trackId: 'track-b' });
+    playUpdatesStore.emitOptimistic({ ...UPDATE, trackId: 'track-b' });
     expect(playUpdatesStore.optimistic!.seq).toBeGreaterThan(first.seq);
   });
 });
@@ -67,6 +70,16 @@ describe('playUpdatesStore: cola de historial', () => {
     expect(playUpdatesStore.confirmed!.updates.map(u => u.trackId)).toEqual(['track-a', 'track-b']);
   });
 
+  it('el álbum de un play confirmado es el de su fila, y ninguno si no tiene', () => {
+    const { playUpdatesStore } = mod;
+    playUpdatesStore.applyHistoryTail('2026-06-05T09:59:00.000Z', []);
+    playUpdatesStore.applyHistoryTail('2026-06-05T10:00:06.000Z', [
+      { ...PLAY, playedAt: '2026-06-05T10:00:03.000Z' },
+      { ...PLAY, albumId: null, playedAt: '2026-06-05T10:00:06.000Z' },
+    ]);
+    expect(playUpdatesStore.confirmed!.updates.map(u => u.albumIds)).toEqual([['album-a'], []]);
+  });
+
   it('no reemite los plays de una respuesta en vuelo con el mismo `since`', () => {
     const { playUpdatesStore } = mod;
     // el poll del límite del track y el tick de 10s se solapan: los dos piden
@@ -100,7 +113,7 @@ describe('playUpdatesStore: cola de historial', () => {
 describe('targetIdsFor', () => {
   it('reparte el play entre TODOS los artistas del track', () => {
     const { targetIdsFor } = mod;
-    const update = { ...PLAY, seq: 1 };
+    const update = { ...UPDATE, seq: 1 };
     // top-artists agrega por track_artists, así que una colaboración suma a los
     // dos artistas, no sólo al principal
     expect(targetIdsFor(update, 'artists')).toEqual(['artist-a', 'artist-b']);
@@ -110,6 +123,6 @@ describe('targetIdsFor', () => {
 
   it('no devuelve target de álbum para un track sin álbum', () => {
     const { targetIdsFor } = mod;
-    expect(targetIdsFor({ ...PLAY, seq: 1, albumId: null }, 'albums')).toEqual([]);
+    expect(targetIdsFor({ ...UPDATE, seq: 1, albumIds: [] }, 'albums')).toEqual([]);
   });
 });

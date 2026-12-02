@@ -289,7 +289,7 @@
     const update = playUpdatesStore.optimistic;
     if (!update || update.seq <= lastFlashSeq) return;
     lastFlashSeq = update.seq;
-    statFlashStore.flash([update.trackId, update.albumId, ...update.artistIds]);
+    statFlashStore.flash([update.trackId, ...update.albumIds, ...update.artistIds]);
   });
 
   $effect(() => {

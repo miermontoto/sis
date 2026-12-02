@@ -287,12 +287,14 @@ async function pollCurrentlyPlaying(userId: number, job?: JobContext): Promise<n
       if (idleMs >= SESSION_GAP_MS) {
         updatePollingStateForUser(userId, {
           lastCurrentlyPlayingTrackId: null,
+          lastCurrentlyPlayingAlbumId: null,
           lastCurrentlyPlayingAt: null,
         });
         db.run(sql`UPDATE polling_state SET is_playing = 0, session_started_at = NULL, progress_ms = NULL WHERE user_id = ${userId}`);
       } else {
         updatePollingStateForUser(userId, {
           lastCurrentlyPlayingTrackId: null,
+          lastCurrentlyPlayingAlbumId: null,
         });
         db.run(sql`UPDATE polling_state SET is_playing = 0, progress_ms = NULL WHERE user_id = ${userId}`);
       }
@@ -345,6 +347,10 @@ async function pollCurrentlyPlaying(userId: number, job?: JobContext): Promise<n
     updatePollingStateForUser(userId, {
       lastCurrentlyPlayingTrackId: data.item.id,
       lastCurrentlyPlayingAt: new Date().toISOString(),
+      // el álbum del que suena, no el de la fila del tema: el gemelo isrc puede vivir en otro
+      // shell (el single frente al disco). sólo al cambiar de tema, tras upsertTrack, que es
+      // quien lo lleva al id con fila; en los polls siguientes el id crudo podría no tenerla
+      ...(trackChanged && { lastCurrentlyPlayingAlbumId: data.item.album?.id ?? null }),
     });
     const db = getDb();
     db.run(sql`UPDATE polling_state SET is_playing = ${data.is_playing ? 1 : 0}, progress_ms = ${progressMs} WHERE user_id = ${userId}`);

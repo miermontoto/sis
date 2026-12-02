@@ -52,6 +52,8 @@ export function applyLegacyDdl(sqlite: Database.Database): void {
   try { sqlite.exec('ALTER TABLE polling_state ADD COLUMN is_playing INTEGER DEFAULT 0'); } catch {}
   try { sqlite.exec('ALTER TABLE polling_state ADD COLUMN session_started_at TEXT'); } catch {}
   try { sqlite.exec('ALTER TABLE polling_state ADD COLUMN progress_ms INTEGER'); } catch {}
+  // el álbum del que suena el tema, que no tiene por qué ser el de su fila (ver now-playing.ts)
+  try { sqlite.exec('ALTER TABLE polling_state ADD COLUMN last_currently_playing_album_id TEXT'); } catch {}
   try { sqlite.exec('ALTER TABLE albums ADD COLUMN artist_ids TEXT'); } catch {}
 
   // auto-regeneración de playlists generadas (scheduler reejecuta la estrategia)
