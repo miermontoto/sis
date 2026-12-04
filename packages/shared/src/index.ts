@@ -31,7 +31,7 @@ export { classifySetlistfmBilling, acceptedSetlistfmArtists, billingLead } from 
 export type { SetlistfmBilling } from './setlistfm-artists.js';
 
 // conciertos asistidos (+ setlist.fm)
-export type { Concert, ConcertSong, ConcertRef, ConcertStats, ConcertListResponse, ConcertInput, SetlistfmShow, SetlistfmSearchResponse, ConcertAct, ConcertActRole, ConcertFestival, ConcertActArtist, ConcertLineupAct, ConcertLineupResponse, ConcertLinks } from './concerts.js';
+export type { Concert, ConcertSong, ConcertRef, ConcertStats, ConcertListResponse, ConcertInput, SetlistfmShow, SetlistfmSearchResponse, ConcertAct, ConcertActRole, ConcertFestival, ConcertActArtist, ConcertEventInput, FestivalSummary, FestivalDetail, ConcertLineupAct, ConcertLineupResponse, ConcertLinks } from './concerts.js';
 export { eventKeyOf, eventLineup } from './concerts.js';
 
 export type { TrackVersion } from './versions.js';

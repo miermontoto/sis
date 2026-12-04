@@ -148,9 +148,34 @@ export interface ConcertInput {
   country?: string | null;
   tour?: string | null;
   notes?: string | null;
+  // en qué evento va (alta y edición); sin él, la edición deja el que tuviera
+  event?: ConcertEventInput;
 }
 
 // --- cartel (teloneros y festivales) ---
+
+// el evento de un acto: un bolo propio (con o sin teloneros), telonero de otro
+// bolo del mismo día o un acto de un festival, existente o nuevo
+export type ConcertEventInput =
+  | { kind: 'show' }
+  | { kind: 'support'; headlinerId: number }
+  | { kind: 'festival'; festivalId: number }
+  | { kind: 'festival'; name: string };
+
+// un festival del usuario, para elegirlo al dar de alta un acto
+export interface FestivalSummary {
+  id: number;
+  name: string;
+  firstDate: string;
+  lastDate: string;
+  acts: number;
+}
+
+// la página de un festival: sus actos, por día y orden de alta
+export interface FestivalDetail {
+  festival: ConcertFestival;
+  acts: Concert[];
+}
 
 export interface ConcertActArtist {
   id: string;

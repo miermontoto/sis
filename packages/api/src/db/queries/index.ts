@@ -19,8 +19,8 @@ export type { EntityTypeFilter } from './records.js';
 export { getChart, getChartPeaks, getChartRankSlice, chartPeakSlices, prevPeriod, getAvailablePeriods, getEntityChartHistory, fetchEntityMetadata } from './charts.js';
 
 // conciertos asistidos + resolución del setlist contra la librería
-export { getConcerts, getConcertSongs, getConcertSongPlays, getConcertStats, getArtistTrackCatalog, getTracksByArtistNames, getImportedSetlistIds, getConcertCounts, getTrackLiveConcerts, getConcertActs, getFestivals, getArtistsByNames, concertEventKey } from './concerts.js';
-export type { ConcertRow, ConcertSongRow, ConcertActRow } from './concerts.js';
+export { getConcerts, getConcertSongs, getConcertSongPlays, getConcertStats, getArtistTrackCatalog, getTracksByArtistNames, getImportedSetlistIds, getConcertCounts, getTrackLiveConcerts, getConcertActs, getFestivals, getFestivalSummaries, getArtistsByNames, concertEventKey } from './concerts.js';
+export type { ConcertRow, ConcertSongRow, ConcertActRow, FestivalSummaryRow } from './concerts.js';
 
 // colecciones ("álbumes lógicos"): agregan álbumes y temas de un artista y sustituyen
 // a sus miembros en los rankings (la capa que lo hace vive en helpers.ts)

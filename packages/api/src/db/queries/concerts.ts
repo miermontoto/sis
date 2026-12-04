@@ -182,6 +182,27 @@ export function getFestivals(db: Db, userId: number): { id: number; name: string
   return db.all(sql`SELECT id, name FROM festivals WHERE user_id = ${userId}`) as { id: number; name: string }[];
 }
 
+export interface FestivalSummaryRow {
+  id: number;
+  name: string;
+  first_date: string;
+  last_date: string;
+  acts: number;
+}
+
+/** Festivales con sus fechas y cuántos actos llevan, del más reciente al más
+ *  antiguo: el selector del alta de un acto. */
+export function getFestivalSummaries(db: Db, userId: number): FestivalSummaryRow[] {
+  return db.all(sql`
+    SELECT f.id, f.name, MIN(c.concert_date) AS first_date, MAX(c.concert_date) AS last_date, COUNT(*) AS acts
+    FROM festivals f
+    JOIN concerts c ON c.festival_id = f.id AND c.user_id = f.user_id
+    WHERE f.user_id = ${userId}
+    GROUP BY f.id
+    ORDER BY first_date DESC, f.id DESC
+  `) as FestivalSummaryRow[];
+}
+
 /** Artistas del catálogo por nombre exacto (sin distinguir mayúsculas), para
  *  casar los actos de un cartel de setlist.fm. Por cada nombre, primero los ids
  *  reales y luego el que más temas tiene: un homónimo sintético sin historial no

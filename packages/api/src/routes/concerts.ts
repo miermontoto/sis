@@ -14,7 +14,7 @@ import { createLogger } from '../services/logger.js';
 import { invalidateRecordsCacheForUser } from '../services/records-cache.js';
 import { refreshConcertCounts } from '../services/social.js';
 import { billingLead, CONCERT_NOTES_MAX_CHARS } from '@sis/shared';
-import type { ConcertActArtist, ConcertLineupAct, ConcertLineupResponse, ConcertStats, SetlistfmShow } from '@sis/shared';
+import type { ConcertActArtist, ConcertEventInput, ConcertLineupAct, ConcertLineupResponse, ConcertStats, FestivalDetail, FestivalSummary, SetlistfmShow } from '@sis/shared';
 
 const concerts = new Hono<{ Variables: AppVariables }>();
 const log = createLogger('concerts');
@@ -79,6 +79,76 @@ function dropEmptyFestivals(userId: number) {
     DELETE FROM festivals WHERE user_id = ${userId}
       AND id NOT IN (SELECT festival_id FROM concerts WHERE user_id = ${userId} AND festival_id IS NOT NULL)
   `);
+}
+
+// --- eventos: un mismo juego de reglas para el alta, la edición y el cartel ---
+
+/** El evento que manda el cliente, o null si está mal formado. */
+function parseEvent(raw: unknown): ConcertEventInput | null {
+  const e = raw as { kind?: unknown; headlinerId?: unknown; festivalId?: unknown; name?: unknown } | null;
+  if (e?.kind === 'show') return { kind: 'show' };
+  if (e?.kind === 'support' && typeof e.headlinerId === 'number') return { kind: 'support', headlinerId: e.headlinerId };
+  if (e?.kind === 'festival') {
+    if (typeof e.festivalId === 'number') return { kind: 'festival', festivalId: e.festivalId };
+    const name = text(e.name);
+    if (name) return { kind: 'festival', name };
+  }
+  return null;
+}
+
+interface EventFailure { status: 404 | 409 | 422; error: string }
+
+/** Por qué no puede ir en ese evento un acto de esa fecha (`selfId` null = aún no
+ *  existe). Se comprueba ANTES de escribir nada: un alta que no puede ir en su
+ *  evento no se da de alta. */
+function eventError(userId: number, date: string, event: ConcertEventInput, selfId: number | null): EventFailure | null {
+  if (event.kind === 'support') {
+    const target = ownedConcert(event.headlinerId, userId);
+    if (!target || target.id === selfId) return { status: 404, error: 'headliner not found' };
+    if (target.concert_date !== date) return { status: 422, error: SAME_DAY_ERROR };
+    if (target.festival_id !== null) return { status: 409, error: FESTIVAL_SUPPORT_ERROR };
+  } else if (event.kind === 'festival' && 'festivalId' in event) {
+    const owned = getDb().all(sql`SELECT id FROM festivals WHERE id = ${event.festivalId} AND user_id = ${userId}`)[0];
+    if (!owned) return { status: 404, error: 'festival not found' };
+  }
+  return null;
+}
+
+/** Mete un acto ya validado (eventError) en su evento. Telonero de un bolo que a
+ *  su vez abría cuenta para su cabeza de cartel, y si el destino era uno de sus
+ *  teloneros se intercambian los papeles (estaba al revés); los teloneros que
+ *  tuviera pasan a la nueva cabeza, que abrieron la misma noche. A un festival
+ *  una cabeza de cartel entra con sus teloneros y un telonero entra solo, que
+ *  deja su bolo. Un bolo propio sale de lo que fuera y conserva sus teloneros. */
+function writeEvent(userId: number, concertId: number, event: ConcertEventInput) {
+  const db = getDb();
+  const self = ownedConcert(concertId, userId);
+  if (!self) return;
+  db.transaction(() => {
+    if (event.kind === 'show') {
+      db.run(sql`UPDATE concerts SET headliner_id = NULL, festival_id = NULL WHERE id = ${self.id}`);
+    } else if (event.kind === 'support') {
+      const target = ownedConcert(event.headlinerId, userId)!;
+      const root = target.headliner_id ?? target.id;
+      if (root === self.id) {
+        db.run(sql`UPDATE concerts SET headliner_id = ${target.id} WHERE headliner_id = ${self.id} AND id != ${target.id}`);
+        db.run(sql`UPDATE concerts SET headliner_id = NULL WHERE id = ${target.id}`);
+        db.run(sql`UPDATE concerts SET headliner_id = ${target.id} WHERE id = ${self.id}`);
+      } else {
+        db.run(sql`UPDATE concerts SET headliner_id = ${root} WHERE headliner_id = ${self.id}`);
+        db.run(sql`UPDATE concerts SET headliner_id = ${root}, festival_id = NULL WHERE id = ${self.id}`);
+      }
+    } else {
+      const fid = 'festivalId' in event
+        ? event.festivalId
+        : Number(db.run(sql`INSERT INTO festivals (user_id, name) VALUES (${userId}, ${event.name})`).lastInsertRowid);
+      db.run(sql`
+        UPDATE concerts SET festival_id = ${fid}, headliner_id = NULL, updated_at = datetime('now')
+        WHERE user_id = ${userId} AND (id = ${self.id} OR (${self.headliner_id} IS NULL AND headliner_id = ${self.id}))
+      `);
+    }
+    dropEmptyFestivals(userId);
+  });
 }
 
 // grupo de merge del artista + comprobación de que existe. Devuelve null si el
@@ -147,6 +217,10 @@ concerts.post('/', async (c) => {
   if (!artistId) return c.json({ error: 'artistId required' }, 400);
   if (!ISO_DATE.test(date)) return c.json({ error: 'date must be YYYY-MM-DD' }, 400);
   if (!artistGroup(artistId, userId)) return c.json({ error: 'artist not found' }, 404);
+  const event = body.event === undefined ? null : parseEvent(body.event);
+  if (body.event !== undefined && !event) return c.json({ error: 'invalid event' }, 400);
+  const failure = event && eventError(userId, date, event, null);
+  if (failure) return c.json({ error: failure.error }, failure.status);
 
   const db = getDb();
   try {
@@ -155,8 +229,10 @@ concerts.post('/', async (c) => {
       VALUES (${userId}, ${artistId}, ${date}, ${text(body.venue)}, ${text(body.city)},
               ${text(body.country)}, ${text(body.tour)}, ${text(body.notes, CONCERT_NOTES_MAX_CHARS)})
     `);
+    const id = Number(result.lastInsertRowid);
+    if (event) writeEvent(userId, id, event);
     await concertsChanged(userId);
-    return c.json(await concertById(userId, Number(result.lastInsertRowid)), 201);
+    return c.json(await concertById(userId, id), 201);
   } catch (err) {
     if (isUniqueViolation(err)) return c.json({ error: DUPLICATE_ERROR }, 409);
     throw err;
@@ -179,6 +255,10 @@ concerts.put('/:id', async (c) => {
   if (!existing) return c.json({ error: 'concert not found' }, 404);
 
   const date = typeof body.date === 'string' ? body.date : existing.concert_date;
+  const event = body.event === undefined ? null : parseEvent(body.event);
+  if (body.event !== undefined && !event) return c.json({ error: 'invalid event' }, 400);
+  const failure = event && eventError(userId, date, event, id);
+  if (failure) return c.json({ error: failure.error }, failure.status);
   try {
     // otra fecha deshace el bolo con teloneros (este acto y los que abrían para
     // él): un telonero toca el mismo día que su cabeza de cartel. El festival se
@@ -201,7 +281,9 @@ concerts.put('/:id', async (c) => {
     if (isUniqueViolation(err)) return c.json({ error: DUPLICATE_ERROR }, 409);
     throw err;
   }
+  if (event) writeEvent(userId, id, event);
 
+  await concertsChanged(userId);
   return c.json(await concertById(userId, id));
 });
 
@@ -317,9 +399,11 @@ concerts.post('/setlistfm/:artistId', async (c) => {
   if (!group) return c.json({ error: 'artist not found' }, 404);
   if (!isSetlistfmConfigured()) return c.json({ error: 'setlist.fm no configurado' }, 503);
 
-  const body = await c.req.json<{ setlistId?: unknown }>().catch(() => null);
+  const body = await c.req.json<{ setlistId?: unknown; event?: unknown }>().catch(() => null);
   const setlistId = typeof body?.setlistId === 'string' ? body.setlistId : '';
   if (!setlistId) return c.json({ error: 'setlistId required' }, 400);
+  const event = body?.event === undefined ? null : parseEvent(body.event);
+  if (body?.event !== undefined && !event) return c.json({ error: 'invalid event' }, 400);
 
   let show: SetlistfmShow | null;
   try {
@@ -329,6 +413,9 @@ concerts.post('/setlistfm/:artistId', async (c) => {
     return c.json({ error: 'setlist.fm no responde' }, 502);
   }
   if (!show) return c.json({ error: 'setlist not found' }, 404);
+  // la fecha sale del setlist: el evento se valida contra ella antes del alta
+  const failure = event && eventError(userId, show.date, event, null);
+  if (failure) return c.json({ error: failure.error }, failure.status);
 
   let concertId: number;
   try {
@@ -337,6 +424,7 @@ concerts.post('/setlistfm/:artistId', async (c) => {
     if (isUniqueViolation(err)) return c.json({ error: DUPLICATE_ERROR }, 409);
     throw err;
   }
+  if (event) writeEvent(userId, concertId, event);
 
   await concertsChanged(userId);
   log.info(`concierto importado de setlist.fm: ${show.artistName} ${show.date} (${show.songs.length} canciones)`);
@@ -422,7 +510,7 @@ concerts.post('/:id{[0-9]+}/acts', async (c) => {
   const userId = c.get('userId');
   const concert = ownedConcert(Number(c.req.param('id')), userId);
   if (!concert) return c.json({ error: 'concert not found' }, 404);
-  const body = await c.req.json<{ setlistId?: unknown; artistId?: unknown }>().catch(() => null);
+  const body = await c.req.json<{ setlistId?: unknown; artistId?: unknown; date?: unknown }>().catch(() => null);
   if (!body) return c.json({ error: 'invalid body' }, 400);
 
   const link = concert.festival_id !== null
@@ -447,9 +535,13 @@ concerts.post('/:id{[0-9]+}/acts', async (c) => {
       log.info(`acto añadido al bolo ${concert.id}: ${show.artistName} ${show.date}`);
     } else if (typeof body.artistId === 'string' && body.artistId) {
       if (!artistGroup(body.artistId, userId)) return c.json({ error: 'artist not found' }, 404);
+      // en un festival, el día que se está recorriendo; un telonero, el de su bolo
+      const date = link.festivalId !== undefined && typeof body.date === 'string' && ISO_DATE.test(body.date)
+        ? body.date
+        : concert.concert_date;
       getDb().run(sql`
         INSERT INTO concerts (user_id, artist_id, concert_date, venue, city, country, headliner_id, festival_id)
-        VALUES (${userId}, ${body.artistId}, ${concert.concert_date}, ${concert.venue}, ${concert.city}, ${concert.country},
+        VALUES (${userId}, ${body.artistId}, ${date}, ${concert.venue}, ${concert.city}, ${concert.country},
                 ${link.headlinerId ?? null}, ${link.festivalId ?? null})
       `);
     } else {
@@ -464,10 +556,7 @@ concerts.post('/:id{[0-9]+}/acts', async (c) => {
   return c.json(await concertById(userId, concert.id), 201);
 });
 
-// este acto abrió para otro bolo del mismo día (null lo suelta). Si el destino es
-// a su vez telonero, cuenta su cabeza de cartel; si es uno de los teloneros de
-// éste, se intercambian los papeles (era al revés). Los teloneros que tuviera
-// éste pasan a serlo de la nueva cabeza: todos abrieron la misma noche
+// este acto abrió para otro bolo del mismo día; null lo suelta (ver writeEvent)
 concerts.put('/:id{[0-9]+}/headliner', async (c) => {
   const userId = c.get('userId');
   const concert = ownedConcert(Number(c.req.param('id')), userId);
@@ -476,64 +565,25 @@ concerts.put('/:id{[0-9]+}/headliner', async (c) => {
   if (!body || (body.headlinerId !== null && typeof body.headlinerId !== 'number')) {
     return c.json({ error: 'headlinerId must be a number or null' }, 400);
   }
-
-  const db = getDb();
-  if (body.headlinerId === null) {
-    db.run(sql`UPDATE concerts SET headliner_id = NULL WHERE id = ${concert.id}`);
-  } else {
-    const target = ownedConcert(body.headlinerId, userId);
-    if (!target || target.id === concert.id) return c.json({ error: 'headliner not found' }, 404);
-    if (target.concert_date !== concert.concert_date) return c.json({ error: SAME_DAY_ERROR }, 422);
-    if (target.festival_id !== null || concert.festival_id !== null) return c.json({ error: FESTIVAL_SUPPORT_ERROR }, 409);
-    const root = target.headliner_id ?? target.id;
-    db.transaction(() => {
-      if (root === concert.id) {
-        // el destino abría para éste: pasa a encabezar y éste, con el resto, abre
-        db.run(sql`UPDATE concerts SET headliner_id = ${target.id} WHERE headliner_id = ${concert.id} AND id != ${target.id}`);
-        db.run(sql`UPDATE concerts SET headliner_id = NULL WHERE id = ${target.id}`);
-        db.run(sql`UPDATE concerts SET headliner_id = ${target.id} WHERE id = ${concert.id}`);
-      } else {
-        db.run(sql`UPDATE concerts SET headliner_id = ${root} WHERE headliner_id = ${concert.id}`);
-        db.run(sql`UPDATE concerts SET headliner_id = ${root} WHERE id = ${concert.id}`);
-      }
-    });
-  }
-
+  const event: ConcertEventInput = body.headlinerId === null ? { kind: 'show' } : { kind: 'support', headlinerId: body.headlinerId };
+  const failure = eventError(userId, concert.concert_date, event, concert.id);
+  if (failure) return c.json({ error: failure.error }, failure.status);
+  writeEvent(userId, concert.id, event);
   await concertsChanged(userId);
   return c.json(await concertById(userId, concert.id));
 });
 
-// mete el bolo en un festival: uno existente (festivalId) o uno nuevo (name). Va
-// el bolo entero —cabecera y teloneros— y deja de ser un bolo con teloneros: en
-// un festival todos los actos van al mismo nivel
+// mete el bolo en un festival: uno existente (festivalId) o uno nuevo (name)
 concerts.put('/:id{[0-9]+}/festival', async (c) => {
   const userId = c.get('userId');
   const concert = ownedConcert(Number(c.req.param('id')), userId);
   if (!concert) return c.json({ error: 'concert not found' }, 404);
   const body = await c.req.json<{ festivalId?: unknown; name?: unknown }>().catch(() => null);
-  if (!body) return c.json({ error: 'invalid body' }, 400);
-
-  const db = getDb();
-  let festivalId: number | null = null;
-  const name = text(body.name);
-  if (typeof body.festivalId === 'number') {
-    const owned = db.all(sql`SELECT id FROM festivals WHERE id = ${body.festivalId} AND user_id = ${userId}`)[0];
-    if (!owned) return c.json({ error: 'festival not found' }, 404);
-    festivalId = body.festivalId;
-  } else if (!name) {
-    return c.json({ error: 'festivalId or name required' }, 400);
-  }
-
-  const root = concert.headliner_id ?? concert.id;
-  db.transaction(() => {
-    const fid = festivalId ?? Number(db.run(sql`INSERT INTO festivals (user_id, name) VALUES (${userId}, ${name})`).lastInsertRowid);
-    db.run(sql`
-      UPDATE concerts SET festival_id = ${fid}, headliner_id = NULL, updated_at = datetime('now')
-      WHERE user_id = ${userId} AND (id = ${root} OR headliner_id = ${root})
-    `);
-    dropEmptyFestivals(userId);
-  });
-
+  const event = parseEvent({ ...body, kind: 'festival' });
+  if (!event) return c.json({ error: 'festivalId or name required' }, 400);
+  const failure = eventError(userId, concert.concert_date, event, concert.id);
+  if (failure) return c.json({ error: failure.error }, failure.status);
+  writeEvent(userId, concert.id, event);
   await concertsChanged(userId);
   return c.json(await concertById(userId, concert.id));
 });
@@ -547,6 +597,39 @@ concerts.delete('/:id{[0-9]+}/festival', async (c) => {
   dropEmptyFestivals(userId);
   await concertsChanged(userId);
   return c.json(await concertById(userId, id));
+});
+
+// --- festivales: su página y el selector del alta ---
+
+concerts.get('/festivals', async (c) => {
+  const rows = await dbRead('getFestivalSummaries', c.get('userId'));
+  const out: FestivalSummary[] = rows.map(r => ({ id: r.id, name: r.name, firstDate: r.first_date, lastDate: r.last_date, acts: r.acts }));
+  return c.json(out);
+});
+
+concerts.get('/festivals/:id{[0-9]+}', async (c) => {
+  const userId = c.get('userId');
+  const id = Number(c.req.param('id'));
+  const festival = (await dbRead('getFestivals', userId)).find(f => f.id === id);
+  if (!festival) return c.json({ error: 'festival not found' }, 404);
+  const rows = (await dbRead('getConcerts', userId, null)).filter(r => r.festival_id === id);
+  const acts = (await hydrateConcerts(userId, rows)).sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
+  const body: FestivalDetail = { festival, acts };
+  return c.json(body);
+});
+
+// borrar el festival lo deshace: sus actos se quedan en el registro como bolos sueltos
+concerts.delete('/festivals/:id{[0-9]+}', async (c) => {
+  const userId = c.get('userId');
+  const id = Number(c.req.param('id'));
+  const db = getDb();
+  const deleted = db.transaction(() => {
+    db.run(sql`UPDATE concerts SET festival_id = NULL WHERE festival_id = ${id} AND user_id = ${userId}`);
+    return db.run(sql`DELETE FROM festivals WHERE id = ${id} AND user_id = ${userId}`).changes;
+  });
+  if (deleted === 0) return c.json({ error: 'festival not found' }, 404);
+  await concertsChanged(userId);
+  return c.json({ success: true });
 });
 
 concerts.put('/festivals/:id{[0-9]+}', async (c) => {
