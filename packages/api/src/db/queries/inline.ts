@@ -1,7 +1,7 @@
 // Queries que antes estaban inline en stats.ts, extraídas para el worker pool
 import { sql } from 'drizzle-orm';
 import type { Db, EntityType, SqlChunk } from './helpers.js';
-import { rangeWhere, userFilter, trackArtistsFor, trackArtistsWhere, trackArtistPairs, albumArtistId, albumArtistName, artistNameOf, hasCreditOverrides, primaryArtistOf } from './helpers.js';
+import { rangeWhere, userFilter, albumAxisJoins, axisMergedAlbum, trackArtistsFor, trackArtistsWhere, trackArtistPairs, albumArtistId, albumArtistName, artistNameOf, hasCreditOverrides, primaryArtistOf } from './helpers.js';
 import type { CreditSubjectType } from '@sis/shared';
 
 export function getTopGenres(db: Db, rangeStart: string | null, rangeEnd: string | null, limit: number, userId: number) {
@@ -199,11 +199,10 @@ export function getDiscoverySeries(db: Db, entityType: string, granularity: stri
 
   if (entityType === 'album') {
     rows = db.all(sql`
-      SELECT ${dateTrunc} as period, COUNT(DISTINCT COALESCE(mr_album.target_id, t.album_id)) as distinct_count
+      SELECT ${dateTrunc} as period, COUNT(DISTINCT ${axisMergedAlbum()}) as distinct_count
       FROM listening_history lh
-      JOIN tracks t ON t.spotify_id = lh.track_id
-      LEFT JOIN merge_rules mr_album ON mr_album.entity_type = 'album' AND mr_album.source_id = t.album_id AND mr_album.user_id = ${userId}
-      WHERE t.album_id IS NOT NULL ${uf} ${rw}
+      ${albumAxisJoins(userId)}
+      WHERE ${axisMergedAlbum()} IS NOT NULL ${uf} ${rw}
       GROUP BY period ORDER BY period
     `) as typeof rows;
   } else if (entityType === 'artist') {

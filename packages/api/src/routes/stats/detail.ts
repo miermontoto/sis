@@ -357,11 +357,15 @@ detail.get('/track/:id', async (c) => {
   const track = await dbRead('lookupTrackById', id);
   if (!track) return c.json({ error: 'Track not found' }, 404);
 
-  const trackIds = await dbRead('resolveEntityIds', 'track', id, userId);
+  const [trackIds, movedAlbumId] = await Promise.all([
+    dbRead('resolveEntityIds', 'track', id, userId),
+    dbRead('getTrackMoveAlbum', id, userId),
+  ]);
+  const albumId = movedAlbumId ?? track.album_id;
 
   const rangeKey = range === 'custom' ? 'all' : range as TimeRange;
   const [albumRaw, arts, statsRow, series, recentRaw, albumBreakdownRaw, playlists, mergeInfo, versions, liveConcertRows] = await Promise.all([
-    track.album_id ? dbRead('lookupAlbumById', track.album_id) : Promise.resolve(null),
+    albumId ? dbRead('lookupAlbumById', albumId) : Promise.resolve(null),
     dbRead('getTrackArtists', id, userId),
     dbRead('getEntityStats', 'track', id, rangeStart, rangeEnd, trackIds, userId),
     dbRead('getEntitySeries', 'track', id, rangeStart, rangeKey, trackIds, rangeEnd, customDays, userId),
@@ -438,11 +442,12 @@ async function cardMeta(type: EntityCard['type'], id: string, entityIds: string[
     };
   }
 
-  const track = await dbRead('lookupTrackById', id);
+  const [track, movedAlbumId] = await Promise.all([dbRead('lookupTrackById', id), dbRead('getTrackMoveAlbum', id, userId)]);
   if (!track) return null;
+  const albumId = movedAlbumId ?? track.album_id;
   const [artists, album] = await Promise.all([
     dbRead('getTrackArtists', id, userId),
-    track.album_id ? dbRead('lookupAlbumById', track.album_id) : Promise.resolve(undefined),
+    albumId ? dbRead('lookupAlbumById', albumId) : Promise.resolve(undefined),
   ]);
   return {
     name: track.name,

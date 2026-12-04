@@ -1,7 +1,7 @@
 // Colecciones ("álbumes lógicos"): contenedor del usuario que agrega álbumes enteros
 // y temas sueltos de un artista. Ver shared/collections.ts para el modelo y
-// helpers.ts (collectionMemberJoins / resolvedEntityId) para la capa que hace que
-// sustituyan a sus miembros en los rankings.
+// catalog-view.ts (el mapa por usuario que lee resolvedEntityId) para la capa que hace
+// que sustituyan a sus miembros en los rankings.
 //
 // **Una colección ES un álbum**: su fila vive en `albums` con el id `collection:<id>`,
 // así que nombre, portada, color, valoración, buscador y la vista de detalle entera
@@ -13,7 +13,7 @@
 // alcance de sus miembros, y eso es lo que vive aquí.
 import { sql } from 'drizzle-orm';
 import type { Db, Sort, SqlChunk, StatsRow, SeriesRow, RecentPlayRow } from './helpers.js';
-import { rangeWhere, userFilter, getDateTrunc, getDateTruncForDays, playDuration, resolvedPlayJoins, artistCreditedAlbums, trackArtistsFor } from './helpers.js';
+import { rangeWhere, userFilter, getDateTrunc, getDateTruncForDays, playDuration, resolvedPlayJoins, albumAxisJoins, axisAlbum, axisAlbumTracks, trackPlacement, artistCreditedAlbums, trackArtistsFor } from './helpers.js';
 import { collectionKey, parseCollectionKey, COLLECTION_ID_PREFIX } from '@sis/shared';
 import type { AlbumCollectionSummary, CollectionCandidate, CollectionIndexItem, CollectionMember, CollectionMemberType, CollectionRef, UpcomingRef } from '@sis/shared';
 import type { TimeRange } from '../../constants.js';
@@ -93,11 +93,12 @@ function idList(ids: string[]): SqlChunk {
   return sql.join(ids.map(id => sql`${id}`), sql`, `);
 }
 
-/** WHERE del alcance sobre el track YA resuelto de merges (`t` de resolvedPlayJoins).
- *  Los dos ejes van en OR: un tema suelto cuenta aunque su álbum no sea miembro. */
+/** WHERE del alcance sobre el track YA resuelto de merges (`t` de resolvedPlayJoins), con
+ *  su álbum como lo ve el usuario (movido si lo movió). Los dos ejes van en OR: un tema
+ *  suelto cuenta aunque su álbum no sea miembro. */
 function scopeWhere(scope: CollectionScope): SqlChunk {
   const parts: SqlChunk[] = [];
-  if (scope.albumIds.length > 0) parts.push(sql`t.album_id IN (${idList(scope.albumIds)})`);
+  if (scope.albumIds.length > 0) parts.push(sql`${axisAlbum()} IN (${idList(scope.albumIds)})`);
   if (scope.trackIds.length > 0) parts.push(sql`t.spotify_id IN (${idList(scope.trackIds)})`);
   if (parts.length === 0) return sql`1 = 0`;
   return sql`(${sql.join(parts, sql` OR `)})`;
@@ -109,12 +110,7 @@ function scopeWhere(scope: CollectionScope): SqlChunk {
  *  filtra exacto sigue siendo scopeWhere. */
 function scopeDrive(scope: CollectionScope, userId: number): SqlChunk {
   const parts: SqlChunk[] = [];
-  if (scope.albumIds.length > 0) {
-    const albums = idList(scope.albumIds);
-    parts.push(sql`SELECT spotify_id FROM tracks WHERE album_id IN (${albums})`);
-    parts.push(sql`SELECT mr_p.source_id FROM merge_rules mr_p JOIN tracks t_p ON t_p.spotify_id = mr_p.target_id
-      WHERE mr_p.entity_type = 'track' AND mr_p.user_id = ${userId} AND t_p.album_id IN (${albums})`);
-  }
+  if (scope.albumIds.length > 0) parts.push(sql`SELECT * FROM ${axisAlbumTracks(userId, scope.albumIds)}`);
   if (scope.trackIds.length > 0) {
     const tracks = idList(scope.trackIds);
     parts.push(sql`SELECT spotify_id FROM tracks WHERE spotify_id IN (${tracks})`);
@@ -291,19 +287,11 @@ function memberPlays(db: Db, albumIds: string[], trackIds: string[], userId: num
   if (ownerByAlbum.size > 0) {
     const scopeIds = [...ownerByAlbum.keys()];
     const rows = db.all(sql`
-      SELECT t.album_id AS eid, count(*) AS play_count, sum(${playDuration()}) AS total_ms
+      SELECT ${axisAlbum()} AS eid, count(*) AS play_count, sum(${playDuration()}) AS total_ms
       FROM listening_history lh
-      LEFT JOIN merge_rules mr_track ON mr_track.entity_type = 'track' AND mr_track.source_id = lh.track_id AND mr_track.user_id = ${userId}
-      JOIN tracks t ON t.spotify_id = COALESCE(mr_track.target_id, lh.track_id)
-      WHERE lh.user_id = ${userId}
-        AND t.album_id IN (${idList(scopeIds)})
-        AND lh.track_id IN (
-          SELECT spotify_id FROM tracks WHERE album_id IN (${idList(scopeIds)})
-          UNION
-          SELECT mr_p.source_id FROM merge_rules mr_p JOIN tracks t_p ON t_p.spotify_id = mr_p.target_id
-          WHERE mr_p.entity_type = 'track' AND mr_p.user_id = ${userId} AND t_p.album_id IN (${idList(scopeIds)})
-        )
-      GROUP BY t.album_id
+      ${albumAxisJoins(userId)}
+      WHERE lh.user_id = ${userId} AND lh.track_id IN ${axisAlbumTracks(userId, scopeIds)}
+      GROUP BY 1
     `) as { eid: string; play_count: number; total_ms: number }[];
     for (const r of rows) {
       const owner = ownerByAlbum.get(r.eid);
@@ -417,15 +405,25 @@ export function getCollectionAlbumMembers(db: Db, collectionId: number, userId: 
  *  en spotify. La comparten el botón de su página, el menú contextual de su fila y la
  *  cola (`/now-playing/queue/album/collection:N`), para que suene igual desde todos. */
 export function getCollectionPlayOrder(db: Db, collectionId: number, userId: number): string[] {
-  const members = (type: 'album' | 'track') => sql`
+  const scope = getCollectionScope(db, collectionId, userId);
+  const directAlbums = (db.all(sql`
     SELECT member_id FROM album_collection_members
-    WHERE collection_id = ${collectionId} AND user_id = ${userId} AND member_type = ${type}`;
+    WHERE collection_id = ${collectionId} AND user_id = ${userId} AND member_type = 'album'`) as { member_id: string }[])
+    .map(r => r.member_id);
+  const at = trackPlacement(userId);
+  // miembros directos (no lo absorbido por merge, que repetiría los temas del canónico) y
+  // sin sources de un merge de track, con el álbum, disco y pista que el usuario les dio
+  // si los movió
+  const parts: SqlChunk[] = [];
+  if (directAlbums.length > 0) parts.push(sql`t.spotify_id IN ${axisAlbumTracks(userId, directAlbums)}`);
+  if (scope.trackIds.length > 0) parts.push(sql`t.spotify_id IN (${idList(scope.trackIds)})`);
+  if (parts.length === 0) return [];
   return (db.all(sql`
     SELECT t.spotify_id AS id
-    FROM tracks t JOIN albums a ON a.spotify_id = t.album_id
-    WHERE instr(t.spotify_id, ':') = 0
-      AND (t.album_id IN (${members('album')}) OR t.spotify_id IN (${members('track')}))
-    ORDER BY a.release_date IS NULL, a.release_date, a.spotify_id, t.disc_number IS NULL, t.disc_number, t.track_number
+    FROM tracks t ${at.join} JOIN albums a ON a.spotify_id = ${at.album}
+    WHERE instr(t.spotify_id, ':') = 0 AND (${sql.join(parts, sql` OR `)})
+      AND t.spotify_id NOT IN (SELECT source_id FROM merge_rules WHERE entity_type = 'track' AND user_id = ${userId})
+    ORDER BY a.release_date IS NULL, a.release_date, a.spotify_id, ${at.disc} IS NULL, ${at.disc}, ${at.number}
   `) as { id: string }[]).map(r => r.id);
 }
 
@@ -439,33 +437,32 @@ export function getCollectionPlayOrder(db: Db, collectionId: number, userId: num
 export function getCollectionTracks(db: Db, collectionId: number, rangeStart: string | null, sort: Sort, rangeEnd: string | null | undefined, userId: number) {
   const scope = getCollectionScope(db, collectionId, userId);
   const parts: SqlChunk[] = [];
-  if (scope.albumIds.length > 0) parts.push(sql`t.album_id IN (${idList(scope.albumIds)})`);
+  if (scope.albumIds.length > 0) parts.push(sql`t.spotify_id IN ${axisAlbumTracks(userId, scope.albumIds)}`);
   if (scope.trackIds.length > 0) parts.push(sql`t.spotify_id IN (${idList(scope.trackIds)})`);
   if (parts.length === 0) return [];
   const member = sql`(${sql.join(parts, sql` OR `)})`;
+  const at = trackPlacement(userId);
 
   return db.all(sql`
-    SELECT t.spotify_id as track_id, t.name, t.duration_ms, t.track_number, t.disc_number, t.album_id,
+    SELECT t.spotify_id as track_id, t.name, t.duration_ms, ${at.number} as track_number, ${at.disc} as disc_number, ${at.album} as album_id,
            coalesce(s.play_count, 0) as play_count, coalesce(s.total_ms, 0) as total_ms
     FROM tracks t
+    ${at.join}
     LEFT JOIN (
-      SELECT COALESCE(mr_track.target_id, lh.track_id) as resolved_track_id,
-             count(*) as play_count, sum(COALESCE(lh.duration_played_ms, tr.duration_ms)) as total_ms
+      SELECT t.spotify_id as resolved_track_id,
+             count(*) as play_count, sum(COALESCE(lh.duration_played_ms, t.duration_ms)) as total_ms
       FROM listening_history lh
-      LEFT JOIN merge_rules mr_track ON mr_track.entity_type = 'track' AND mr_track.source_id = lh.track_id AND mr_track.user_id = ${userId}
-      JOIN tracks tr ON tr.spotify_id = COALESCE(mr_track.target_id, lh.track_id)
-      WHERE lh.user_id = ${userId} ${rangeWhere(rangeStart, rangeEnd)}
-        AND (${scope.albumIds.length > 0 ? sql`tr.album_id IN (${idList(scope.albumIds)})` : sql`0`}
-          OR ${scope.trackIds.length > 0 ? sql`tr.spotify_id IN (${idList(scope.trackIds)})` : sql`0`})
+      ${albumAxisJoins(userId)}
+      WHERE lh.user_id = ${userId} ${rangeWhere(rangeStart, rangeEnd)} AND ${scopeWhere(scope)} ${scopeDrive(scope, userId)}
       GROUP BY resolved_track_id
     ) s ON s.resolved_track_id = t.spotify_id
-    LEFT JOIN albums al ON al.spotify_id = t.album_id
+    LEFT JOIN albums al ON al.spotify_id = ${at.album}
     WHERE ${member}
       AND t.spotify_id NOT IN (SELECT source_id FROM merge_rules WHERE entity_type = 'track' AND user_id = ${userId})
     ORDER BY ${sort === 'natural'
-      // t.album_id tras la fecha mantiene juntos dos discos del mismo día
-      ? sql`al.release_date IS NULL, al.release_date ASC, t.album_id,
-            COALESCE(t.disc_number, 1) ASC, COALESCE(t.track_number, 9999) ASC, t.name ASC`
+      // el álbum tras la fecha mantiene juntos dos discos del mismo día
+      ? sql`al.release_date IS NULL, al.release_date ASC, ${at.album},
+            COALESCE(${at.disc}, 1) ASC, COALESCE(${at.number}, 9999) ASC, t.name ASC`
       : sort === 'plays' ? sql`play_count DESC, t.name ASC` : sql`total_ms DESC, t.name ASC`}
   `) as { track_id: string; name: string; duration_ms: number; track_number: number | null; disc_number: number | null; album_id: string | null; play_count: number; total_ms: number }[];
 }
@@ -527,13 +524,16 @@ export function getCollectionRefs(db: Db, entityType: CollectionMemberType, enti
   }
 
   if (entityType === 'track') {
-    // el álbum del tema también se resuelve de merges: es como lo mira el ranking
+    // el álbum del tema (movido si lo movió) también se resuelve de merges: es como lo
+    // mira el ranking
+    const at = trackPlacement(userId);
     const viaAlbum = db.all(sql`
       SELECT t.spotify_id AS member_id, ac.id, al.name, al.image_url
       FROM tracks t
-      LEFT JOIN merge_rules mr_album ON mr_album.entity_type = 'album' AND mr_album.source_id = t.album_id AND mr_album.user_id = ${userId}
+      ${at.join}
+      LEFT JOIN merge_rules mr_album ON mr_album.entity_type = 'album' AND mr_album.source_id = ${at.album} AND mr_album.user_id = ${userId}
       JOIN album_collection_members acm ON acm.user_id = ${userId} AND acm.member_type = 'album'
-        AND acm.member_id = COALESCE(mr_album.target_id, t.album_id)
+        AND acm.member_id = COALESCE(mr_album.target_id, ${at.album})
       JOIN album_collections ac ON ac.id = acm.collection_id
       JOIN albums al ON al.spotify_id = ${COLLECTION_ID_PREFIX} || ac.id
       WHERE t.spotify_id IN (${ids})
@@ -737,7 +737,7 @@ export function findMemberCollection(db: Db, entityType: CollectionMemberType, e
 
 /** Id con el que se guarda un miembro: SIEMPRE el canónico de su merge.
  *  Un alias no vale: el eje álbum resuelve merges ANTES de mirar la pertenencia
- *  (`acm_album.member_id = COALESCE(mr_album.target_id, t.album_id)`), así que un
+ *  (catalog-view.ts busca el miembro por el álbum ya mergeado), así que un
  *  miembro que sea source no casa con ningún play y la colección rankearía a cero
  *  mientras su propia página, que cuenta por el álbum crudo, enseña las escuchas.
  *  Guardar el canónico es además lo que dice el merge: son la misma entidad. */

@@ -716,4 +716,67 @@ export function applyLegacyDdl(sqlite: Database.Database): void {
   } catch {}
   // un ítem, un puesto por lista: es lo que hace seguro el OR IGNORE de los repuntes
   try { sqlite.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_favourite_items_item ON favourite_items(user_id, item_type, basis, span, item_id)'); } catch {}
+
+  // temas movidos por el usuario a otro álbum (ver shared/track-moves.ts). Por el id
+  // canónico de merge del tema, como colecciones y ocultos; sin FK en los ids, que los
+  // barridos físicos re-apuntan (reassignTrackRefs, reassignAlbumRefs). La numeración es
+  // la del tema DENTRO de su nuevo álbum: NULL = al final del tracklist
+  try {
+    sqlite.exec(`CREATE TABLE IF NOT EXISTS track_album_overrides (
+      user_id INTEGER NOT NULL REFERENCES users(id),
+      track_id TEXT NOT NULL,
+      album_id TEXT NOT NULL,
+      disc_number INTEGER,
+      track_number INTEGER,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (user_id, track_id)
+    )`);
+  } catch {}
+  try { sqlite.exec('CREATE INDEX IF NOT EXISTS idx_track_album_overrides_album ON track_album_overrides(user_id, album_id)'); } catch {}
+
+  applyCatalogVersionTriggers(sqlite);
+}
+
+// versión del catálogo resuelto de cada usuario (db/queries/catalog-view.ts): la sube
+// cualquier escritura en lo que decide a qué álbum cuenta un play, venga de una ruta o
+// de un barrido, sin que ningún llamador tenga que acordarse. user_id 0 = el catálogo
+// compartido (tracks.album_id). random() y no +1: un valor deshecho por un ROLLBACK no
+// puede volver a aparecer con otros datos. /4096 lo deja dentro de los enteros exactos
+// de js, que es como lo compara catalog-view
+// (el WHERE es además lo que el parser exige a un upsert sobre INSERT … SELECT)
+const CATALOG_BUMP = (row: 'NEW' | 'OLD', cond: (row: string) => string) =>
+  `INSERT INTO catalog_versions (user_id, version) SELECT ${row}.user_id, random() / 4096
+    WHERE ${row}.user_id IS NOT NULL AND ${cond(row)}
+    ON CONFLICT (user_id) DO UPDATE SET version = excluded.version;`;
+
+// tablas por usuario que entran en el catálogo resuelto y la condición que las acota
+// (los merges de artista no tocan el eje álbum)
+const CATALOG_USER_TABLES: { table: string; cond: (row: string) => string }[] = [
+  { table: 'merge_rules', cond: row => `${row}.entity_type != 'artist'` },
+  { table: 'album_collection_members', cond: () => '1' },
+  { table: 'track_album_overrides', cond: () => '1' },
+];
+
+function applyCatalogVersionTriggers(sqlite: Database.Database): void {
+  try {
+    sqlite.exec('CREATE TABLE IF NOT EXISTS catalog_versions (user_id INTEGER PRIMARY KEY, version INTEGER NOT NULL)');
+    for (const { table, cond } of CATALOG_USER_TABLES) {
+      sqlite.exec(`CREATE TRIGGER IF NOT EXISTS cv_${table}_ai AFTER INSERT ON ${table}
+        BEGIN ${CATALOG_BUMP('NEW', cond)} END`);
+      sqlite.exec(`CREATE TRIGGER IF NOT EXISTS cv_${table}_ad AFTER DELETE ON ${table}
+        BEGIN ${CATALOG_BUMP('OLD', cond)} END`);
+      // un UPDATE puede cambiar de usuario o de tipo: se avisa a los dos lados
+      sqlite.exec(`CREATE TRIGGER IF NOT EXISTS cv_${table}_au AFTER UPDATE ON ${table}
+        BEGIN ${CATALOG_BUMP('OLD', cond)} ${CATALOG_BUMP('NEW', cond)} END`);
+    }
+    // el catálogo compartido sólo cambia de álbum en los barridos físicos (dedup,
+    // resolución de imports): los upserts de cada play no tocan album_id
+    const bumpCatalog = `INSERT INTO catalog_versions (user_id, version) VALUES (0, random() / 4096)
+      ON CONFLICT (user_id) DO UPDATE SET version = excluded.version;`;
+    sqlite.exec(`CREATE TRIGGER IF NOT EXISTS cv_tracks_au AFTER UPDATE OF album_id ON tracks
+      WHEN OLD.album_id IS NOT NEW.album_id BEGIN ${bumpCatalog} END`);
+    sqlite.exec(`CREATE TRIGGER IF NOT EXISTS cv_tracks_ad AFTER DELETE ON tracks BEGIN ${bumpCatalog} END`);
+  } catch (err) {
+    log.warn('triggers de catalog_versions no creados:', err);
+  }
 }

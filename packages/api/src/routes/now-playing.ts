@@ -10,7 +10,7 @@ import { ensureFullAlbumTracks, resolveDuplicateTrackId } from '../services/inge
 import { isNonSpotifyId, syntheticIdPredicate } from '../services/ids.js';
 import { hiddenSpotifyIdsSubquery } from '../services/social.js';
 import { getTracksPlaylistPresence } from '../db/queries/playlist-library.js';
-import { getTrackLiveIds } from '../db/queries/entity.js';
+import { canonicalTrackId, getTrackMoveAlbum } from '../db/queries/track-moves.js';
 import { trackArtistsFor } from '../db/queries/helpers.js';
 import { enrichTrack, enrichTracksBatch, type EnrichedTrack } from '../db/queries/track.js';
 import { getTrackArtists } from '../db/queries/inline.js';
@@ -64,6 +64,13 @@ function libraryAlbum(albumId: string | null | undefined) {
   return getDb().get(sql`
     SELECT spotify_id AS id, name, image_url AS imageUrl, color FROM albums WHERE spotify_id = ${albumId}
   `) as NonNullable<EnrichedTrack['album']> | undefined;
+}
+
+// un tema que el usuario movió de álbum se enseña en el de destino, suene desde el shell
+// que suene: es donde lo ve en su biblioteca y donde cuenta el play
+function shownAlbumId(trackId: string | null | undefined, shellAlbumId: string | null | undefined, userId: number) {
+  const db = getDb();
+  return (trackId && getTrackMoveAlbum(db, canonicalTrackId(db, trackId, userId), userId)) || shellAlbumId;
 }
 
 // Cola del historial: la marca de agua (played_at más reciente) y, si el cliente
@@ -138,7 +145,7 @@ function readHistoryTail(userId: number | undefined, since: string | undefined) 
 }
 
 // retorna el track actual desde polling_state (sin llamada a spotify)
-nowPlaying.get('/', (c) => {
+nowPlaying.get('/', async (c) => {
   const userId = c.get('userId');
   const db = getDb();
   const state = userId
@@ -172,9 +179,11 @@ nowPlaying.get('/', (c) => {
     isPlaying: !!(isPlayingRow?.is_playing),
     controllable,
     progressMs: isPlayingRow?.progress_ms ?? null,
-    track: { ...track, album: canonicalAlbum(libraryAlbum(state.lastCurrentlyPlayingAlbumId) ?? track.album, userId) },
+    track: { ...track, album: canonicalAlbum(libraryAlbum(shownAlbumId(track.id, state.lastCurrentlyPlayingAlbumId, userId)) ?? track.album, userId) },
     updatedAt: state.lastCurrentlyPlayingAt,
-    liveIds: getTrackLiveIds(db, track.id, userId) ?? undefined,
+    // en el pool: resuelve por el mapa del catálogo del usuario (catalog-view.ts), que se
+    // reconstruye tras cada merge o movimiento y no debe hacerlo en el main thread
+    liveIds: (await dbRead('getTrackLiveIds', track.id, userId)) ?? undefined,
     ...tail,
   });
 });
@@ -270,7 +279,7 @@ nowPlaying.get('/live', async (c) => {
       // el álbum del que suena, con su fila de biblioteca si la tiene (portada y color
       // elegidos, la misma que el cacheado), o la tarjeta cambia de carátula cada vez que
       // alterna entre las dos lecturas
-      album: canonicalAlbum(libraryAlbum(item.album?.id) ?? (item.album ? {
+      album: canonicalAlbum(libraryAlbum(shownAlbumId(item.id, item.album?.id, userId)) ?? (item.album ? {
         id: item.album.id,
         name: item.album.name,
         imageUrl: item.album.images?.[0]?.url ?? null,
@@ -280,7 +289,7 @@ nowPlaying.get('/live', async (c) => {
     updatedAt: new Date().toISOString(),
     // spotify da el id crudo: un tema aún sin ingestar no se resuelve y el cliente se
     // queda con los ids de la respuesta hasta el siguiente poll
-    liveIds: getTrackLiveIds(getDb(), item.id, userId) ?? undefined,
+    liveIds: (await dbRead('getTrackLiveIds', item.id, userId)) ?? undefined,
     ...tail,
   });
 });

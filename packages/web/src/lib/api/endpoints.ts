@@ -20,6 +20,7 @@ import type {
   CreditSubjectType, EntityCredits, MemoriesResponse,
   FavouriteBasis, FavouriteList, FavouritePick, ProfileShowcase,
   HiddenEntity,
+  TrackMove,
 } from '@sis/shared';
 import { UPLOAD_MAX_BYTES, UPLOAD_TOO_LARGE_ERROR } from '@sis/shared';
 import { apiFetch, apiFetchStream, apiMutate, publicFetch, rangeParams, applyMutationInvalidation, apiBase } from './client.js';
@@ -587,6 +588,15 @@ export const api = {
     apiMutate<{ success: boolean }>('PUT', `/hidden/${type}/${encodeURIComponent(id)}`),
   unhideEntity: (type: EntityType, id: string) =>
     apiMutate<{ success: boolean }>('DELETE', `/hidden/${type}/${encodeURIComponent(id)}`),
+
+  // --- temas movidos de álbum (ver shared/track-moves.ts) ---
+  // mover cambia a qué álbum cuentan los plays: fallback de applyMutationInvalidation
+  // (cache entero), como ocultar
+  trackMoves: () => apiFetch<TrackMove[]>('/track-moves'),
+  moveTrack: (trackId: string, albumId: string) =>
+    apiMutate<{ success: boolean; trackId: string }>('PUT', `/track-moves/${encodeURIComponent(trackId)}`, { albumId }),
+  restoreTrackAlbum: (trackId: string) =>
+    apiMutate<{ success: boolean }>('DELETE', `/track-moves/${encodeURIComponent(trackId)}`),
 
   // renombrar un tema o un álbum (del catálogo, como la portada); null vuelve al de la
   // fuente. Sin regla propia en MUTATION_INVALIDATIONS a propósito: el nombre viaja en

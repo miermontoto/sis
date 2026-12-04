@@ -349,6 +349,10 @@ export function reassignTrackRefs(db: ReturnType<typeof getDb>, sourceTrackId: s
   reassignHidden(db, 'track', sourceTrackId, targetTrackId);
   reassignCollectionMembers(db, 'track', sourceTrackId, targetTrackId);
   reassignFavouriteItems(db, 'track', sourceTrackId, targetTrackId);
+  // el tema movido de álbum: el movimiento sigue a la fila que sobrevive, salvo que el
+  // usuario ya hubiera movido el destino (manda ése)
+  db.run(sql`UPDATE OR IGNORE track_album_overrides SET track_id = ${targetTrackId} WHERE track_id = ${sourceTrackId}`);
+  db.run(sql`DELETE FROM track_album_overrides WHERE track_id = ${sourceTrackId}`);
   rewriteMergeRules(db, 'track', sourceTrackId, targetTrackId);
   db.run(sql`DELETE FROM tracks WHERE spotify_id = ${sourceTrackId}`);
 }
@@ -396,6 +400,8 @@ export function reassignAlbumRefs(db: ReturnType<typeof getDb>, sourceAlbumId: s
   reassignHidden(db, 'album', sourceAlbumId, targetAlbumId);
   reassignCollectionMembers(db, 'album', sourceAlbumId, targetAlbumId);
   reassignFavouriteItems(db, 'album', sourceAlbumId, targetAlbumId);
+  // los temas que el usuario movió A este álbum se van con él al que sobrevive
+  db.run(sql`UPDATE track_album_overrides SET album_id = ${targetAlbumId} WHERE album_id = ${sourceAlbumId}`);
   rewriteMergeRules(db, 'album', sourceAlbumId, targetAlbumId);
   db.run(sql`DELETE FROM albums WHERE spotify_id = ${sourceAlbumId}`);
 }

@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import type { Db, EntityType, Sort, StatsRow, AggregateRow, SeriesRow, RecentPlayRow, SqlChunk } from './helpers.js';
-import { entityGroupCol, entityWhereCol, rangeWhere, orderByCol, getDateTrunc, getDateTruncForDays, resolvedEntityId, userFilter, albumIdIn, tracksWithArtistIn, albumPlaysPredicate, releasedPlaysPredicate, resolvedPlayJoins, albumNullFilter, hiddenFilter, trackJoinResolvingMerges, playDuration, trackArtistPairs, localPlayedAt } from './helpers.js';
+import { entityGroupCol, entityWhereCol, rangeWhere, orderByCol, getDateTrunc, getDateTruncForDays, resolvedEntityId, userFilter, tracksWithArtistIn, albumPlaysPredicate, releasedPlaysPredicate, resolvedPlayJoins, albumNullFilter, hiddenFilter, albumAxisJoins, axisAlbum, axisMergedAlbum, axisAlbumTracks, playDuration, trackArtistPairs, localPlayedAt } from './helpers.js';
 import type { TimeRange } from '../../constants.js';
 import { resolveEntityIds } from './merge.js';
 import { getCollectionSeries } from './collections.js';
@@ -195,12 +195,11 @@ export function getRecentPlays(db: Db, entityType: EntityType, entityId: string,
   // el predicado driving las filas cualificadas se leen por idx_lh_user_track y el sort
   // explícito es sobre ese subconjunto pequeño.
   if (entityType === 'album') {
-    const where = entityIds ? albumIdIn(entityIds) : sql`t.album_id = ${entityId}`;
     return db.all(sql`
       SELECT lh.id, lh.played_at, lh.track_id
       FROM listening_history lh
-      ${trackJoinResolvingMerges(userId)}
-      WHERE ${where} ${uf} ${albumPlaysPredicate(entityIds ?? [entityId], userId)}
+      ${albumAxisJoins(userId)}
+      WHERE ${entityWhereCol('album', entityId, entityIds)} ${uf} ${albumPlaysPredicate(entityIds ?? [entityId], userId)}
       ORDER BY +lh.played_at DESC
       LIMIT ${limit}
     `) as RecentPlayRow[];
@@ -255,11 +254,9 @@ export function getHistoryPage(db: Db, userId: number, limit: number, offset: nu
   const needsTrackJoin = albumIds || artistIds || collectionScope;
   const trackJoin = needsTrackJoin ? sql`JOIN tracks t ON t.spotify_id = lh.track_id` : sql``;
 
-  const albumWhere = albumIds
-    ? (albumIds.length === 1
-      ? sql` AND t.album_id = ${albumIds[0]}`
-      : sql` AND t.album_id IN (${sql.join(albumIds.map(id => sql`${id}`), sql`, `)})`)
-    : sql``;
+  // el álbum de cada play es el de su tema canónico, movido si el usuario lo movió: el
+  // mismo conjunto que cuentan la ficha y el ranking del álbum (axisAlbumTracks)
+  const albumWhere = albumIds ? sql` AND lh.track_id IN ${axisAlbumTracks(userId, albumIds)}` : sql``;
   const trackWhere = trackIds
     ? (trackIds.length === 1
       ? sql` AND lh.track_id = ${trackIds[0]}`
@@ -267,7 +264,7 @@ export function getHistoryPage(db: Db, userId: number, limit: number, offset: nu
     : sql``;
   const collectionWhere = collectionScope
     ? sql` AND (${sql.join([
-        ...(collectionScope.albumIds.length > 0 ? [sql`t.album_id IN (${sql.join(collectionScope.albumIds.map(id => sql`${id}`), sql`, `)})`] : []),
+        ...(collectionScope.albumIds.length > 0 ? [sql`lh.track_id IN ${axisAlbumTracks(userId, collectionScope.albumIds)}`] : []),
         ...(collectionScope.trackIds.length > 0 ? [sql`lh.track_id IN (${sql.join(collectionScope.trackIds.map(id => sql`${id}`), sql`, `)})`] : []),
         ...(collectionScope.albumIds.length === 0 && collectionScope.trackIds.length === 0 ? [sql`0`] : []),
       ], sql` OR `)})`
@@ -316,7 +313,7 @@ export function deleteHistoryEntries(db: Db, userId: number, ids: number[]): num
  *  de joins que su ranking (`resolvedPlayJoins`), para que "dónde cuenta" y "dónde se
  *  enciende" no se separen:
  *    - track:  el tema y su canónico.
- *    - album:  el álbum de su track canónico, el canónico de ese álbum y la colección
+ *    - album:  el álbum de su track canónico (movido si lo movió), el canónico de ese álbum y la colección
  *              que lo sustituye (el `resolvedEntityId` sólo da el último nivel, y la
  *              página del canónico también cuenta el play).
  *    - artist: los artistas de SU lista (créditos corregidos o los del catálogo) y sus
@@ -332,7 +329,7 @@ export function getTrackLiveIds(db: Db, trackId: string, userId: number): Record
   const track = db.all(sql`SELECT lh.track_id AS raw, ${resolvedEntityId('track')} AS resolved ${from} ${resolvedPlayJoins('track', userId)}`) as Record<string, string | null>[];
   if (track.length === 0) return null;
   const album = db.all(sql`
-    SELECT t.album_id AS raw, mr_album.target_id AS merged, ${resolvedEntityId('album')} AS resolved
+    SELECT ${axisAlbum()} AS raw, ${axisMergedAlbum()} AS merged, ${resolvedEntityId('album')} AS resolved
     ${from} ${resolvedPlayJoins('album', userId)}
   `) as Record<string, string | null>[];
   const artist = db.all(sql`SELECT ta.artist_id AS raw, ${resolvedEntityId('artist')} AS resolved ${from} ${resolvedPlayJoins('artist', userId)}`) as Record<string, string | null>[];

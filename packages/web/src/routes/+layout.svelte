@@ -48,6 +48,7 @@
   import { pickedVersusHref } from '$lib/utils/artist-versus';
   import { collectionsStore } from '$lib/stores/collections.svelte';
   import { hiddenStore } from '$lib/stores/hidden.svelte';
+  import { trackMoves } from '$lib/stores/track-moves.svelte';
   import { relateModal } from '$lib/stores/relate-modal.svelte';
   import { shortcutStore } from '$lib/stores/keyboard-shortcuts.svelte';
   import { prewarmer, setUser, hydrateUser, bootCleanup } from '$lib/cache';
@@ -91,6 +92,17 @@
       types: ['artist' as const],
       placeholder: `Compare ${kept.name} with…`,
       onPick: (entity: { id: string }) => goto(pickedVersusHref(kept, entity.id)),
+    };
+  });
+
+  // buscador de "move to album…": mismo patrón, `kept` fijado antes de que cerrar lo vacíe.
+  // Una colección no es destino (sus temas son de sus miembros): el servidor la rechaza
+  let movePick = $derived.by(() => {
+    const kept = trackMoves.target;
+    return kept && {
+      types: ['album' as const],
+      placeholder: `Move ${kept.name} to…`,
+      onPick: (album: { id: string; name: string }) => { void trackMoves.move(kept.id, album.name, album.id); },
     };
   });
 
@@ -411,6 +423,8 @@
             collectionsStore.ensure();
             // lo oculto de los rankings, por lo mismo: el menú dice "Hide" o "Show" sin pedir nada
             hiddenStore.ensure();
+            // los temas movidos de álbum: el menú ofrece deshacer sin pedir nada
+            trackMoves.ensure();
             nowPlayingStore.startPolling();
             if (sessionTrackingDisplay !== 'off') projectionsStore.startPolling();
             // namespacing del cache por usuario + limpieza foreign/LRU + prewarming
@@ -756,6 +770,9 @@
   <!-- el buscador en modo pick elige con quién comparar; se monta sólo mientras está abierto -->
   {#if comparePick}
     <SearchModal bind:show={() => true, open => { if (!open) artistCompare.close(); }} pick={comparePick} />
+  {/if}
+  {#if movePick}
+    <SearchModal bind:show={() => true, open => { if (!open) trackMoves.close(); }} pick={movePick} />
   {/if}
   <KeyboardShortcutsHelp />
   <ContextMenu />

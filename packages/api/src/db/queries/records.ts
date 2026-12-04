@@ -9,7 +9,7 @@ import type {
   RecordsResponse, RankingMetric, PeriodCalendar, EntityType,
 } from '@sis/shared';
 import { periodForDate } from '@sis/shared';
-import { albumArtistId, albumArtistName, resolvedEntityId, entityMergeJoin, userFilter, resolvedPlayJoins, playDuration, periodExpr, trackArtistsFor, primaryArtistOf, artistNameOf, hiddenFilter } from './helpers.js';
+import { albumArtistId, albumArtistName, resolvedEntityId, entityMergeJoin, albumAxisJoins, albumNullFilter, userFilter, resolvedPlayJoins, playDuration, periodExpr, trackArtistsFor, primaryArtistOf, artistNameOf, hiddenFilter } from './helpers.js';
 import { CHART_SIZE, DOMINANCE_MIN_WEEK_PLAYS } from '../../constants.js';
 import {
   computeLongestGap, computeGoldenOldies, computeLatestDiscoveries,
@@ -133,7 +133,7 @@ function getAlbumRecords(db: Db, calendar: PeriodCalendar, sort: Sort, limit: nu
              ROW_NUMBER() OVER (PARTITION BY ${week} ORDER BY ${metric} DESC) as rank
       FROM listening_history lh
       ${resolvedPlayJoins('album', userId)}
-      WHERE t.album_id IS NOT NULL ${uf}
+      WHERE 1=1 ${albumNullFilter('album')} ${uf}
       Group by w, eid
       HAVING 1=1 ${hiddenFilter('album', userId)}
     ),
@@ -159,10 +159,8 @@ function getAlbumRecords(db: Db, calendar: PeriodCalendar, sort: Sort, limit: nu
              COUNT(DISTINCT spt.playlist_id) as value
       FROM spotify_playlist_tracks spt
       JOIN spotify_playlists sp ON sp.id = spt.playlist_id AND sp.user_id = ${userId}
-      LEFT JOIN merge_rules mr_track ON mr_track.entity_type = 'track' AND mr_track.source_id = spt.track_id AND mr_track.user_id = ${userId}
-      JOIN tracks t ON t.spotify_id = COALESCE(mr_track.target_id, spt.track_id)
-      ${entityMergeJoin('album', userId)}
-      WHERE t.album_id IS NOT NULL
+      ${albumAxisJoins(userId, sql`spt.track_id`)}
+      WHERE 1=1 ${albumNullFilter('album')}
       GROUP BY eid
       HAVING value > 1 ${hiddenFilter('album', userId)}
     )
@@ -260,7 +258,7 @@ function getArtistRecords(db: Db, calendar: PeriodCalendar, sort: Sort, limit: n
              ROW_NUMBER() OVER (PARTITION BY ${trackWeek} ORDER BY ${trackMetric} DESC) as rank
       FROM listening_history lh
       ${resolvedPlayJoins('album', userId)}
-      WHERE t.album_id IS NOT NULL ${uf}
+      WHERE 1=1 ${albumNullFilter('album')} ${uf}
       GROUP BY w, aid
       HAVING 1=1 ${hiddenFilter('album', userId)}
     )

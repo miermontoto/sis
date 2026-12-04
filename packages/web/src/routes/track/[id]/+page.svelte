@@ -33,7 +33,7 @@
   import { collectionKey } from '$lib/api';
   import MergeEntityModal from '$lib/components/MergeEntityModal.svelte';
   import { nowPlayingStore } from '$lib/stores/now-playing.svelte';
-  import { isSpotifyId, queueEntity, hiddenAction } from '$lib/utils/entity-context';
+  import { isSpotifyId, queueEntity, hiddenAction, trackMoveActions } from '$lib/utils/entity-context';
   import { creditsModal } from '$lib/stores/credits-modal.svelte';
   import IconPlay from '$lib/icons/IconPlay.svelte';
   import IconHeartFilled from '$lib/icons/IconHeartFilled.svelte';
@@ -513,6 +513,7 @@
             { label: 'Relations', icon: IconMerge, onClick: () => { showMergeModal = true; } },
             { label: data?.collection ? 'Collection' : 'Add to a collection', icon: IconAlbum, onClick: () => { showCollectionModal = true; } },
             { label: 'Credits', icon: IconArtist, onClick: () => data && creditsModal.open({ type: 'track', entity: { id: trackId, name: data.track.name, imageUrl: data.track.album?.imageUrl ?? null } }) },
+            ...trackMoveActions(trackId, data?.track.name ?? ''),
             hiddenAction('track', trackId),
             { label: 'Rename', icon: IconEdit, onClick: () => { if (data) renameEntity('track', trackId, data.track.name); } },
           ]}

@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import type { Db } from './helpers.js';
-import { rangeWhere, userFilter, playDuration, trackJoinResolvingMerges, artistPlaysPredicate, trackArtistsFor, primaryArtistOf } from './helpers.js';
+import { rangeWhere, userFilter, playDuration, albumAxisJoins, axisAlbum, trackPlacement, artistPlaysPredicate, trackArtistsFor, primaryArtistOf } from './helpers.js';
 import { versionBaseKey, versionKeys } from '../../services/versions.js';
 import type { TrackVersion } from '@sis/shared';
 
@@ -28,12 +28,14 @@ export function enrichTracksBatch(db: Db, trackIds: string[], userId: number | n
 
   const uniqueIds = [...new Set(trackIds)];
 
-  // 1. Tracks + álbumes en una sola query
+  // 1. Tracks + álbumes en una sola query; el álbum es en el que el usuario lo ve (movido)
+  const at = trackPlacement(userId);
   const trackRows = db.all(sql`
-    SELECT t.spotify_id, t.name, t.duration_ms, t.album_id,
+    SELECT t.spotify_id, t.name, t.duration_ms, ${at.album} as album_id,
            al.spotify_id as al_id, al.name as al_name, al.image_url as al_image, al.color as al_color
     FROM tracks t
-    LEFT JOIN albums al ON al.spotify_id = t.album_id
+    ${at.join}
+    LEFT JOIN albums al ON al.spotify_id = ${at.album}
     WHERE t.spotify_id IN (${sql.join(uniqueIds.map(id => sql`${id}`), sql`, `)})
   `) as { spotify_id: string; name: string; duration_ms: number; album_id: string | null; al_id: string | null; al_name: string | null; al_image: string | null; al_color: string | null }[];
 
@@ -122,8 +124,8 @@ export function getTrackVersions(db: Db, trackId: string, userId: number): Track
            al.spotify_id as album_id, al.name as album_name, al.image_url as album_image,
            count(*) as play_count, sum(${playDuration()}) as total_ms
     FROM listening_history lh
-    ${trackJoinResolvingMerges(userId)}
-    LEFT JOIN albums al ON al.spotify_id = t.album_id
+    ${albumAxisJoins(userId)}
+    LEFT JOIN albums al ON al.spotify_id = ${axisAlbum()}
     WHERE lh.user_id = ${userId}
       ${artistPlaysPredicate([current.artist_id], userId)}
       AND t.spotify_id IN (

@@ -2,7 +2,7 @@ import { sql } from 'drizzle-orm';
 import type { Db, SqlChunk } from './helpers.js';
 import type { ChartEntry, DropoutEntry, ChartResponse, ChartHistoryResponse, ChartPeakStats, RankingMetric, PeriodCalendar, Granularity, EntityType } from '@sis/shared';
 import { periodBounds } from '@sis/shared';
-import { resolvedEntityId, entityMergeJoin, userFilter, resolvedPlayJoins, albumNullFilter, hiddenFilter, playDuration, periodExpr, albumArtistId, albumArtistName, trackArtistsFor, artistPerTrackScores } from './helpers.js';
+import { resolvedEntityId, entityMergeJoin, userFilter, resolvedPlayJoins, axisMergedAlbum, albumNullFilter, hiddenFilter, playDuration, periodExpr, albumArtistId, albumArtistName, trackArtistsFor, artistPerTrackScores } from './helpers.js';
 import { CHART_SIZE } from '../../constants.js';
 import { ChartPeaksAccumulator, peakSlices, periodYear, type ChartRankSlice, type PeakSlice, type RankSliceRow } from '../../services/chart-peaks.js';
 
@@ -103,7 +103,7 @@ export function getChartFirstPeriods(db: Db, entityType: EntityType, granularity
       WHERE 1=1 ${userFilter(userId)}
       ${entityType === 'track'
         ? sql`AND COALESCE(mr_track.target_id, lh.track_id) IN (${idsIn})`
-        : sql`AND COALESCE(mr_album.target_id, t.album_id) IN (${idsIn})`}
+        : sql`AND ${axisMergedAlbum()} IN (${idsIn})`}
       ${albumNullFilter(entityType)} ${hiddenFilter(entityType, userId)}
       GROUP BY entity_id
     `) as { entity_id: string; first_period: string }[];
@@ -373,7 +373,6 @@ export function getEntityChartHistory(db: Db, entityType: EntityType, entityId: 
   const pExpr = periodExpr('week', calendar);
   const metric = sort === 'plays' ? sql`count(*)` : sql`sum(${playDuration()})`;
   const uf = userFilter(userId);
-  const albumFilter = entityType === 'album' ? sql`AND t.album_id IS NOT NULL` : sql``;
 
   // UN escaneo de (semana, entidad) para todas las entidades; la serie de la entidad son
   // sus filas. Antes había además una query propia para ella con un filtro COALESCE no
@@ -385,26 +384,19 @@ export function getEntityChartHistory(db: Db, entityType: EntityType, entityId: 
     // (por track, ver artistPerTrackScores)
     allScores = db.all(artistPerTrackScores(userId, { val: sort === 'plays' ? sql`1` : playDuration() }, { bucket: pExpr })) as { period: string; eid: string; val: number }[];
   } else {
-    let groupCol: ReturnType<typeof sql>;
-    let joinClause: ReturnType<typeof sql>;
-    if (entityType === 'track') {
-      groupCol = resolvedEntityId('track');
-      joinClause = entityMergeJoin('track', userId);
-    } else {
-      // album: agrupa con resolvedEntityId, colecciones incluidas: si el álbum es miembro
-      // de una, su historial de chart es el de la colección y el suyo propio deja de
-      // existir (es ella quien rankea). Con el COALESCE a pelo la página del miembro
-      // enseñaba posiciones que el chart ya no le daba
-      groupCol = resolvedEntityId('album');
-      joinClause = entityMergeJoin('album', userId);
-    }
+    // album: agrupa con resolvedEntityId, colecciones incluidas: si el álbum es miembro
+    // de una, su historial de chart es el de la colección y el suyo propio deja de
+    // existir (es ella quien rankea). Con el COALESCE a pelo la página del miembro
+    // enseñaba posiciones que el chart ya no le daba. Y con la misma cadena que el chart
+    // (el tema canónico): sobre el tema crudo, el historial de un álbum no contaba los
+    // plays de los temas mergeados en uno suyo que el chart sí le daba
+    const groupCol = resolvedEntityId(entityType);
 
     allScores = db.all(sql`
       SELECT ${pExpr} as period, ${groupCol} as eid, ${metric} as val
       FROM listening_history lh
-      JOIN tracks t ON t.spotify_id = lh.track_id
-      ${joinClause}
-      WHERE 1=1 ${uf} ${albumFilter}
+      ${resolvedPlayJoins(entityType, userId)}
+      WHERE 1=1 ${uf} ${albumNullFilter(entityType)}
       GROUP BY period, eid
       HAVING 1=1 ${hiddenFilter(entityType, userId, groupCol)}
     `) as { period: string; eid: string; val: number }[];

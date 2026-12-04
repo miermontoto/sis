@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { getDb } from '../connection.js';
+import { ensureTrackAxis } from './catalog-view.js';
 import { TIME_RANGES, DEFAULT_TIME_RANGE, isTimeRange } from '../../constants.js';
 import type { TimeRange } from '../../constants.js';
 import { COLLECTION_ID_PREFIX, UTC_TIME_ZONE, WEEK_START_SHIFT_DAYS, weekShiftModifier, zoneSegments } from '@sis/shared';
@@ -127,16 +128,16 @@ export function getDateTrunc(range: TimeRange): SqlChunk {
 
 // --- merge rules: primitivas genéricas ---
 
-// Alias SQL único por tipo de entidad para el LEFT JOIN a merge_rules
-const MERGE_ALIAS: Record<EntityType, string> = {
-  album: 'mr_album',
+// Alias SQL único por tipo de entidad para el LEFT JOIN a merge_rules. El álbum no pasa
+// por merge_rules a pelo: lo resuelve el catálogo del usuario (albumAxisJoins)
+type MergeJoinType = Exclude<EntityType, 'album'>;
+const MERGE_ALIAS: Record<MergeJoinType, string> = {
   artist: 'mr_artist',
   track: 'mr_track',
 };
 
 // Columna origen que se redirige al target del merge
-function sourceCol(type: EntityType): SqlChunk {
-  if (type === 'album') return sql`t.album_id`;
+function sourceCol(type: MergeJoinType): SqlChunk {
   if (type === 'artist') return sql`ta.artist_id`;
   return sql`lh.track_id`;
 }
@@ -148,61 +149,112 @@ export function entityTableName(type: EntityType): 'albums' | 'artists' | 'track
   return 'tracks';
 }
 
-/** JOIN chain que resuelve track merges y une a la tabla tracks por track canónico.
- *  Tras esto, `t` apunta al track canónico (target del merge o el original).
- *  Usar en queries que agrupan/filtran por t.album_id para atribución correcta. */
-export function trackJoinResolvingMerges(userId: number): SqlChunk {
-  return sql`LEFT JOIN merge_rules mr_track ON mr_track.entity_type = 'track' AND mr_track.source_id = lh.track_id AND mr_track.user_id = ${userId}
-    JOIN tracks t ON t.spotify_id = COALESCE(mr_track.target_id, lh.track_id)`;
+/** Eje álbum: el tema crudo `trackCol` (lh.track_id por defecto) contra el catálogo
+ *  resuelto del usuario (`ax`, ver catalog-view.ts) y `t` = su tema CANÓNICO. Sustituye a
+ *  la cadena de cuatro joins por play (merge de track, de álbum y las dos pertenencias a
+ *  colecciones) por uno: lo que cada tema cuenta ya está resuelto en el mapa. Tras esto,
+ *  axisAlbum / axisMergedAlbum / resolvedEntityId('album') nombran sus tres niveles.
+ *  El userId acota el join, no la expresión: la misma doctrina que tenían los merges. */
+export function albumAxisJoins(userId: number, trackCol: SqlChunk = sql`lh.track_id`): SqlChunk {
+  ensureTrackAxis(userId);
+  return sql`LEFT JOIN user_track_axis ax ON ax.ax_user = ${userId} AND ax.ax_track = ${trackCol}
+    JOIN tracks t ON t.spotify_id = COALESCE(ax.ax_canon, ${trackCol})`;
 }
 
-/** Pertenencia a colecciones ("álbumes lógicos", ver shared/collections.ts) para el eje
- *  álbum: dos LEFT JOIN, uno por tema suelto y otro por álbum entero. Van DENTRO de
- *  entityMergeJoin('album') a propósito, para que ningún query pueda nombrar
- *  resolvedEntityId('album') sin haberlos unido — la misma doctrina que el userId de los
- *  merges: quien acota es el join, no la expresión.
- *  El miembro álbum se busca por el id YA resuelto de merges: si el usuario mete en la
- *  colección un álbum que absorbió a otro, las escuchas del absorbido también entran.
- *
- *  COSTE MEDIDO (349k plays, top-albums all-time): 377ms sin los joins, 453ms con ellos
- *  —y 453ms también con la tabla vacía, porque lo que se paga es el sondeo por fila, no
- *  los miembros—. Se probaron dos alternativas: un guard constante en el ON no evita el
- *  seek (444ms), y sustituir los joins por `IN (set)` + subquery escalar baja a 415ms
- *  pero obliga a devolverle el `userId` a resolvedEntityId en sus ~15 call sites. Si
- *  alguna vez hay que recuperar esos 40-76ms, ese es el camino medido. */
-function collectionMemberJoins(userId: number): SqlChunk {
-  return sql`
-    LEFT JOIN album_collection_members acm_track ON acm_track.user_id = ${userId}
-      AND acm_track.member_type = 'track' AND acm_track.member_id = t.spotify_id
-    LEFT JOIN album_collection_members acm_album ON acm_album.user_id = ${userId}
-      AND acm_album.member_type = 'album' AND acm_album.member_id = COALESCE(mr_album.target_id, t.album_id)`;
+// sin fila en el mapa el tema es el del catálogo tal cual (ver catalog-view.ts)
+const axisCol = (col: 'album' | 'merged' | 'eid'): SqlChunk => sql.raw(`iif(ax.ax_track IS NULL, t.album_id, ax.ax_${col})`);
+
+/** Álbum del tema tal como lo ve el usuario (movido si lo movió), SIN merges de álbum:
+ *  lo que filtra la página de un álbum (su grupo de merge son ids crudos). */
+export const axisAlbum = (): SqlChunk => axisCol('album');
+
+/** Álbum en el que cuenta el tema tras los merges de álbum, sin colecciones: el disco
+ *  real que sonó (décadas del report, fecha de lanzamiento, miembros de colección). */
+export const axisMergedAlbum = (): SqlChunk => axisCol('merged');
+
+/** Temas crudos (ids de lh.track_id) cuyo álbum, como lo ve el usuario, está en `ids`.
+ *  Conjunto EXACTO por índice: los del catálogo que no tienen fila en el mapa, más las
+ *  filas del mapa con ese álbum (movidos, o sources de un merge de track hacia él). Es
+ *  el predicado driving de las queries de un álbum: el JOIN por COALESCE de
+ *  albumAxisJoins le quita al planner el camino por idx_lh_user_track. */
+export function axisAlbumTracks(userId: number, ids: string[]): SqlChunk {
+  ensureTrackAxis(userId);
+  const cmp = idCmp(ids);
+  return sql`(
+    SELECT spotify_id FROM tracks WHERE album_id ${cmp}
+      AND spotify_id NOT IN (SELECT ax_track FROM user_track_axis WHERE ax_user = ${userId})
+    UNION ALL
+    SELECT ax_track FROM user_track_axis WHERE ax_user = ${userId} AND ax_album ${cmp}
+  )`;
+}
+
+/** Temas crudos que rankean bajo la fila `eidExpr` del eje álbum (un álbum canónico o
+ *  una colección): su grupo de merge, sus temas movidos y sus miembros. Admite una
+ *  expresión correlada (una por fila de un periodo): las dos ramas van por índice. */
+export function axisEidTracks(userId: number, eidExpr: SqlChunk): SqlChunk {
+  ensureTrackAxis(userId);
+  return sql`SELECT spotify_id FROM tracks WHERE album_id = ${eidExpr}
+      AND spotify_id NOT IN (SELECT ax_track FROM user_track_axis WHERE ax_user = ${userId})
+    UNION ALL
+    SELECT ax_track FROM user_track_axis WHERE ax_user = ${userId} AND ax_eid = ${eidExpr}`;
 }
 
 /** LEFT JOIN a merge_rules para un tipo de entidad, filtrado por usuario. `userId` es
  *  OBLIGATORIO: un merge es una decisión privada, y la variante sin filtro plegaba las
  *  escuchas de uno sobre el canónico que había elegido otro. No la reintroduzcas.
- *  En álbum arrastra además los joins de pertenencia a colecciones (ver arriba). */
-export function entityMergeJoin(type: EntityType, userId: number): SqlChunk {
+ *  El álbum no tiene variante: va por albumAxisJoins, que además resuelve colecciones
+ *  y temas movidos. */
+export function entityMergeJoin(type: MergeJoinType, userId: number): SqlChunk {
   const alias = sql.raw(MERGE_ALIAS[type]);
-  const src = sourceCol(type);
-  const mergeJoin = sql`LEFT JOIN merge_rules ${alias} ON ${alias}.entity_type = ${type} AND ${alias}.source_id = ${src} AND ${alias}.user_id = ${userId}`;
-  if (type !== 'album') return mergeJoin;
-  return sql`${mergeJoin} ${collectionMemberJoins(userId)}`;
+  return sql`LEFT JOIN merge_rules ${alias} ON ${alias}.entity_type = ${type} AND ${alias}.source_id = ${sourceCol(type)} AND ${alias}.user_id = ${userId}`;
 }
 
-/** COALESCE(mr_X.target_id, <source_col>) — expresa el ID canónico tras merges.
- *  OJO: sólo nombra el alias, **no filtra nada**. El `userId` que aceptaba era puro
- *  decorado y hacía creer que la query quedaba acotada: quien acota es el
- *  entityMergeJoin() del mismo query, y sin él esto resuelve merges de cualquiera. */
+/** ID canónico de la fila que rankea. OJO: sólo nombra alias, **no filtra nada**: quien
+ *  acota al usuario es el join del mismo query (entityMergeJoin, o albumAxisJoins en
+ *  álbum). En álbum es la fila del mapa: la colección que sustituye al tema (el tema
+ *  suelto manda sobre la colección de su álbum, y las dos sobre el merge), si no el
+ *  canónico del merge del álbum en el que está el tema. La clave `collection:N` tiene
+ *  fila en `albums` (nombre, portada, color) pero no temas propios. */
 export function resolvedEntityId(type: EntityType): SqlChunk {
+  if (type === 'album') return axisCol('eid');
   const alias = sql.raw(MERGE_ALIAS[type]);
-  if (type !== 'album') return sql`COALESCE(${alias}.target_id, ${sourceCol(type)})`;
-  // orden de precedencia: el tema añadido a mano manda sobre la colección de su álbum
-  // (por eso se puede sacar un corte suelto de una era y ponerlo en otra), y las dos
-  // sobre el merge. La clave `collection:N` sólo existe aquí y en el cliente: no hay
-  // fila de esa colección en `albums`, y el concat con NULL se queda en NULL, que es
-  // justo lo que necesita el COALESCE para caer al siguiente nivel.
-  return sql`COALESCE(${COLLECTION_ID_PREFIX} || acm_track.collection_id, ${COLLECTION_ID_PREFIX} || acm_album.collection_id, ${alias}.target_id, ${sourceCol(type)})`;
+  return sql`COALESCE(${alias}.target_id, ${sourceCol(type)})`;
+}
+
+// --- temas movidos de álbum por el usuario (track_album_overrides) ---
+
+/** ¿Movió el usuario algún tema? Misma idea que hasCreditOverrides: casi nadie mueve
+ *  nada, y así el SQL de las fichas y listas es el de siempre. Bajada de PK por query. */
+export function hasTrackAlbumOverrides(userId: number | null): boolean {
+  return userId !== null
+    && getDb().get(sql`SELECT 1 AS ok FROM track_album_overrides WHERE user_id = ${userId} LIMIT 1`) !== undefined;
+}
+
+export interface TrackPlacement {
+  join: SqlChunk;
+  album: SqlChunk;
+  disc: SqlChunk;
+  number: SqlChunk;
+}
+
+/** Álbum, disco y pista del tema `alias` (una fila de `tracks`) tal como los ve el
+ *  usuario: los del override si lo movió, si no los del catálogo. Para pintar un tema y
+ *  ordenar un tracklist; las cifras del eje álbum van por albumAxisJoins. El override es
+ *  del tema canónico: un source de merge enseña su álbum propio, que es lo que dice el
+ *  desglose de versiones. `null` = el catálogo. */
+export function trackPlacement(userId: number | null, alias = 't'): TrackPlacement {
+  const col = (c: string) => sql.raw(`${alias}.${c}`);
+  if (!hasTrackAlbumOverrides(userId)) {
+    return { join: sql``, album: col('album_id'), disc: col('disc_number'), number: col('track_number') };
+  }
+  const tao = sql.raw(`tao_${alias}`);
+  const moved = (c: string) => sql`iif(${tao}.track_id IS NULL, ${col(c)}, ${sql.raw(`tao_${alias}.${c}`)})`;
+  return {
+    join: sql`LEFT JOIN track_album_overrides ${tao} ON ${tao}.user_id = ${userId} AND ${tao}.track_id = ${col('spotify_id')}`,
+    album: moved('album_id'),
+    disc: moved('disc_number'),
+    number: moved('track_number'),
+  };
 }
 
 // --- créditos corregidos por el usuario (credit_overrides, ver shared/credits.ts) ---
@@ -353,14 +405,12 @@ export function orderByCol(sort: Sort): SqlChunk {
 }
 
 /** JOIN chain completo desde listening_history hasta la entidad resuelta, con todos los niveles de merge.
- *  Album:  lh → track merge → canonical track t → album merge (mr_album)
+ *  Album:  lh → catálogo del usuario (ax) → canonical track t
  *  Track:  lh → tracks t → track merge (mr_track)
  *  Artist: lh → tracks t → track_artists ta → artist merge (mr_artist)
  *  Tras esto: `t` siempre es el track correcto, y resolvedEntityId/entityGroupCol funcionan para agrupar. */
 export function resolvedPlayJoins(entityType: EntityType, userId: number): SqlChunk {
-  if (entityType === 'album') {
-    return sql`${trackJoinResolvingMerges(userId)} ${entityMergeJoin('album', userId)}`;
-  }
+  if (entityType === 'album') return albumAxisJoins(userId);
   if (entityType === 'artist') {
     return sql`JOIN tracks t ON t.spotify_id = lh.track_id
       JOIN ${trackArtistsFor(userId)} ta ON ta.track_id = lh.track_id
@@ -391,11 +441,11 @@ export function albumArtistName(eidExpr: SqlChunk, userId: number): SqlChunk {
   return artistNameOf(albumArtistId(eidExpr, userId));
 }
 
-/** AND t.album_id IS NOT NULL — necesario para queries de álbumes, vacío para otros tipos.
- *  El OR deja pasar al tema suelto que es miembro de una colección: su play cuenta para
- *  ella aunque el track no tenga álbum, que es el caso de los sintéticos sin shell. */
+/** Sólo plays con fila de álbum — necesario para queries de álbumes, vacío para otros
+ *  tipos. Es la fila que rankea, no `t.album_id`: el tema suelto de una colección cuenta
+ *  para ella aunque no tenga álbum (los sintéticos sin shell), y uno movido, para el suyo. */
 export function albumNullFilter(entityType: EntityType): SqlChunk {
-  return entityType === 'album' ? sql`AND (t.album_id IS NOT NULL OR acm_track.collection_id IS NOT NULL)` : sql``;
+  return entityType === 'album' ? sql`AND ${resolvedEntityId('album')} IS NOT NULL` : sql``;
 }
 
 // --- entidades ocultas (hidden_entities): fuera de los rankings, sus plays cuentan igual ---
@@ -411,23 +461,20 @@ function hasHiddenEntities(userId: number, type: EntityType): boolean {
 
 /** Ids del eje `type` que el usuario no quiere ver en un ranking. En álbum y artista es
  *  la tabla tal cual (ya guarda el id canónico, que es el que rankea). En track suma los
- *  temas de los álbumes ocultos: los del propio álbum y de los que tiene absorbidos por
- *  merge, y si el álbum oculto es una colección, sus miembros (temas sueltos y los
- *  temas de sus álbumes). Subconsulta no correlada: sqlite la materializa una vez. */
+ *  temas de los álbumes ocultos tal como los ve el usuario (catalog-view.ts): los que
+ *  cuentan para ese álbum tras moverlos y mergearlos, y los de una colección oculta
+ *  (sus temas sueltos y los de sus álbumes, que el mapa resuelve a la colección). Los
+ *  del catálogo sin fila en el mapa se buscan por idx_tracks_album_id. Subconsulta no
+ *  correlada: sqlite la materializa una vez. */
 function hiddenIdSet(userId: number, type: EntityType): SqlChunk {
   const direct = (t: EntityType) => sql`SELECT hidden_id FROM hidden_entities WHERE user_id = ${userId} AND hidden_type = ${t}`;
   if (type !== 'track') return direct(type);
-  const hiddenCollections = sql`SELECT acm_h.collection_id FROM album_collection_members acm_h
-    WHERE acm_h.user_id = ${userId} AND ${COLLECTION_ID_PREFIX} || acm_h.collection_id IN (${direct('album')})`;
-  const albums = sql`${direct('album')}
-    UNION SELECT member_id FROM album_collection_members
-      WHERE user_id = ${userId} AND member_type = 'album' AND collection_id IN (${hiddenCollections})`;
+  ensureTrackAxis(userId);
   return sql`${direct('track')}
-    UNION SELECT member_id FROM album_collection_members
-      WHERE user_id = ${userId} AND member_type = 'track' AND collection_id IN (${hiddenCollections})
-    UNION SELECT th.spotify_id FROM tracks th WHERE th.album_id IN (
-      ${albums}
-      UNION SELECT source_id FROM merge_rules WHERE user_id = ${userId} AND entity_type = 'album' AND target_id IN (${albums}))`;
+    UNION SELECT th.spotify_id FROM tracks th WHERE th.album_id IN (${direct('album')})
+      AND th.spotify_id NOT IN (SELECT ax_track FROM user_track_axis WHERE ax_user = ${userId})
+    UNION SELECT ax_track FROM user_track_axis WHERE ax_user = ${userId}
+      AND (ax_merged IN (${direct('album')}) OR ax_eid IN (${direct('album')}))`;
 }
 
 /** `AND <id> NOT IN (ocultos)` para los escaneos de ranking. `idExpr` es la columna de
@@ -453,12 +500,8 @@ export function entityWhereCol(entityType: EntityType, id: string, ids?: string[
     }
     return sql`lh.track_id = ${id}`;
   }
-  // album
-  if (ids && ids.length > 1) {
-    const placeholders = sql.join(ids.map(aid => sql`${aid}`), sql`, `);
-    return sql`t.album_id IN (${placeholders})`;
-  }
-  return sql`t.album_id = ${id}`;
+  // album: el álbum del tema tal como lo ve el usuario (exige albumAxisJoins)
+  return sql`${axisAlbum()} ${idCmp(ids && ids.length > 1 ? ids : [id])}`;
 }
 
 // comparador = ó IN según cardinalidad, para listas de ids
@@ -476,44 +519,36 @@ export function tracksWithArtistIn(ids: string[], userId: number): SqlChunk {
   return sql`lh.track_id IN (SELECT DISTINCT ta_sub.track_id FROM ${trackArtistsFor(userId)} ta_sub WHERE ta_sub.artist_id ${idCmp(ids)})`;
 }
 
-/** Predicado driving sobre lh.track_id para queries de álbum que resuelven track merges:
- *  tracks del álbum + sources de merges cuyo target es un track del álbum. Es un SUPERSET
- *  del set cualificado (los JOINs de resolución siguen filtrando exacto) — su único papel
- *  es dar al planner un camino por idx_lh_user_track en vez del scan completo que provoca
- *  el JOIN por COALESCE de trackJoinResolvingMerges. */
+/** Predicado driving sobre lh.track_id para las queries de un álbum (albumAxisJoins):
+ *  los temas crudos que el usuario ve en esos álbumes (axisAlbumTracks). Es EXACTO, pero
+ *  su papel es dar al planner el camino por idx_lh_user_track en vez del scan completo
+ *  que provoca el JOIN por COALESCE. */
 export function albumPlaysPredicate(albumIds: string[], userId: number): SqlChunk {
-  return sql`AND lh.track_id IN (
-    SELECT spotify_id FROM tracks WHERE album_id ${idCmp(albumIds)}
-    UNION
-    SELECT mr_p.source_id FROM merge_rules mr_p JOIN tracks t_p ON t_p.spotify_id = mr_p.target_id
-    WHERE mr_p.entity_type = 'track' AND mr_p.user_id = ${userId} AND t_p.album_id ${idCmp(albumIds)}
-  )`;
+  return sql`AND lh.track_id IN ${axisAlbumTracks(userId, albumIds)}`;
 }
 
 /** Plays de música publicada en [from, to) (ver shared/music-spans: prefijos de
- *  release_date). La fecha es la del álbum del track CANÓNICO con sus merges de álbum
- *  resueltos —la misma ancla que las décadas del report—, así que un single plegado en
- *  su disco cuenta con la fecha del disco, y un track que es source de un merge se juzga
- *  por su target, no por su álbum propio. Una colección no tiene fecha: rankea con los
- *  plays de los miembros publicados en el periodo. A diferencia de los predicados de
- *  arriba es un conjunto EXACTO, no un superset, y va por idx_lh_user_track: top tracks
+ *  release_date). La fecha es la del álbum en el que cuenta el track (axisMergedAlbum:
+ *  canónico, movido y con sus merges de álbum resueltos —la misma ancla que las décadas
+ *  del report—), así que un single plegado en su disco cuenta con la fecha del disco, y
+ *  un track que es source de un merge se juzga por su target, no por su álbum propio.
+ *  Una colección no tiene fecha: rankea con los plays de los miembros publicados en el
+ *  periodo. Es un conjunto EXACTO y va por idx_lh_user_track: top tracks
  *  de toda una década ~210ms en local (349k plays), de un mes ~80ms, la mitad de ellos
  *  en armar el conjunto (barrido de los 23k álbumes). */
 export function releasedPlaysPredicate(bounds: ReleaseBounds, userId: number): SqlChunk {
+  ensureTrackAxis(userId);
+  // un tema sin fila en el mapa es el del catálogo (sin merges ni movimientos): basta con
+  // la fecha de su álbum. Los que tienen fila se juzgan por el álbum en el que cuentan
   return sql`AND lh.track_id IN (
-    WITH rel_albums AS (
-      SELECT al_rs.spotify_id AS id FROM albums al_rs
-      LEFT JOIN merge_rules mr_rs ON mr_rs.entity_type = 'album' AND mr_rs.source_id = al_rs.spotify_id AND mr_rs.user_id = ${userId}
-      JOIN albums al_rd ON al_rd.spotify_id = COALESCE(mr_rs.target_id, al_rs.spotify_id)
-      WHERE al_rd.release_date >= ${bounds.from} AND al_rd.release_date < ${bounds.to}
-    ), rel_tracks AS (
-      SELECT spotify_id AS id FROM tracks WHERE album_id IN (SELECT id FROM rel_albums)
-    )
-    SELECT id FROM rel_tracks
-    WHERE id NOT IN (SELECT source_id FROM merge_rules WHERE entity_type = 'track' AND user_id = ${userId})
-    UNION
-    SELECT mr_rt.source_id FROM merge_rules mr_rt
-    WHERE mr_rt.entity_type = 'track' AND mr_rt.user_id = ${userId} AND mr_rt.target_id IN (SELECT id FROM rel_tracks)
+    SELECT tr_rs.spotify_id FROM albums al_rs
+    JOIN tracks tr_rs ON tr_rs.album_id = al_rs.spotify_id
+    WHERE al_rs.release_date >= ${bounds.from} AND al_rs.release_date < ${bounds.to}
+      AND tr_rs.spotify_id NOT IN (SELECT ax_track FROM user_track_axis WHERE ax_user = ${userId})
+    UNION ALL
+    SELECT ax_rs.ax_track FROM user_track_axis ax_rs
+    JOIN albums al_rd ON al_rd.spotify_id = ax_rs.ax_merged
+    WHERE ax_rs.ax_user = ${userId} AND al_rd.release_date >= ${bounds.from} AND al_rd.release_date < ${bounds.to}
   )`;
 }
 

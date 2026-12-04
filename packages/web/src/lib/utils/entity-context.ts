@@ -7,6 +7,7 @@ import { artistCompare } from '$lib/stores/artist-compare.svelte';
 import { playlistPicker } from '$lib/stores/playlist-picker.svelte';
 import { collectionMembersModal } from '$lib/stores/collection-members-modal.svelte';
 import { hiddenStore } from '$lib/stores/hidden.svelte';
+import { trackMoves } from '$lib/stores/track-moves.svelte';
 import { parseCollectionKey } from '@sis/shared';
 import IconPlay from '$lib/icons/IconPlay.svelte';
 import IconQueue from '$lib/icons/IconQueue.svelte';
@@ -19,6 +20,7 @@ import IconEdit from '$lib/icons/IconEdit.svelte';
 import IconTrash from '$lib/icons/IconTrash.svelte';
 import IconEye from '$lib/icons/IconEye.svelte';
 import IconEyeOff from '$lib/icons/IconEyeOff.svelte';
+import IconRefresh from '$lib/icons/IconRefresh.svelte';
 
 // `collection:` entra en la misma familia que local:/import:: un álbum lógico tiene
 // fila en `albums` pero no existe en spotify, así que no hay nada que abrir, encolar
@@ -85,6 +87,16 @@ export function hiddenAction(type: EntityType, id: string): Omit<ContextMenuActi
     icon: hidden ? IconEye : IconEyeOff,
     onClick: () => { void hiddenStore.setHidden(type, id, !hidden); },
   };
+}
+
+/** "Move to album…" y, si ya lo movió, "Restore original album": el tema cuenta para
+ *  otro álbum existente en las cifras del usuario (ver shared/track-moves.ts). Lo
+ *  comparten el menú contextual de cualquier fila de tema y el del hero. */
+export function trackMoveActions(id: string, name: string): (Omit<ContextMenuAction, 'onClick'> & { onClick: () => void })[] {
+  return [
+    { label: 'Move to album…', icon: IconAlbum, onClick: () => trackMoves.pick({ id, name }) },
+    ...(trackMoves.isMoved(id) ? [{ label: 'Restore original album', icon: IconRefresh, onClick: () => { void trackMoves.restore(id); } }] : []),
+  ];
 }
 
 /** Menú de una colección (también de un álbum que viene, que lo es por debajo): no tiene
@@ -176,6 +188,7 @@ export function entityContextActions(entity: EntityContext, { relations = true, 
         entity: { id: entity.id, name: entity.name, imageUrl: entity.imageUrl },
       }),
     });
+    if (entity.type === 'track') actions.push(...trackMoveActions(entity.id, entity.name));
     // renombrar (del catálogo: lo ve toda la instancia). Una colección va por su propio
     // Rename, que es otro nombre (el de album_collections)
     const type = entity.type;

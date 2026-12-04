@@ -5,7 +5,7 @@
 import { sql } from 'drizzle-orm';
 import { fromWallTime, type MemoriesResponse, type MemoryAnniversary } from '@sis/shared';
 import type { Db, AggregateRow } from './helpers.js';
-import { trackArtistPairs, playDuration } from './helpers.js';
+import { trackArtistPairs, playDuration, axisEidTracks } from './helpers.js';
 import { getTopEntities } from './entity.js';
 import { fetchEntityMetadata } from './charts.js';
 import { formatTopTrackRows } from './formatters.js';
@@ -82,31 +82,15 @@ export function getReleaseAnniversaries(db: Db, userId: number, date: string): A
         AND NOT EXISTS (SELECT 1 FROM merge_rules mr WHERE mr.entity_type = 'album' AND mr.user_id = ${userId} AND mr.source_id = al.spotify_id)
         AND NOT EXISTS (SELECT 1 FROM album_collection_members acm WHERE acm.user_id = ${userId} AND acm.member_type = 'album' AND acm.member_id = al.spotify_id)
     ),
-    grp AS (
-      SELECT c.id, c.id AS member FROM cand c
-      UNION ALL
-      SELECT c.id, mr.source_id FROM cand c
-      JOIN merge_rules mr ON mr.entity_type = 'album' AND mr.user_id = ${userId} AND mr.target_id = c.id
-    ),
     -- los temas cuyos plays acaban en el álbum, con la misma resolución que el eje
-    -- álbum (resolvedPlayJoins): los suyos salvo los mergeados a otro tema o metidos
-    -- sueltos en una colección, más los de fuera mergeados a uno de los suyos
-    own AS (
-      SELECT g.id, t.spotify_id AS track_id FROM grp g JOIN tracks t ON t.album_id = g.member
-    ),
-    trk AS (
-      SELECT o.id, o.track_id FROM own o
-      WHERE NOT EXISTS (SELECT 1 FROM merge_rules mt WHERE mt.entity_type = 'track' AND mt.user_id = ${userId} AND mt.source_id = o.track_id)
-        AND NOT EXISTS (SELECT 1 FROM album_collection_members acm WHERE acm.user_id = ${userId} AND acm.member_type = 'track' AND acm.member_id = o.track_id)
-      UNION
-      SELECT o.id, mt.source_id FROM own o
-      JOIN merge_rules mt ON mt.entity_type = 'track' AND mt.user_id = ${userId} AND mt.target_id = o.track_id
-    ),
+    -- álbum (catalog-view.ts): los suyos y los de sus alias, salvo los mergeados a otro
+    -- tema, movidos a otro álbum o metidos sueltos en una colección, más los de fuera
+    -- mergeados a uno de los suyos o movidos a él
     counted AS (
       SELECT c.id, c.date, (
         SELECT count(*) FROM listening_history lh
         WHERE lh.user_id = ${userId}
-          AND lh.track_id IN (SELECT trk.track_id FROM trk WHERE trk.id = c.id)
+          AND lh.track_id IN (${axisEidTracks(userId, sql`c.id`)})
       ) AS plays
       FROM cand c
     )

@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import type { Db, Sort } from './helpers.js';
-import { rangeWhere, userFilter, albumIdIn, albumPlaysPredicate, playDuration, hasCreditOverrides, trackArtistsWhere } from './helpers.js';
+import { rangeWhere, userFilter, albumIdIn, albumPlaysPredicate, albumAxisJoins, axisAlbumTracks, trackPlacement, playDuration, hasCreditOverrides, trackArtistsWhere } from './helpers.js';
 import { parseCollectionKey } from '@sis/shared';
 import { getCollectionArtists } from './collections.js';
 
@@ -63,27 +63,32 @@ export function getAlbumArtists(db: Db, albumId: string, ids: string[] | undefin
   `) as { artist_id: string; name: string; image_url: string | null }[];
 }
 
-/** Tracks de un álbum con play counts (merge-aware: resuelve track merges, agrupa por track canónico, excluye tracks source) */
+/** Tracks de un álbum con play counts (merge-aware: resuelve track merges, agrupa por track
+ *  canónico, excluye tracks source). Son los temas que el USUARIO ve en el álbum
+ *  (axisAlbumTracks): entran los que movió a él, con la numeración que les dio, y salen
+ *  los que movió a otro. */
 export function getAlbumTracks(db: Db, albumId: string, rangeStart: string | null, sort: Sort, ids: string[] | undefined, rangeEnd: string | null | undefined, userId: number) {
   const albumIds = ids ?? [albumId];
   const wr = rangeWhere(rangeStart, rangeEnd);
   const uf = userFilter(userId);
+  const at = trackPlacement(userId);
+  const order = sql`COALESCE(${at.disc}, 1) ASC, COALESCE(${at.number}, 9999) ASC`;
 
   return db.all(sql`
-    SELECT t.spotify_id as track_id, t.name, t.duration_ms, t.track_number, t.disc_number,
+    SELECT t.spotify_id as track_id, t.name, t.duration_ms, ${at.number} as track_number, ${at.disc} as disc_number,
            coalesce(s.play_count, 0) as play_count, coalesce(s.total_ms, 0) as total_ms
     FROM tracks t
+    ${at.join}
     LEFT JOIN (
-      SELECT COALESCE(mr_track.target_id, lh.track_id) as resolved_track_id, count(*) as play_count, sum(COALESCE(lh.duration_played_ms, tr.duration_ms)) as total_ms
+      SELECT t.spotify_id as resolved_track_id, count(*) as play_count, sum(COALESCE(lh.duration_played_ms, t.duration_ms)) as total_ms
       FROM listening_history lh
-      LEFT JOIN merge_rules mr_track ON mr_track.entity_type = 'track' AND mr_track.source_id = lh.track_id AND mr_track.user_id = ${userId}
-      JOIN tracks tr ON tr.spotify_id = COALESCE(mr_track.target_id, lh.track_id)
-      WHERE ${albumIdIn(albumIds, 'tr')} ${wr} ${uf} ${albumPlaysPredicate(albumIds, userId)}
+      ${albumAxisJoins(userId)}
+      WHERE 1=1 ${wr} ${uf} ${albumPlaysPredicate(albumIds, userId)}
       GROUP BY resolved_track_id
     ) s ON s.resolved_track_id = t.spotify_id
-    WHERE ${albumIdIn(albumIds)}
+    WHERE t.spotify_id IN ${axisAlbumTracks(userId, albumIds)}
       AND t.spotify_id NOT IN (SELECT source_id FROM merge_rules WHERE entity_type = 'track' AND user_id = ${userId})
-    ORDER BY ${sort === 'natural' ? sql`COALESCE(t.disc_number, 1) ASC, COALESCE(t.track_number, 9999) ASC, t.name ASC` : sort === 'plays' ? sql`play_count DESC, COALESCE(t.disc_number, 1) ASC, COALESCE(t.track_number, 9999) ASC` : sql`total_ms DESC, COALESCE(t.disc_number, 1) ASC, COALESCE(t.track_number, 9999) ASC`}
+    ORDER BY ${sort === 'natural' ? sql`${order}, t.name ASC` : sort === 'plays' ? sql`play_count DESC, ${order}` : sql`total_ms DESC, ${order}`}
   `) as { track_id: string; name: string; duration_ms: number; track_number: number | null; disc_number: number | null; play_count: number; total_ms: number }[];
 }
 

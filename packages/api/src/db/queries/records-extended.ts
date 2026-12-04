@@ -43,7 +43,7 @@ export function entityCtx(entity: Ent, userId: number) {
     return {
       eidExpr: resolvedEntityId('album'),
       extraJoins: resolvedPlayJoins('album', userId),
-      filter: sql`AND t.album_id IS NOT NULL ${hiddenFilter('album', userId)}`,
+      filter: sql`${albumNullFilter('album')} ${hiddenFilter('album', userId)}`,
       finalJoin: sql`JOIN albums al ON al.spotify_id = eid`,
       finalName: sql`al.name`,
       finalImg: sql`al.image_url`,

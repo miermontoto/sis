@@ -51,7 +51,8 @@ export function cleanOrphanImports() {
   );
   const orphanAlbums = db.run(
     sql`DELETE FROM albums WHERE spotify_id LIKE 'import:%'
-      AND spotify_id NOT IN (SELECT DISTINCT album_id FROM tracks WHERE album_id IS NOT NULL)`
+      AND spotify_id NOT IN (SELECT DISTINCT album_id FROM tracks WHERE album_id IS NOT NULL)
+      AND spotify_id NOT IN (SELECT album_id FROM track_album_overrides)`
   );
   // borrado en bloque sin superviviente al que traspasar las reglas: barrer las que
   // referencien lo que acaba de desaparecer
@@ -301,6 +302,7 @@ export async function resolveImportAlbums(userId: number) {
       if (existing) {
         // re-apuntar tracks al álbum real y eliminar import:
         db.run(sql`UPDATE tracks SET album_id = ${found.id} WHERE album_id = ${row.spotify_id}`);
+        db.run(sql`UPDATE track_album_overrides SET album_id = ${found.id} WHERE album_id = ${row.spotify_id}`);
         rewriteMergeRules(db, 'album', row.spotify_id, found.id);
         db.run(sql`DELETE FROM albums WHERE spotify_id = ${row.spotify_id}`);
         // actualizar imagen y artist_ids si el real no los tiene
@@ -327,6 +329,7 @@ export async function resolveImportAlbums(userId: number) {
           .onConflictDoNothing()
           .run();
         db.run(sql`UPDATE tracks SET album_id = ${found.id} WHERE album_id = ${row.spotify_id}`);
+        db.run(sql`UPDATE track_album_overrides SET album_id = ${found.id} WHERE album_id = ${row.spotify_id}`);
         rewriteMergeRules(db, 'album', row.spotify_id, found.id);
         db.run(sql`DELETE FROM albums WHERE spotify_id = ${row.spotify_id}`);
       }

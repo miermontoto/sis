@@ -81,6 +81,7 @@ export type { RelatedArtist, ArtistRelationRule, EntityRelation, RelationKind } 
 export type { CreditSubjectType, CreditArtist, EntityCredits, CreditsInput } from './credits.js';
 export type { HiddenEntity } from './hidden.js';
 export { isHiddenType } from './hidden.js';
+export type { TrackMove, TrackMoveInput } from './track-moves.js';
 export { isCreditSubjectType, CREDITS_MAX_ARTISTS } from './credits.js';
 
 // proyecciones de ranking

@@ -5,7 +5,7 @@
 // relaciones del detalle — las soft y las hard, que se pintan juntas.
 import { sql } from 'drizzle-orm';
 import type { Db, EntityType } from './helpers.js';
-import { playDuration, trackJoinResolvingMerges, albumPlaysPredicate, trackArtistsFor } from './helpers.js';
+import { playDuration, albumAxisJoins, axisAlbum, albumPlaysPredicate, trackArtistsFor } from './helpers.js';
 import { getEntityMergeGroup } from './merge.js';
 
 export interface RelatedArtistRow {
@@ -105,8 +105,8 @@ export function getRelationStats(db: Db, type: EntityType, ids: string[], userId
       WITH ${rel}
       SELECT rel.root_id as entity_id, count(*) as play_count, coalesce(sum(${playDuration()}), 0) as total_ms
       FROM listening_history lh
-      ${trackJoinResolvingMerges(userId)}
-      JOIN rel ON rel.member_id = t.album_id
+      ${albumAxisJoins(userId)}
+      JOIN rel ON rel.member_id = ${axisAlbum()}
       WHERE lh.user_id = ${userId} ${albumPlaysPredicate(members, userId)}
       GROUP BY rel.root_id
     `) as RelationStatsRow[];

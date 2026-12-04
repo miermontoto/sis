@@ -14,11 +14,11 @@ import type {
   ReportDiscoveryStat, ReportNewPick, ReportMonth, ReportEntityRef, ReportPlayRef,
 } from '@sis/shared';
 import {
-  periodBounds, adjacentPeriod, isClosedPeriod, COLLECTION_ID_PREFIX,
+  periodBounds, adjacentPeriod, isClosedPeriod,
   REPORT_TOP_LIMIT, REPORT_GENRES_LIMIT, REPORT_GENRES_PREV_LIMIT,
 } from '@sis/shared';
 import type { Db, SqlChunk, AggregateRow, EntityType } from './helpers.js';
-import { playDuration, resolvedEntityId, entityMergeJoin, trackJoinResolvingMerges, trackArtistsFor, trackArtistsWhere, localPlayedAt, hiddenFilter } from './helpers.js';
+import { playDuration, resolvedEntityId, entityMergeJoin, albumAxisJoins, axisMergedAlbum, axisEidTracks, albumNullFilter, trackArtistsFor, trackArtistsWhere, localPlayedAt, hiddenFilter } from './helpers.js';
 import { getTopEntities, getPrevPeriodEntities, getGlobalSeries } from './entity.js';
 import { getChartPeaks } from './charts.js';
 import { getTopGenres } from './inline.js';
@@ -220,8 +220,8 @@ const decadeExpr = sql`(cast(substr(al.release_date, 1, ${sql.raw(String(RELEASE
 // necesita la fecha de lanzamiento del disco que sonó: una colección no tiene una, y
 // agrupar por ella dejaría fuera de las décadas todos los plays que agrega.
 function albumJoins(userId: number): SqlChunk {
-  return sql`${trackJoinResolvingMerges(userId)} ${entityMergeJoin('album', userId)}
-    JOIN albums al ON al.spotify_id = COALESCE(mr_album.target_id, t.album_id)`;
+  return sql`${albumAxisJoins(userId)}
+    JOIN albums al ON al.spotify_id = ${axisMergedAlbum()}`;
 }
 
 function getDecades(db: Db, userId: number, start: string, end: string, totalPlays: number): ReportDecade[] {
@@ -338,24 +338,17 @@ function trackDiscovery(db: Db, userId: number, start: string, end: string, sort
 }
 
 function albumDiscoveryParts(userId: number, start: string, end: string): DiscoveryParts {
-  // tracks del grupo de álbumes (idx_tracks_album_id). los sources de merges de track
-  // quedan fuera a propósito: incluirlos obliga a un join merge_rules × tracks por
-  // álbum del periodo (5s en un año) para cubrir el caso de un álbum cuyos únicos
-  // plays previos fueran de tracks luego mergeados
-  // el id del periodo puede ser una colección: su grupo son los álbumes miembro (y sus
-  // temas sueltos aparte). Sin esto, `noPlayBefore` no encontraba ningún track suyo y
-  // TODA colección se estrenaba cada periodo
-  const collectionAlbums = sql`SELECT acm.member_id FROM album_collection_members acm
-    WHERE acm.user_id = ${userId} AND acm.member_type = 'album' AND ${COLLECTION_ID_PREFIX} || acm.collection_id = p.id`;
-  const collectionTracks = sql`SELECT acm.member_id FROM album_collection_members acm
-    WHERE acm.user_id = ${userId} AND acm.member_type = 'track' AND ${COLLECTION_ID_PREFIX} || acm.collection_id = p.id`;
-  const albumTracks = sql`SELECT tr.spotify_id FROM tracks tr
-    WHERE tr.album_id IN (${mergeGroup('album', userId, sql`p.id`)} UNION ${collectionAlbums})
-    UNION ${collectionTracks}`;
+  // los temas crudos que cuentan para el id del periodo, tal como los resuelve el
+  // catálogo del usuario (catalog-view.ts): los del catálogo sin fila en el mapa por
+  // idx_tracks_album_id, y las filas del mapa con ese id por su índice. Cubre de una vez
+  // los álbumes absorbidos por merge, los temas mergeados en uno suyo, los movidos y los
+  // miembros de una colección (sin esto, `noPlayBefore` no encontraba ningún track de una
+  // colección y TODA colección se estrenaba cada periodo)
+  const albumTracks = axisEidTracks(userId, sql`p.id`);
   const period = sql`
     SELECT ${resolvedEntityId('album')} AS id, count(*) AS plays, sum(${playDuration()}) AS total_ms
-    FROM listening_history lh ${trackJoinResolvingMerges(userId)} ${entityMergeJoin('album', userId)}
-    WHERE ${periodWhere(userId, start, end)} AND t.album_id IS NOT NULL
+    FROM listening_history lh ${albumAxisJoins(userId)}
+    WHERE ${periodWhere(userId, start, end)} ${albumNullFilter('album')}
     GROUP BY 1`;
   return { period, isNew: noPlayBefore(userId, start, albumTracks) };
 }

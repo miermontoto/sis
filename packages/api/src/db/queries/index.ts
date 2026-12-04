@@ -3,7 +3,7 @@ export type { Db, EntityType, Sort, StatsRow, AggregateRow, SeriesRow, RecentPla
 export { getRangeStart, parseAsOf, namedRangeWindow, getPreviousPeriodRange, getPreviousPeriodRangeCustom, getLookbackPreviousPeriodRange, getDateTrunc, getDateTruncForDays, albumIdIn } from './helpers.js';
 
 // queries genéricas de entidad
-export { getEntityStats, getTrackPlayCounts, getTopEntities, getPrevPeriodEntities, getEntitySeries, getEntitySeriesBatch, getGlobalSeries, getRecentPlays, getHistoryPage, deleteHistoryEntries } from './entity.js';
+export { getEntityStats, getTrackPlayCounts, getTopEntities, getPrevPeriodEntities, getEntitySeries, getEntitySeriesBatch, getGlobalSeries, getRecentPlays, getHistoryPage, deleteHistoryEntries, getTrackLiveIds } from './entity.js';
 
 // rankings
 export { computeRankings, computeRankingsBatch, computeProjectedRankings, computeProjectedRankingsBatch, getRankingHistory, getRankingHistoryWithCrossovers, getRankingsWithHistory, getRecentRankChanges, scanProjectionBase, scanProjectionDelta } from './rankings.js';
@@ -14,6 +14,7 @@ export { getArtistTopTracks, getArtistTopAlbums, getArtistOverlap, getArtistScop
 export { getAlbumArtists, getAlbumTracks, getAlbumRelatedSingles, getAlbumRating } from './album.js';
 export { getFavouriteList, getFavouriteLists, getEntityFavouritePicks, getFavouriteDefaultRanks, getProfileRatings } from './favourites.js';
 export { enrichTrack, enrichTracksBatch, getTrackAlbumBreakdown, getTrackVersions } from './track.js';
+export { getTrackMoveAlbum } from './track-moves.js';
 export { getRecords } from './records.js';
 export type { EntityTypeFilter } from './records.js';
 export { getChart, getChartPeaks, getChartRankSlice, chartPeakSlices, prevPeriod, getAvailablePeriods, getEntityChartHistory, fetchEntityMetadata } from './charts.js';

@@ -497,6 +497,27 @@ export const hiddenEntities = sqliteTable('hidden_entities', {
   primaryKey({ columns: [table.userId, table.hiddenType, table.hiddenId] }),
 ]);
 
+// temas que el usuario movió a otro álbum (ver legacy-ddl.ts y db/queries/catalog-view.ts).
+// Por el id canónico de merge del tema; sin FK en los ids, que los barridos re-apuntan
+export const trackAlbumOverrides = sqliteTable('track_album_overrides', {
+  userId: integer('user_id').notNull().references(() => users.id),
+  trackId: text('track_id').notNull(),
+  albumId: text('album_id').notNull(),
+  discNumber: integer('disc_number'),
+  trackNumber: integer('track_number'),
+  createdAt: text('created_at').notNull().$defaultFn(() => new Date().toISOString()),
+}, (table) => [
+  primaryKey({ columns: [table.userId, table.trackId] }),
+  index('idx_track_album_overrides_album').on(table.userId, table.albumId),
+]);
+
+// versión del catálogo resuelto de cada usuario (0 = el compartido). La suben triggers
+// (legacy-ddl.ts), nunca el código: ver db/queries/catalog-view.ts
+export const catalogVersions = sqliteTable('catalog_versions', {
+  userId: integer('user_id').primaryKey(),
+  version: integer('version').notNull(),
+});
+
 // singles que el barrido automático (services/single-fold.ts) ya plegó en su álbum para
 // un usuario. Es la memoria que impide repetirlo: deshacer el merge a mano tiene que
 // durar, y sin esta fila la pasada siguiente lo volvería a crear. Sin FK en los ids por
