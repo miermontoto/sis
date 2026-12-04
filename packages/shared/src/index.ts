@@ -27,11 +27,12 @@ export type { TimeRange } from './constants.js';
 export type { Rankings, ArtistScopedRank, ArtistDetail, ArtistOverlap, ArtistImage, AlbumDetail, AlbumCover, AlbumRating, TrackDetail, ReleaseEvent, AlbumSingle } from './detail.js';
 
 // clasificación de entidades de artista de setlist.fm (cartel propio vs invitado)
-export { classifySetlistfmBilling, acceptedSetlistfmArtists } from './setlistfm-artists.js';
+export { classifySetlistfmBilling, acceptedSetlistfmArtists, billingLead } from './setlistfm-artists.js';
 export type { SetlistfmBilling } from './setlistfm-artists.js';
 
 // conciertos asistidos (+ setlist.fm)
-export type { Concert, ConcertSong, ConcertRef, ConcertStats, ConcertListResponse, ConcertInput, SetlistfmShow, SetlistfmSearchResponse } from './concerts.js';
+export type { Concert, ConcertSong, ConcertRef, ConcertStats, ConcertListResponse, ConcertInput, SetlistfmShow, SetlistfmSearchResponse, ConcertAct, ConcertActRole, ConcertFestival, ConcertActArtist, ConcertLineupAct, ConcertLineupResponse, ConcertLinks } from './concerts.js';
+export { eventKeyOf, eventLineup } from './concerts.js';
 
 export type { TrackVersion } from './versions.js';
 

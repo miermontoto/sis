@@ -3,7 +3,7 @@ import { searchSetlists, billedAs, type SetlistPageFetcher } from './setlist-sea
 import type { SetlistfmSearchResponse, SetlistfmShow } from '@sis/shared';
 
 const show = (id: string, date = '2026-01-01'): SetlistfmShow => ({
-  id, url: `u/${id}`, date, artistName: 'Bad Bunny', venue: 'V', city: 'C', country: 'ES', tour: null, songs: [],
+  id, url: `u/${id}`, date, artistName: 'Bad Bunny', venueId: null, venue: 'V', city: 'C', country: 'ES', tour: null, songs: [],
 });
 
 // fetcher de N páginas de 2 bolos; el año filtra por prefijo de fecha

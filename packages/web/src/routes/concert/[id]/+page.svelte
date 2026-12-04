@@ -7,6 +7,9 @@
   // previsibles —títulos repetidos entre discos, directos, temas que no
   // encontró—, así que cada fila se puede reasignar a mano o desvincular: desde
   // su menú contextual y con el botón de la fila (alcanzable con teclado).
+  //
+  // Si el bolo va en un evento (teloneros o festival), el hero lo nombra y el
+  // rail lista el resto del cartel; se arma desde "Lineup…" en el menú del hero.
   import { isAbortError, errorMessage } from '$lib/utils/errors';
   import { page } from '$app/stores';
   import { goto } from '$app/navigation';
@@ -23,6 +26,7 @@
   import ConcertRow from '$lib/components/ConcertRow.svelte';
   import SearchModal from '$lib/components/SearchModal.svelte';
   import ConcertModal from '$lib/components/ConcertModal.svelte';
+  import ConcertLineupModal from '$lib/components/ConcertLineupModal.svelte';
   import DetailBackdrop from '$lib/components/DetailBackdrop.svelte';
   import EntityActionsMenu, { type MenuAction } from '$lib/components/EntityActionsMenu.svelte';
   import IconTicket from '$lib/icons/IconTicket.svelte';
@@ -31,6 +35,7 @@
   import IconLink from '$lib/icons/IconLink.svelte';
   import IconEdit from '$lib/icons/IconEdit.svelte';
   import IconTrash from '$lib/icons/IconTrash.svelte';
+  import IconQueue from '$lib/icons/IconQueue.svelte';
 
   const concertId = $derived(Number($page.params.id ?? 0));
 
@@ -47,6 +52,7 @@
   let editingSong = $state<ConcertSong | null>(null);
   let showTrackPicker = $state(false);
   let showEditModal = $state(false);
+  let showLineupModal = $state(false);
   const fetchCtrl = createFetchController();
 
   async function load(id: number) {
@@ -97,6 +103,13 @@
   });
 
   let place = $derived(data ? [data.venue, data.city, data.country].filter(Boolean).join(' · ') : '');
+  // el cartel del evento (`?? []`: una respuesta cacheada por la versión anterior
+  // no lo trae). En el hero, a quién abrió o quién le abrió; en el rail, el resto
+  let lineup = $derived(data?.lineup ?? []);
+  let headliner = $derived(data?.headlinerId != null ? lineup.find(a => a.role === 'headliner') ?? null : null);
+  let supports = $derived(data && data.headlinerId == null && !data.festival ? lineup.filter(a => a.role === 'support') : []);
+  let otherActs = $derived(lineup.filter(a => a.id !== data?.id));
+  let heroLabel = $derived(data?.festival ? 'Festival set' : headliner ? 'Opening act' : 'Concert');
   // el "ya te las sabías": canciones del setlist que ya habías escuchado antes
   let knownBefore = $derived(data?.songs.filter(s => (s.playsBefore ?? 0) > 0).length ?? 0);
   let debuts = $derived(data?.songs.filter(s => s.trackId && (s.playsBefore ?? 0) === 0).length ?? 0);
@@ -119,6 +132,7 @@
     const out: MenuAction[] = [];
     const url = d.setlistfmUrl;
     if (url) out.push({ label: 'View on setlist.fm', icon: IconExternalLink, onClick: () => { window.open(url, '_blank'); } });
+    out.push({ label: 'Lineup…', icon: IconQueue, onClick: () => { showLineupModal = true; } });
     out.push({ label: 'Edit concert', icon: IconEdit, onClick: () => { showEditModal = true; } });
     out.push({ label: 'Remove concert', icon: IconTrash, danger: true, onClick: remove });
     return out;
@@ -208,9 +222,18 @@
             {/if}
           </a>
           <div class="detail-header-info">
-            <div class="data-label">Concert</div>
+            <div class="data-label">{heroLabel}</div>
             <h1>{d.artistName}</h1>
             <p class="detail-subtitle">{formatCalendarDateLong(d.date)}</p>
+            {#if d.festival}
+              <p class="detail-meta-line">{d.festival.name}</p>
+            {:else if headliner}
+              <p class="detail-meta-line">Opening for <a href="/concert/{headliner.id}" class="artist-link">{headliner.artistName}</a></p>
+            {:else if supports.length > 0}
+              <p class="detail-meta-line">
+                with {#each supports as s, i (s.id)}<a href="/concert/{s.id}" class="artist-link">{s.artistName}</a>{#if i < supports.length - 1}{', '}{/if}{/each}
+              </p>
+            {/if}
             {#if place}<p class="detail-meta-line">{place}</p>{/if}
             {#if d.tour}<p class="detail-meta-line">{d.tour}</p>{/if}
           </div>
@@ -325,6 +348,30 @@
           <div class="card"><p class="concert-notes">{d.notes}</p></div>
         </section>
       {/if}
+      {#if otherActs.length > 0}
+        <section class="detail-section">
+          <h2 class="section-title">{d.festival ? 'Also at the festival' : 'Same night'}</h2>
+          <div class="track-list">
+            {#each otherActs as act (act.id)}
+              <TrackItem
+                compact
+                imageUrl={act.artistImageUrl}
+                imageHref="/artist/{act.artistId}"
+                imageRound
+                name={act.artistName}
+                nameHref="/concert/{act.id}"
+              >
+                {#snippet subtitle()}
+                  {act.role === 'festival' ? formatCalendarDate(act.date) : act.role === 'headliner' ? 'Headliner' : 'Opening act'}
+                {/snippet}
+                {#snippet meta()}
+                  <div class="track-time">{act.songsTotal > 0 ? `${act.songsTotal} songs` : 'no setlist'}</div>
+                {/snippet}
+              </TrackItem>
+            {/each}
+          </div>
+        </section>
+      {/if}
       {#if otherShows.length > 0}
         <section class="detail-section">
           <h2 class="section-title">More shows</h2>
@@ -353,6 +400,8 @@
     editing={d}
     onSaved={() => load(concertId)}
   />
+
+  <ConcertLineupModal bind:show={showLineupModal} concert={d} onChanged={(c) => (data = c)} />
 {/if}
 
 <style>

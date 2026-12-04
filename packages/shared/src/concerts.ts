@@ -24,6 +24,27 @@ export interface ConcertSong {
   track?: TrackInfo | null;
 }
 
+// papel de un acto dentro de su evento: un bolo con teloneros (cabeza de cartel
+// y los que abrieron) o un festival (todos los actos al mismo nivel)
+export type ConcertActRole = 'headliner' | 'support' | 'festival';
+
+// otro acto del mismo evento: lo justo para nombrarlo, enlazar su ficha y
+// pintarlo como fila (cada acto es un concierto completo, con su setlist)
+export interface ConcertAct {
+  id: number;
+  artistId: string;
+  artistName: string;
+  artistImageUrl: string | null;
+  date: string;
+  role: ConcertActRole;
+  songsTotal: number;
+}
+
+export interface ConcertFestival {
+  id: number;
+  name: string;
+}
+
 export interface Concert {
   id: number;
   artistId: string;
@@ -43,6 +64,13 @@ export interface Concert {
   // resumen del matching, precalculado para no recorrer songs en el cliente
   songsMatched: number;
   songsTotal: number;
+  // concierto al que este acto abrió (null = no es telonero)
+  headlinerId: number | null;
+  festival: ConcertFestival | null;
+  // el cartel entero del evento, este acto incluido, en orden de actuación:
+  // teloneros y luego cabeza de cartel, o los actos del festival por día. Vacío
+  // si el bolo va solo
+  lineup: ConcertAct[];
 }
 
 // referencia mínima a un concierto asistido, para las superficies que sólo
@@ -58,6 +86,8 @@ export interface ConcertRef {
 }
 
 // totales de la página global. byYear va completo (sin huecos) para la barra.
+// `total` y `byYear` cuentan EVENTOS (un bolo con sus teloneros es uno, un
+// festival es uno); `artists` cuenta cada acto
 export interface ConcertStats {
   total: number;
   artists: number;
@@ -84,6 +114,8 @@ export interface SetlistfmShow {
   url: string;
   date: string;
   artistName: string;
+  // id de recinto de setlist.fm: con la fecha, es lo que encuentra al resto del cartel
+  venueId: string | null;
   venue: string | null;
   city: string | null;
   country: string | null;
@@ -116,4 +148,69 @@ export interface ConcertInput {
   country?: string | null;
   tour?: string | null;
   notes?: string | null;
+}
+
+// --- cartel (teloneros y festivales) ---
+
+export interface ConcertActArtist {
+  id: string;
+  name: string;
+  imageUrl: string | null;
+  // false = sólo está en spotify: añadir el acto lo da de alta en el catálogo
+  inLibrary: boolean;
+}
+
+// un acto que setlist.fm tiene en el mismo recinto y día y el usuario aún no ha registrado
+export interface ConcertLineupAct {
+  setlistId: string;
+  artistName: string;
+  songs: number;
+  tour: string | null;
+  // de la biblioteca o, si no está, de spotify por nombre exacto (sin coincidencia
+  // el acto no se ofrece). null = spotify no respondió: se resuelve al añadirlo
+  artist: ConcertActArtist | null;
+}
+
+export interface ConcertLineupResponse {
+  configured: boolean;
+  // día consultado: en un festival se recorren sus días desde el modal
+  date: string;
+  // bolos del usuario ese día que aún no están en este evento
+  logged: Omit<ConcertAct, 'role'>[];
+  acts: ConcertLineupAct[];
+}
+
+// vínculos de evento de un acto: lo mínimo para armar su cartel
+export interface ConcertLinks {
+  id: number;
+  date: string;
+  headlinerId: number | null;
+  festivalId: number | null;
+}
+
+/** Evento al que pertenece un acto: su festival, o el bolo que encabeza o al que
+ *  abrió. Misma regla que concertEventKey en la api, que es la que cuenta. */
+export function eventKeyOf(act: ConcertLinks): string {
+  return act.festivalId !== null ? `f${act.festivalId}` : `c${act.headlinerId ?? act.id}`;
+}
+
+/** Cartel del evento de un acto, él incluido, en orden de actuación: los
+ *  teloneros por orden de alta y luego la cabeza de cartel, o los actos del
+ *  festival por día. [] si el acto va solo (un festival de un acto sí es cartel:
+ *  el festival existe aunque sólo vieras a uno). */
+export function eventLineup<T extends ConcertLinks>(acts: T[], selfId: number): (T & { role: ConcertActRole })[] {
+  const self = acts.find(a => a.id === selfId);
+  if (!self) return [];
+  if (self.festivalId !== null) {
+    return acts
+      .filter(a => a.festivalId === self.festivalId)
+      .sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id)
+      .map(a => ({ ...a, role: 'festival' as const }));
+  }
+  const root = self.headlinerId ?? self.id;
+  const show = acts.filter(a => a.festivalId === null && (a.id === root || a.headlinerId === root));
+  if (show.length < 2) return [];
+  return show
+    .sort((a, b) => Number(a.id === root) - Number(b.id === root) || a.id - b.id)
+    .map(a => ({ ...a, role: a.id === root ? 'headliner' as const : 'support' as const }));
 }

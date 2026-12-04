@@ -5,10 +5,16 @@
   // completa y el único sitio desde donde se puede dar de alta un bolo de
   // cualquiera (el modal pide el artista antes de nada, con el buscador global
   // en modo pick: mismo debounce, mismo pool y mismas teclas que el resto).
+  //
+  // La lista va por EVENTOS, que es lo que cuentan las cifras: un bolo con sus
+  // teloneros debajo, o un festival con sus actos (no tiene página propia:
+  // decisión de Juan, 2026-12-04, se agrupa aquí y cada acto lo nombra en la suya).
   import { isAbortError, errorMessage } from '$lib/utils/errors';
   import { onMount } from 'svelte';
   import { api, createFetchController, type Concert, type ConcertStats } from '$lib/api';
-  import { formatCalendarDate, formatNumber } from '$lib/utils/format';
+  import { formatCalendarDate, formatCalendarDayMonth, formatNumber } from '$lib/utils/format';
+  import { groupConcertEvents, eventActs, type ConcertEvent, type ConcertFestivalEvent } from '$lib/utils/concert-events';
+  import { contextMenu } from '$lib/stores/context-menu.svelte';
   import { GRID, TOOLTIP_BASE, categoryAxis, valueAxis, barSeries, tooltipPoint, type TooltipParams, type ChartClickEvent } from '$lib/utils/chart';
   import type { EChartsOption } from 'echarts';
   import type { EntityContext } from '$lib/utils/entity-context';
@@ -17,8 +23,10 @@
   import TrackItem from '$lib/components/TrackItem.svelte';
   import ConcertRow from '$lib/components/ConcertRow.svelte';
   import ConcertModal from '$lib/components/ConcertModal.svelte';
+  import ConcertLineupModal from '$lib/components/ConcertLineupModal.svelte';
   import SearchModal from '$lib/components/SearchModal.svelte';
   import IconPlus from '$lib/icons/IconPlus.svelte';
+  import IconQueue from '$lib/icons/IconQueue.svelte';
 
   // artistas más vistos: sólo los repetidos, y no más de éstos
   const TOP_ARTISTS_LIMIT = 5;
@@ -35,6 +43,9 @@
   let editing = $state<Concert | null>(null);
   let showArtistPicker = $state(false);
   let pickedArtist = $state<{ id: string; name: string } | null>(null);
+  // bolo cuyo cartel se está editando (desde el menú contextual de una fila)
+  let lineupConcert = $state<Concert | null>(null);
+  let showLineup = $state(false);
   const fetchCtrl = createFetchController();
 
   async function load() {
@@ -55,9 +66,10 @@
 
   onMount(load);
 
-  // la lista llega ordenada por fecha descendente: el Set conserva ese orden
-  let years = $derived([...new Set(concerts.map(c => c.date.slice(0, 4)))]);
-  let visible = $derived(yearFilter ? concerts.filter(c => c.date.startsWith(yearFilter)) : concerts);
+  // eventos ordenados por fecha descendente: el Set conserva ese orden
+  let events = $derived(groupConcertEvents(concerts));
+  let years = $derived([...new Set(events.map(e => e.date.slice(0, 4)))]);
+  let visible = $derived(yearFilter ? events.filter(e => e.date.startsWith(yearFilter)) : events);
   // cifras de los setlists para las tarjetas: canciones vistas en directo y qué
   // parte ya conocías (escuchadas antes del bolo) — el titular de la página
   let songsLive = $derived(concerts.reduce((sum, c) => sum + c.songsTotal, 0));
@@ -70,14 +82,36 @@
   // agrupado por año sobre la lista ya ordenada: basta arrastrar el año
   // anterior, sin reordenar ni construir un índice aparte
   let byYear = $derived.by(() => {
-    const groups: { year: string; items: Concert[] }[] = [];
-    for (const c of visible) {
-      const year = c.date.slice(0, 4);
+    const groups: { year: string; items: ConcertEvent[] }[] = [];
+    for (const e of visible) {
+      const year = e.date.slice(0, 4);
       if (groups.at(-1)?.year !== year) groups.push({ year, items: [] });
-      groups.at(-1)!.items.push(c);
+      groups.at(-1)!.items.push(e);
     }
     return groups;
   });
+
+  // ciudad y días del festival, para su cabecera ("Arras · 4 Jul – 5 Jul")
+  function festivalMeta(ev: ConcertFestivalEvent): string {
+    const first = ev.acts[0].date;
+    const last = ev.acts.at(-1)!.date;
+    const days = first === last ? formatCalendarDayMonth(first) : `${formatCalendarDayMonth(first)} – ${formatCalendarDayMonth(last)}`;
+    const cities = [...new Set(ev.acts.map(a => a.city).filter(Boolean))];
+    return [cities.join(', '), days].filter(Boolean).join(' · ');
+  }
+
+  function openLineup(concert: Concert) {
+    lineupConcert = concert;
+    showLineup = true;
+  }
+
+  // la cabecera de un festival abre el cartel desde su primer acto; las filas de
+  // sus actos llevan la misma entrada, que es el camino de teclado y táctil
+  function festivalMenu(ev: ConcertFestivalEvent) {
+    return (e: MouseEvent) => contextMenu.open(e, [
+      { label: 'Lineup…', icon: IconQueue, onClick: () => openLineup(ev.acts[0]) },
+    ]);
+  }
 
   let topArtists = $derived((stats?.topArtists ?? []).filter(a => a.count > 1).slice(0, TOP_ARTISTS_LIMIT));
 
@@ -227,8 +261,34 @@
           <span class="concerts-year-count">{group.items.length} show{group.items.length === 1 ? '' : 's'}</span>
         </h2>
         <div class="track-list">
-          {#each group.items as c (c.id)}
-            <ConcertRow concert={c} onEdit={openModal} onRemove={remove} />
+          {#each group.items as ev (ev.key)}
+            {#if ev.kind === 'festival'}
+              <div class="concert-event">
+                <!-- el menú contextual de la cabecera es un atajo: cada fila de acto
+                     lleva la misma entrada -->
+                <!-- svelte-ignore a11y_no_static_element_interactions -->
+                <div class="concert-festival-head" oncontextmenu={festivalMenu(ev)}>
+                  <span class="concert-festival-name">{ev.festival.name}</span>
+                  <span class="concert-festival-meta">{festivalMeta(ev)} · {ev.acts.length} act{ev.acts.length === 1 ? '' : 's'}</span>
+                </div>
+                <div class="concert-event-acts">
+                  {#each eventActs(ev) as c (c.id)}
+                    <ConcertRow concert={c} grouped="festival" onEdit={openModal} onRemove={remove} onLineup={openLineup} />
+                  {/each}
+                </div>
+              </div>
+            {:else if ev.supports.length > 0}
+              <div class="concert-event">
+                <ConcertRow concert={ev.headliner} grouped="headliner" onEdit={openModal} onRemove={remove} onLineup={openLineup} />
+                <div class="concert-event-acts">
+                  {#each ev.supports as c (c.id)}
+                    <ConcertRow concert={c} compact grouped="support" onEdit={openModal} onRemove={remove} onLineup={openLineup} />
+                  {/each}
+                </div>
+              </div>
+            {:else}
+              <ConcertRow concert={ev.headliner} onEdit={openModal} onRemove={remove} onLineup={openLineup} />
+            {/if}
           {/each}
         </div>
       </section>
@@ -248,6 +308,10 @@
     },
   }}
 />
+
+{#if lineupConcert}
+  <ConcertLineupModal bind:show={showLineup} concert={lineupConcert} onChanged={(c) => { lineupConcert = c; load(); }} />
+{/if}
 
 {#if pickedArtist}
   <ConcertModal
@@ -297,6 +361,39 @@
   }
   .concerts-year-count {
     font-weight: 400;
+    color: var(--text-muted);
+  }
+
+  /* un evento es su fila (o la cabecera del festival) y, debajo, sus actos
+     sangrados tras un filete: se leen como parte de la noche, no como bolos
+     sueltos. El hueco es el de la lista */
+  .concert-event {
+    display: flex;
+    flex-direction: column;
+    gap: var(--track-list-gap);
+  }
+  .concert-event-acts {
+    display: flex;
+    flex-direction: column;
+    gap: var(--track-list-gap);
+    padding-left: 0.75rem;
+    border-left: 1px solid var(--border);
+  }
+  .concert-festival-head {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    column-gap: 0.6rem;
+    /* el sangrado lateral de una fila (el token tiene uno o dos valores) */
+    padding: var(--row-pad);
+    padding-block: 0;
+  }
+  .concert-festival-name {
+    font-size: var(--fs-md);
+    font-weight: 600;
+  }
+  .concert-festival-meta {
+    font-size: var(--fs-sm);
     color: var(--text-muted);
   }
 </style>

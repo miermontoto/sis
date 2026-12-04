@@ -4,6 +4,7 @@ import { rangeWhere, userFilter, playDuration, primaryArtistOf } from './helpers
 import { getTopEntities } from './entity.js';
 import { getStreakDays } from './inline.js';
 import { enrichTracksBatch } from './track.js';
+import { concertEventKey } from './concerts.js';
 import { SOCIAL_OVERLAP_WEIGHT_DECAY, OVERLAP_TYPE_WEIGHTS } from '../../constants.js';
 
 // --- perfil ---
@@ -41,7 +42,7 @@ export function getProfileSummary(db: Db, userId: number, rangeStart: string | n
       -- conciertos: escalares sobre una tabla pequeña e indexada por user_id, y
       -- deliberadamente sin filtro de rango (el resumen se pide siempre all-time
       -- y "visto en directo" no es una métrica de ventana temporal)
-      (SELECT count(*) FROM concerts WHERE user_id = ${userId}) as concerts_attended,
+      (SELECT count(DISTINCT ${concertEventKey()}) FROM concerts WHERE user_id = ${userId}) as concerts_attended,
       (SELECT count(DISTINCT artist_id) FROM concerts WHERE user_id = ${userId}) as artists_seen_live
     FROM listening_history lh
     JOIN tracks t ON t.spotify_id = lh.track_id

@@ -13,7 +13,7 @@ import type {
   RecentRankChangesResponse,
   ProfileResponse, CompareResponse, DirectoryResponse, FollowListResponse, FeedResponse,
   ShareLink, ShareLinkListResponse, CreateShareLinkRequest, TimeRange,
-  Concert, ConcertInput, ConcertListResponse, SetlistfmSearchResponse,
+  Concert, ConcertInput, ConcertListResponse, SetlistfmSearchResponse, ConcertLineupResponse,
   Granularity, WeekStartOption, ReportResponse,
   AlbumCollectionSummary, CollectionDetail, CollectionMember, CollectionMemberType, CollectionInput, CollectionCandidates, CollectionIndexItem,
   UpcomingLinkResult,
@@ -530,6 +530,29 @@ export const api = {
 
   importSetlist: (artistId: string, setlistId: string) =>
     apiMutate<Concert>('POST', `/concerts/setlistfm/${encodeURIComponent(artistId)}`, { setlistId }),
+
+  // cartel del recinto de un bolo un día (el suyo por defecto) y tus bolos de ese
+  // día que aún no están en su evento
+  concertLineup: (id: number, date?: string, signal?: AbortSignal) =>
+    apiFetch<ConcertLineupResponse>(`/concerts/lineup/${id}`, date ? { date } : undefined, signal),
+
+  // añade un acto al evento del bolo (su festival o, si no, como telonero) desde
+  // un setlist de setlist.fm o un artista del catálogo. Devuelve el bolo
+  addConcertAct: (id: number, act: { setlistId: string } | { artistId: string }) =>
+    apiMutate<Concert>('POST', `/concerts/${id}/acts`, act),
+
+  // este bolo abrió para otro del mismo día; null lo suelta
+  setConcertHeadliner: (id: number, headlinerId: number | null) =>
+    apiMutate<Concert>('PUT', `/concerts/${id}/headliner`, { headlinerId }),
+
+  // mete el bolo (con sus teloneros) en un festival existente o en uno nuevo
+  setConcertFestival: (id: number, festival: { festivalId: number } | { name: string }) =>
+    apiMutate<Concert>('PUT', `/concerts/${id}/festival`, festival),
+
+  leaveConcertFestival: (id: number) => apiMutate<Concert>('DELETE', `/concerts/${id}/festival`),
+
+  renameFestival: (id: number, name: string) =>
+    apiMutate<{ id: number; name: string }>('PUT', `/concerts/festivals/${id}`, { name }),
 
   setAlbumRating: (albumId: string, rating: number, review: string | null) =>
     apiMutate<AlbumRating>('PUT', `/ratings/album/${encodeURIComponent(albumId)}`, { rating, review }),

@@ -498,6 +498,26 @@ export function applyLegacyDdl(sqlite: Database.Database): void {
     )`);
   } catch {}
 
+  // eventos de varios actos. Cada acto sigue siendo un concierto completo (su
+  // setlist, su artista, su "visto en directo"); lo que se añade es el vínculo:
+  // headliner_id = el bolo al que este acto abrió (mismo día) y festival_id = el
+  // festival del que forma parte. Los dos con SET NULL: borrar la cabecera o el
+  // festival deja a los demás actos como bolos sueltos, nunca los borra
+  try {
+    sqlite.exec(`CREATE TABLE IF NOT EXISTS festivals (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id),
+      name TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`);
+  } catch {}
+  try { sqlite.exec('ALTER TABLE concerts ADD COLUMN headliner_id INTEGER REFERENCES concerts(id) ON DELETE SET NULL'); } catch {}
+  try { sqlite.exec('ALTER TABLE concerts ADD COLUMN festival_id INTEGER REFERENCES festivals(id) ON DELETE SET NULL'); } catch {}
+  // claves hijas de las dos FK: sin índice, cada borrado recorre la tabla entera
+  try { sqlite.exec('CREATE INDEX IF NOT EXISTS idx_concerts_headliner ON concerts(headliner_id)'); } catch {}
+  try { sqlite.exec('CREATE INDEX IF NOT EXISTS idx_concerts_festival ON concerts(festival_id)'); } catch {}
+
   // pertenencia por TEMA: el único índice de spotify_playlist_tracks es
   // (playlist_id, track_id), que no sirve para preguntar "¿en qué playlists está
   // este tema?" — sin éste, cada badge de una lista escanea la tabla entera

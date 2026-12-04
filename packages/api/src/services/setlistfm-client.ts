@@ -5,7 +5,7 @@
 // setlist.fm indexa por MBID de MusicBrainz, pero la búsqueda de bolos va SIEMPRE
 // por nombre: allí un MBID es una sola entidad y cada variante de crédito (la
 // gira co-cabecera incluida) es otra. artists.mbid sólo desempata homónimos.
-import { SETLISTFM_API_BASE, SETLISTFM_REQUEST_SPACING_MS, SETLISTFM_PAGE_SIZE, SETLISTFM_TIMEOUT_MS, SETLISTFM_MAX_ATTEMPTS, SETLISTFM_RETRY_BACKOFF_MS, SETLISTFM_MAX_RETRY_WAIT_MS } from '../constants.js';
+import { SETLISTFM_API_BASE, SETLISTFM_REQUEST_SPACING_MS, SETLISTFM_PAGE_SIZE, SETLISTFM_TIMEOUT_MS, SETLISTFM_MAX_ATTEMPTS, SETLISTFM_RETRY_BACKOFF_MS, SETLISTFM_MAX_RETRY_WAIT_MS, SETLISTFM_LINEUP_MAX_PAGES } from '../constants.js';
 import { createLogger } from './logger.js';
 import { serviceUserAgent } from './public-origin.js';
 import { isTransientStatus, retryWaitMs } from './http-retry.js';
@@ -40,7 +40,7 @@ interface RawSetlist {
   url?: string;
   eventDate?: string;
   artist?: { name?: string; mbid?: string };
-  venue?: { name?: string; city?: { name?: string; country?: { name?: string } } };
+  venue?: { id?: string; name?: string; city?: { name?: string; country?: { name?: string } } };
   tour?: { name?: string };
   sets?: { set?: { encore?: number; song?: RawSong[] }[] };
 }
@@ -129,6 +129,7 @@ function normalizeShow(raw: RawSetlist): SetlistfmShow | null {
     url: raw.url ?? `https://www.setlist.fm/setlist/${raw.id}.html`,
     date,
     artistName: raw.artist?.name ?? '',
+    venueId: raw.venue?.id ?? null,
     venue: raw.venue?.name ?? null,
     city: raw.venue?.city?.name ?? null,
     country: raw.venue?.city?.country?.name ?? null,
@@ -217,4 +218,48 @@ export async function searchArtistShows(
 export async function getShow(setlistId: string): Promise<SetlistfmShow | null> {
   const data = await setlistfmRequest<RawSetlist>(`/setlist/${encodeURIComponent(setlistId)}`);
   return data ? normalizeShow(data) : null;
+}
+
+// recinto de cada setlist ya consultado: no cambia, y el modal del cartel lo pide
+// cada vez que se cambia de día
+const venueCache = new Map<string, string | null>();
+
+/** Id de recinto de setlist.fm de un setlist. */
+export async function venueIdOf(setlistId: string): Promise<string | null> {
+  if (venueCache.has(setlistId)) return venueCache.get(setlistId)!;
+  const show = await getShow(setlistId);
+  const venueId = show?.venueId ?? null;
+  venueCache.set(setlistId, venueId);
+  return venueId;
+}
+
+// dd-MM-yyyy, el formato de fecha que acepta la búsqueda
+const toEventDate = (iso: string) => `${iso.slice(8, 10)}-${iso.slice(5, 7)}-${iso.slice(0, 4)}`;
+
+/** El cartel de un recinto en un día: todos los setlists que setlist.fm tiene ahí
+ *  esa fecha (cabeza de cartel, teloneros o el día entero de un festival). Es la
+ *  única forma de encontrarlos: la API no modela ni teloneros ni festivales.
+ *
+ *  Por `venueId` cuando el bolo vino de setlist.fm; si no, por nombre de recinto
+ *  y ciudad, que casan por subcadena y pueden traer de más (el usuario elige). */
+export async function searchVenueShows(
+  opts: { date: string; venueId?: string | null; venueName?: string | null; cityName?: string | null },
+): Promise<SetlistfmShow[]> {
+  const params: Record<string, string> = { date: toEventDate(opts.date) };
+  if (opts.venueId) params.venueId = opts.venueId;
+  else if (opts.venueName) {
+    params.venueName = opts.venueName;
+    if (opts.cityName) params.cityName = opts.cityName;
+  } else return [];
+
+  const shows: SetlistfmShow[] = [];
+  for (let page = 1; page <= SETLISTFM_LINEUP_MAX_PAGES; page++) {
+    const data = await setlistfmRequest<RawSearchResponse>('/search/setlists', { ...params, p: String(page) });
+    const batch = (data?.setlist ?? []).map(normalizeShow).filter((s): s is SetlistfmShow => s !== null);
+    shows.push(...batch);
+    const perPage = data?.itemsPerPage || SETLISTFM_PAGE_SIZE;
+    if (!data || page * perPage >= (data.total ?? 0)) break;
+  }
+  log.debug(`cartel ${opts.venueId ?? opts.venueName} ${opts.date}: ${shows.length} actos`);
+  return shows;
 }

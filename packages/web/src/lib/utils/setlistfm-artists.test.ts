@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { classifySetlistfmBilling, acceptedSetlistfmArtists } from '@sis/shared';
+import { classifySetlistfmBilling, acceptedSetlistfmArtists, billingLead } from '@sis/shared';
 
 // Los nombres son los que devuelve de verdad /search/artists para cada uno:
 // setlist.fm tiene 30 entidades por artista y la búsqueda por nombre las mezcla
@@ -105,5 +105,18 @@ describe('acceptedSetlistfmArtists', () => {
   it('el MBID propio no descarta la gira co-cabecera', () => {
     const ok = acceptedSetlistfmArtists(ents(KENDRICK_ENTITIES), 'Kendrick Lamar', 'mb-0');
     expect(ok.map(a => a.name)).toEqual(['Kendrick Lamar', 'Kendrick Lamar & SZA']);
+  });
+});
+
+describe('billingLead', () => {
+  // el cartel real del Main Square 2026 (La Citadelle, 5 de julio)
+  it('saca a quien encabeza un cartel compartido', () => {
+    expect(billingLead('Vald, Vladimir Cauchemar & Todiefor')).toBe('Vald');
+    expect(billingLead('Kendrick Lamar & SZA')).toBe('Kendrick Lamar');
+  });
+
+  it('un nombre suelto no es un cartel', () => {
+    expect(billingLead('Balu Brigada')).toBeNull();
+    expect(billingLead('twenty one pilots')).toBeNull();
   });
 });

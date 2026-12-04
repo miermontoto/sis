@@ -1,5 +1,5 @@
 // versión snapshot (formato minecraft: YYwWWx)
-export const VERSION = '26w49n';
+export const VERSION = '26w49o';
 
 // scheme del deep link de la app android (oauth móvil): debe coincidir con el
 // intent-filter de AndroidManifest.xml y con el listener del cliente web
@@ -92,6 +92,19 @@ export const SETLISTFM_RETRY_BACKOFF_MS = 600;
 // tope de espera entre reintentos: un Retry-After largo no puede dejar el modal
 // colgado, mejor fallar rápido y que el usuario reintente
 export const SETLISTFM_MAX_RETRY_WAIT_MS = 3_000;
+
+// páginas como mucho del cartel de un recinto un día: un día de festival grande
+// pasa de las 20 actuaciones (el Main Square 2026 tuvo 14 el sábado)
+export const SETLISTFM_LINEUP_MAX_PAGES = 3;
+
+// candidatos de spotify al buscar por nombre al artista de un acto que no está en
+// la biblioteca: se acepta el primero cuyo nombre coincide, no el primero a secas
+export const CONCERT_ACT_SPOTIFY_SEARCH_LIMIT = 5;
+// el cartel comprueba en spotify los actos que no están en la biblioteca (sin
+// coincidencia exacta no se ofrecen): búsquedas en paralelo de este tamaño, y la
+// respuesta se recuerda un día, que abrir el cartel otra vez no repita ninguna
+export const CONCERT_ACT_SPOTIFY_CONCURRENCY = 4;
+export const CONCERT_ACT_SPOTIFY_CACHE_MS = 24 * 60 * 60_000;
 
 // --- last.fm ---
 

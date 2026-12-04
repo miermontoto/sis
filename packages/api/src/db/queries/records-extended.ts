@@ -12,6 +12,7 @@ import type {
 import { resolvedEntityId, entityMergeJoin, resolvedPlayJoins, albumArtistId, albumArtistName, albumNullFilter, hiddenFilter, trackArtistsFor, primaryArtistOf, artistNameOf, localPlayedAt, playDuration } from './helpers.js';
 import { periodBounds, periodForDate, topDistinctEntries, COLLECTION_ID_PREFIX } from '@sis/shared';
 import { getTopEntities } from './entity.js';
+import { concertEventKey } from './concerts.js';
 import { RECORDS_LIMIT, CHART_SIZE, AVG_YEAR_FINISH_MIN_YEARS, AVG_ALBUM_RANK_TOP, AVG_ALBUM_RANK_MIN_ALBUMS } from '../../constants.js';
 
 type Sort = RankingMetric;
@@ -456,8 +457,9 @@ export function computeMostConcerts(db: Db, userId: number, limit: number): Reco
  *  setlists importados con la canción emparejada a la librería (track_id NULL =
  *  "no la tienes", que es una respuesta válida pero no una entidad que rankear).
  *
- *  DISTINCT concert_id: un bis o un medley repiten el tema esa misma noche y aquí
- *  cuenta el bolo, no cada interpretación — igual que getTrackLiveConcerts.
+ *  DISTINCT por evento: un bis, un medley o el telonero que versiona al cabeza de
+ *  cartel repiten el tema esa misma noche y aquí cuenta el bolo, no cada
+ *  interpretación (ver concertEventKey).
  *
  *  > 1 porque un tema oído en un único concierto no es un récord: sería medio
  *  setlist empatado a 1 y ordenado al azar (misma regla que inMostPlaylists). */
@@ -465,7 +467,7 @@ export function computeMostHeardLive(db: Db, userId: number, limit: number): Rec
   const ctx = entityCtx('track', userId);
   const rows = db.all(sql`
     WITH agg AS (
-      SELECT COALESCE(mr_t.target_id, cs.track_id) AS eid, COUNT(DISTINCT cs.concert_id) AS shows
+      SELECT COALESCE(mr_t.target_id, cs.track_id) AS eid, COUNT(DISTINCT ${concertEventKey('c')}) AS shows
       FROM concert_songs cs
       JOIN concerts c ON c.id = cs.concert_id
       LEFT JOIN merge_rules mr_t ON mr_t.entity_type = 'track' AND mr_t.source_id = cs.track_id AND mr_t.user_id = ${userId}

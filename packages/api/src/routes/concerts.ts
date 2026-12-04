@@ -8,13 +8,13 @@ import type { AppVariables } from '../app.js';
 import { getDb } from '../db/connection.js';
 import { getEntityMergeGroup } from '../db/queries/merge.js';
 import { dbRead } from '../db/read-pool.js';
-import { hydrateConcerts, resolveSetlistSongs } from '../services/concerts.js';
-import { isSetlistfmConfigured, searchArtistShows, getShow, resolveAcceptedArtists } from '../services/setlistfm-client.js';
+import { hydrateConcerts, insertSetlistConcert, resolveActArtist, spotifyActArtists, actLineup, concertText as text } from '../services/concerts.js';
+import { isSetlistfmConfigured, searchArtistShows, getShow, resolveAcceptedArtists, searchVenueShows, venueIdOf } from '../services/setlistfm-client.js';
 import { createLogger } from '../services/logger.js';
 import { invalidateRecordsCacheForUser } from '../services/records-cache.js';
 import { refreshConcertCounts } from '../services/social.js';
-import { CONCERT_TEXT_MAX_CHARS, CONCERT_NOTES_MAX_CHARS } from '@sis/shared';
-import type { ConcertStats, SetlistfmShow } from '@sis/shared';
+import { billingLead, CONCERT_NOTES_MAX_CHARS } from '@sis/shared';
+import type { ConcertActArtist, ConcertLineupAct, ConcertLineupResponse, ConcertStats, SetlistfmShow } from '@sis/shared';
 
 const concerts = new Hono<{ Variables: AppVariables }>();
 const log = createLogger('concerts');
@@ -36,11 +36,49 @@ function isUniqueViolation(err: unknown): boolean {
 }
 
 const DUPLICATE_ERROR = 'ya tienes un concierto de este artista en esa fecha';
+const SAME_DAY_ERROR = 'un telonero toca el mismo día que el bolo que abre';
+const FESTIVAL_SUPPORT_ERROR = 'en un festival no hay teloneros: todos los actos van al mismo nivel';
 
-// recorta y capa un campo de texto libre; '' se guarda como NULL para que la UI
-// no tenga que distinguir vacío de ausente
-function text(value: unknown, max = CONCERT_TEXT_MAX_CHARS): string | null {
-  return typeof value === 'string' ? value.trim().slice(0, max) || null : null;
+// fila propia con lo que necesitan las validaciones de evento
+interface OwnedConcert {
+  id: number;
+  concert_date: string;
+  venue: string | null;
+  city: string | null;
+  country: string | null;
+  setlistfm_id: string | null;
+  headliner_id: number | null;
+  festival_id: number | null;
+}
+
+function ownedConcert(id: number, userId: number): OwnedConcert | undefined {
+  return getDb().all(sql`
+    SELECT id, concert_date, venue, city, country, setlistfm_id, headliner_id, festival_id
+    FROM concerts WHERE id = ${id} AND user_id = ${userId}
+  `)[0] as OwnedConcert | undefined;
+}
+
+// un concierto ya hidratado, con su cartel; null si no es del usuario
+async function concertById(userId: number, id: number) {
+  const rows = (await dbRead('getConcerts', userId, null)).filter(r => r.id === id);
+  return (await hydrateConcerts(userId, rows))[0] ?? null;
+}
+
+// tras cada mutación del log: las cifras del perfil y los records de directo
+// (mostConcerts / mostHeardLive) salen de él y no del historial, así que la
+// cache los daría por vigentes hasta la siguiente escucha (su marca de agua es
+// MAX(played_at))
+async function concertsChanged(userId: number) {
+  await refreshConcertCounts(userId);
+  invalidateRecordsCacheForUser(userId);
+}
+
+// un festival sin actos no tiene nada que enseñar: se va con su último acto
+function dropEmptyFestivals(userId: number) {
+  getDb().run(sql`
+    DELETE FROM festivals WHERE user_id = ${userId}
+      AND id NOT IN (SELECT festival_id FROM concerts WHERE user_id = ${userId} AND festival_id IS NOT NULL)
+  `);
 }
 
 // grupo de merge del artista + comprobación de que existe. Devuelve null si el
@@ -81,11 +119,9 @@ concerts.get('/', async (c) => {
 // prefijo fijo ya declaradas arriba, pero DESPUÉS de '/' para que hono no case
 // '/artist/x' ni '/setlistfm/x' contra este :id
 concerts.get('/:id{[0-9]+}', async (c) => {
-  const userId = c.get('userId');
-  const id = Number(c.req.param('id'));
-  const rows = (await dbRead('getConcerts', userId, null)).filter(r => r.id === id);
-  if (rows.length === 0) return c.json({ error: 'concert not found' }, 404);
-  return c.json((await hydrateConcerts(userId, rows))[0]);
+  const concert = await concertById(c.get('userId'), Number(c.req.param('id')));
+  if (!concert) return c.json({ error: 'concert not found' }, 404);
+  return c.json(concert);
 });
 
 // conciertos de un artista (grupo de merge resuelto): lo pide la página de
@@ -119,14 +155,8 @@ concerts.post('/', async (c) => {
       VALUES (${userId}, ${artistId}, ${date}, ${text(body.venue)}, ${text(body.city)},
               ${text(body.country)}, ${text(body.tour)}, ${text(body.notes, CONCERT_NOTES_MAX_CHARS)})
     `);
-    await refreshConcertCounts(userId);
-    // los records de directo (mostConcerts / mostHeardLive) salen del log de
-    // conciertos, no del historial: sin invalidar, la cache los daría por vigentes
-    // hasta la siguiente escucha, porque su marca de agua es MAX(played_at)
-    invalidateRecordsCacheForUser(userId);
-    const rows = await dbRead('getConcerts', userId, null);
-    const created = rows.find(r => r.id === Number(result.lastInsertRowid));
-    return c.json((await hydrateConcerts(userId, created ? [created] : []))[0] ?? null, 201);
+    await concertsChanged(userId);
+    return c.json(await concertById(userId, Number(result.lastInsertRowid)), 201);
   } catch (err) {
     if (isUniqueViolation(err)) return c.json({ error: DUPLICATE_ERROR }, 409);
     throw err;
@@ -145,11 +175,17 @@ concerts.put('/:id', async (c) => {
   }
 
   const db = getDb();
-  const existing = db.all(sql`SELECT id, concert_date FROM concerts WHERE id = ${id} AND user_id = ${userId}`)[0] as { id: number; concert_date: string } | undefined;
+  const existing = ownedConcert(id, userId);
   if (!existing) return c.json({ error: 'concert not found' }, 404);
 
   const date = typeof body.date === 'string' ? body.date : existing.concert_date;
   try {
+    // otra fecha deshace el bolo con teloneros (este acto y los que abrían para
+    // él): un telonero toca el mismo día que su cabeza de cartel. El festival se
+    // queda, que dura varios días
+    if (date !== existing.concert_date) {
+      db.run(sql`UPDATE concerts SET headliner_id = NULL WHERE user_id = ${userId} AND (id = ${id} OR headliner_id = ${id})`);
+    }
     db.run(sql`
       UPDATE concerts SET
         concert_date = ${date},
@@ -166,20 +202,20 @@ concerts.put('/:id', async (c) => {
     throw err;
   }
 
-  const rows = (await dbRead('getConcerts', userId, null)).filter(r => r.id === id);
-  return c.json((await hydrateConcerts(userId, rows))[0] ?? null);
+  return c.json(await concertById(userId, id));
 });
 
 // baja. Las canciones caen por ON DELETE CASCADE (la conexión abre con
-// foreign_keys = ON), así que no hace falta borrarlas a mano
+// foreign_keys = ON), así que no hace falta borrarlas a mano; sus teloneros se
+// quedan como bolos sueltos (SET NULL) y un festival que se quede sin actos se va
 concerts.delete('/:id', async (c) => {
   const userId = c.get('userId');
   const id = Number(c.req.param('id'));
   const db = getDb();
   const result = db.run(sql`DELETE FROM concerts WHERE id = ${id} AND user_id = ${userId}`);
   if (result.changes === 0) return c.json({ error: 'concert not found' }, 404);
-  await refreshConcertCounts(userId);
-  invalidateRecordsCacheForUser(userId);
+  dropEmptyFestivals(userId);
+  await concertsChanged(userId);
   return c.json({ success: true });
 });
 
@@ -216,9 +252,7 @@ concerts.put('/:id{[0-9]+}/songs/:position{[0-9]+}', async (c) => {
   `);
   if (result.changes === 0) return c.json({ error: 'song not found' }, 404);
   invalidateRecordsCacheForUser(userId);
-
-  const rows = (await dbRead('getConcerts', userId, null)).filter(r => r.id === id);
-  return c.json((await hydrateConcerts(userId, rows))[0]);
+  return c.json(await concertById(userId, id));
 });
 
 // --- setlist.fm ---
@@ -296,36 +330,236 @@ concerts.post('/setlistfm/:artistId', async (c) => {
   }
   if (!show) return c.json({ error: 'setlist not found' }, 404);
 
-  const resolved = await resolveSetlistSongs(group, show.songs, userId);
-  const db = getDb();
   let concertId: number;
   try {
-    concertId = db.transaction(() => {
-      const result = db.run(sql`
-        INSERT INTO concerts (user_id, artist_id, concert_date, venue, city, country, tour, setlistfm_id, setlistfm_url)
-        VALUES (${userId}, ${artistId}, ${show.date}, ${text(show.venue)}, ${text(show.city)},
-                ${text(show.country)}, ${text(show.tour)}, ${show.id}, ${show.url})
-      `);
-      const newId = Number(result.lastInsertRowid);
-      show.songs.forEach((song, i) => {
-        db.run(sql`
-          INSERT INTO concert_songs (concert_id, position, name, track_id, info, is_encore, cover_artist)
-          VALUES (${newId}, ${i}, ${song.name.slice(0, CONCERT_TEXT_MAX_CHARS)}, ${resolved[i].trackId},
-                  ${text(song.info)}, ${song.isEncore ? 1 : 0}, ${text(song.coverArtist)})
-        `);
-      });
-      return newId;
-    });
+    concertId = await insertSetlistConcert(userId, artistId, show);
   } catch (err) {
     if (isUniqueViolation(err)) return c.json({ error: DUPLICATE_ERROR }, 409);
     throw err;
   }
 
-  await refreshConcertCounts(userId);
-  invalidateRecordsCacheForUser(userId);
+  await concertsChanged(userId);
   log.info(`concierto importado de setlist.fm: ${show.artistName} ${show.date} (${show.songs.length} canciones)`);
-  const rows = (await dbRead('getConcerts', userId, group)).filter(r => r.id === concertId);
-  return c.json((await hydrateConcerts(userId, rows))[0] ?? null, 201);
+  return c.json(await concertById(userId, concertId), 201);
+});
+
+// --- cartel: teloneros y festivales ---
+//
+// Cada acto sigue siendo un concierto completo; un evento es un vínculo entre
+// ellos. Un bolo con teloneros cuelga de su cabeza de cartel (headliner_id, un
+// solo nivel) y un festival agrupa actos de uno o varios días (festival_id). Las
+// dos formas no se mezclan: en un festival todos los actos van al mismo nivel.
+
+// el cartel que setlist.fm tiene en el recinto de este bolo un día (el suyo por
+// defecto: en un festival el modal recorre los demás), más los bolos propios de
+// ese día que aún no están en el evento. No se cachea en el cliente: lleva
+// `configured`, como la búsqueda de setlists
+concerts.get('/lineup/:id{[0-9]+}', async (c) => {
+  const userId = c.get('userId');
+  const concert = ownedConcert(Number(c.req.param('id')), userId);
+  if (!concert) return c.json({ error: 'concert not found' }, 404);
+  const dateParam = c.req.query('date');
+  const date = dateParam && ISO_DATE.test(dateParam) ? dateParam : concert.concert_date;
+
+  const acts = await dbRead('getConcertActs', userId);
+  const inEvent = new Set([concert.id, ...actLineup(acts, concert.id).map(a => a.id)]);
+  const sameDay = acts.filter(a => a.concert_date === date);
+  const logged = sameDay.filter(a => !inEvent.has(a.id)).map(a => ({
+    id: a.id,
+    artistId: a.artist_id,
+    artistName: a.artist_name,
+    artistImageUrl: a.artist_image_url,
+    date: a.concert_date,
+    songsTotal: a.songs_total,
+  }));
+  const respond = (body: ConcertLineupResponse) => c.json(body);
+  if (!isSetlistfmConfigured()) return respond({ configured: false, date, logged, acts: [] });
+
+  let shows: SetlistfmShow[];
+  try {
+    const venueId = concert.setlistfm_id ? await venueIdOf(concert.setlistfm_id) : null;
+    shows = await searchVenueShows({ date, venueId, venueName: concert.venue, cityName: concert.city });
+  } catch (err) {
+    log.error(`cartel del bolo ${concert.id} (${date}) fallido:`, err);
+    return c.json({ error: 'setlist.fm no responde' }, 502);
+  }
+
+  // fuera lo ya registrado: por setlist importado o por artista ese mismo día
+  const imported = new Set(acts.map(a => a.setlistfm_id).filter(Boolean));
+  const loggedArtists = new Set(sameDay.map(a => a.artist_id));
+  const leads = new Map(shows.map(s => [s.artistName, billingLead(s.artistName)]));
+  const names = [...new Set(shows.flatMap(s => [s.artistName, leads.get(s.artistName)]).filter((n): n is string => !!n))];
+  // la query ya ordena por preferencia: se queda el primero de cada nombre
+  const library = new Map<string, ConcertActArtist>();
+  for (const a of await dbRead('getArtistsByNames', names)) {
+    const key = a.name.toLowerCase();
+    if (!library.has(key)) library.set(key, { id: a.spotify_id, name: a.name, imageUrl: a.image_url, inLibrary: true });
+  }
+  const libraryArtist = (name: string) =>
+    library.get(name.toLowerCase()) ?? library.get(leads.get(name)?.toLowerCase() ?? '') ?? null;
+
+  // lo que la biblioteca no tiene se comprueba en spotify (decisión de Juan,
+  // 2026-12-04): sin artista con ese nombre exacto no se ofrece
+  const pending = shows.filter(s => !imported.has(s.id) && !libraryArtist(s.artistName));
+  const spotify = await spotifyActArtists(userId, [...new Set(pending.map(s => s.artistName))]);
+
+  const lineup: ConcertLineupAct[] = shows
+    .filter(s => !imported.has(s.id) && spotify.get(s.artistName) !== null)
+    .map(s => ({
+      setlistId: s.id, artistName: s.artistName, songs: s.songs.length, tour: s.tour,
+      artist: libraryArtist(s.artistName) ?? spotify.get(s.artistName) ?? null,
+    }))
+    .filter(a => !(a.artist && loggedArtists.has(a.artist.id)));
+  return respond({ configured: true, date, logged, acts: lineup });
+});
+
+// añade un acto al evento de este bolo: al festival si va en uno y, si no, como
+// telonero del bolo que encabeza. Desde un setlist de setlist.fm (su artista se
+// resuelve en la biblioteca o en spotify) o, a mano, desde un artista del
+// catálogo con la fecha y el recinto de este bolo. Devuelve este bolo, con el
+// cartel ya actualizado
+concerts.post('/:id{[0-9]+}/acts', async (c) => {
+  const userId = c.get('userId');
+  const concert = ownedConcert(Number(c.req.param('id')), userId);
+  if (!concert) return c.json({ error: 'concert not found' }, 404);
+  const body = await c.req.json<{ setlistId?: unknown; artistId?: unknown }>().catch(() => null);
+  if (!body) return c.json({ error: 'invalid body' }, 400);
+
+  const link = concert.festival_id !== null
+    ? { festivalId: concert.festival_id }
+    : { headlinerId: concert.headliner_id ?? concert.id };
+
+  try {
+    if (typeof body.setlistId === 'string' && body.setlistId) {
+      if (!isSetlistfmConfigured()) return c.json({ error: 'setlist.fm no configurado' }, 503);
+      let show: SetlistfmShow | null;
+      try {
+        show = await getShow(body.setlistId);
+      } catch (err) {
+        log.error(`acto ${body.setlistId} fallido:`, err);
+        return c.json({ error: 'setlist.fm no responde' }, 502);
+      }
+      if (!show) return c.json({ error: 'setlist not found' }, 404);
+      if (link.headlinerId !== undefined && show.date !== concert.concert_date) return c.json({ error: SAME_DAY_ERROR }, 422);
+      const artistId = await resolveActArtist(userId, show.artistName);
+      if (!artistId) return c.json({ error: `no hay ningún artista "${show.artistName}" en spotify` }, 404);
+      await insertSetlistConcert(userId, artistId, show, link);
+      log.info(`acto añadido al bolo ${concert.id}: ${show.artistName} ${show.date}`);
+    } else if (typeof body.artistId === 'string' && body.artistId) {
+      if (!artistGroup(body.artistId, userId)) return c.json({ error: 'artist not found' }, 404);
+      getDb().run(sql`
+        INSERT INTO concerts (user_id, artist_id, concert_date, venue, city, country, headliner_id, festival_id)
+        VALUES (${userId}, ${body.artistId}, ${concert.concert_date}, ${concert.venue}, ${concert.city}, ${concert.country},
+                ${link.headlinerId ?? null}, ${link.festivalId ?? null})
+      `);
+    } else {
+      return c.json({ error: 'setlistId or artistId required' }, 400);
+    }
+  } catch (err) {
+    if (isUniqueViolation(err)) return c.json({ error: DUPLICATE_ERROR }, 409);
+    throw err;
+  }
+
+  await concertsChanged(userId);
+  return c.json(await concertById(userId, concert.id), 201);
+});
+
+// este acto abrió para otro bolo del mismo día (null lo suelta). Si el destino es
+// a su vez telonero, cuenta su cabeza de cartel; si es uno de los teloneros de
+// éste, se intercambian los papeles (era al revés). Los teloneros que tuviera
+// éste pasan a serlo de la nueva cabeza: todos abrieron la misma noche
+concerts.put('/:id{[0-9]+}/headliner', async (c) => {
+  const userId = c.get('userId');
+  const concert = ownedConcert(Number(c.req.param('id')), userId);
+  if (!concert) return c.json({ error: 'concert not found' }, 404);
+  const body = await c.req.json<{ headlinerId?: unknown }>().catch(() => null);
+  if (!body || (body.headlinerId !== null && typeof body.headlinerId !== 'number')) {
+    return c.json({ error: 'headlinerId must be a number or null' }, 400);
+  }
+
+  const db = getDb();
+  if (body.headlinerId === null) {
+    db.run(sql`UPDATE concerts SET headliner_id = NULL WHERE id = ${concert.id}`);
+  } else {
+    const target = ownedConcert(body.headlinerId, userId);
+    if (!target || target.id === concert.id) return c.json({ error: 'headliner not found' }, 404);
+    if (target.concert_date !== concert.concert_date) return c.json({ error: SAME_DAY_ERROR }, 422);
+    if (target.festival_id !== null || concert.festival_id !== null) return c.json({ error: FESTIVAL_SUPPORT_ERROR }, 409);
+    const root = target.headliner_id ?? target.id;
+    db.transaction(() => {
+      if (root === concert.id) {
+        // el destino abría para éste: pasa a encabezar y éste, con el resto, abre
+        db.run(sql`UPDATE concerts SET headliner_id = ${target.id} WHERE headliner_id = ${concert.id} AND id != ${target.id}`);
+        db.run(sql`UPDATE concerts SET headliner_id = NULL WHERE id = ${target.id}`);
+        db.run(sql`UPDATE concerts SET headliner_id = ${target.id} WHERE id = ${concert.id}`);
+      } else {
+        db.run(sql`UPDATE concerts SET headliner_id = ${root} WHERE headliner_id = ${concert.id}`);
+        db.run(sql`UPDATE concerts SET headliner_id = ${root} WHERE id = ${concert.id}`);
+      }
+    });
+  }
+
+  await concertsChanged(userId);
+  return c.json(await concertById(userId, concert.id));
+});
+
+// mete el bolo en un festival: uno existente (festivalId) o uno nuevo (name). Va
+// el bolo entero —cabecera y teloneros— y deja de ser un bolo con teloneros: en
+// un festival todos los actos van al mismo nivel
+concerts.put('/:id{[0-9]+}/festival', async (c) => {
+  const userId = c.get('userId');
+  const concert = ownedConcert(Number(c.req.param('id')), userId);
+  if (!concert) return c.json({ error: 'concert not found' }, 404);
+  const body = await c.req.json<{ festivalId?: unknown; name?: unknown }>().catch(() => null);
+  if (!body) return c.json({ error: 'invalid body' }, 400);
+
+  const db = getDb();
+  let festivalId: number | null = null;
+  const name = text(body.name);
+  if (typeof body.festivalId === 'number') {
+    const owned = db.all(sql`SELECT id FROM festivals WHERE id = ${body.festivalId} AND user_id = ${userId}`)[0];
+    if (!owned) return c.json({ error: 'festival not found' }, 404);
+    festivalId = body.festivalId;
+  } else if (!name) {
+    return c.json({ error: 'festivalId or name required' }, 400);
+  }
+
+  const root = concert.headliner_id ?? concert.id;
+  db.transaction(() => {
+    const fid = festivalId ?? Number(db.run(sql`INSERT INTO festivals (user_id, name) VALUES (${userId}, ${name})`).lastInsertRowid);
+    db.run(sql`
+      UPDATE concerts SET festival_id = ${fid}, headliner_id = NULL, updated_at = datetime('now')
+      WHERE user_id = ${userId} AND (id = ${root} OR headliner_id = ${root})
+    `);
+    dropEmptyFestivals(userId);
+  });
+
+  await concertsChanged(userId);
+  return c.json(await concertById(userId, concert.id));
+});
+
+// saca este acto de su festival (los demás se quedan)
+concerts.delete('/:id{[0-9]+}/festival', async (c) => {
+  const userId = c.get('userId');
+  const id = Number(c.req.param('id'));
+  const result = getDb().run(sql`UPDATE concerts SET festival_id = NULL WHERE id = ${id} AND user_id = ${userId}`);
+  if (result.changes === 0) return c.json({ error: 'concert not found' }, 404);
+  dropEmptyFestivals(userId);
+  await concertsChanged(userId);
+  return c.json(await concertById(userId, id));
+});
+
+concerts.put('/festivals/:id{[0-9]+}', async (c) => {
+  const userId = c.get('userId');
+  const id = Number(c.req.param('id'));
+  const body = await c.req.json<{ name?: unknown }>().catch(() => null);
+  const name = text(body?.name);
+  if (!name) return c.json({ error: 'name required' }, 400);
+  const result = getDb().run(sql`
+    UPDATE festivals SET name = ${name}, updated_at = datetime('now') WHERE id = ${id} AND user_id = ${userId}
+  `);
+  if (result.changes === 0) return c.json({ error: 'festival not found' }, 404);
+  return c.json({ id, name });
 });
 
 export default concerts;

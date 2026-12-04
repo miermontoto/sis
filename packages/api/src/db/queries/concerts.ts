@@ -19,6 +19,21 @@ export interface ConcertRow {
   notes: string | null;
   setlistfm_id: string | null;
   setlistfm_url: string | null;
+  headliner_id: number | null;
+  festival_id: number | null;
+}
+
+/** Fila ligera de un acto, para armar carteles sin hidratar setlists. */
+export interface ConcertActRow {
+  id: number;
+  artist_id: string;
+  artist_name: string;
+  artist_image_url: string | null;
+  concert_date: string;
+  headliner_id: number | null;
+  festival_id: number | null;
+  setlistfm_id: string | null;
+  songs_total: number;
 }
 
 export interface ConcertSongRow {
@@ -33,6 +48,19 @@ export interface ConcertSongRow {
 
 const idList = (ids: string[]) => sql.join(ids.map(id => sql`${id}`), sql`, `);
 
+/** Evento al que pertenece un acto: su festival, o el bolo que encabeza o al que
+ *  abrió. Es la unidad que cuenta como "un concierto" (decisión de Juan,
+ *  2026-12-04: Jamiroquai con Cerrone de telonero es uno, un festival es uno);
+ *  los artistas vistos siguen contando cada acto. */
+export function concertEventKey(alias = '') {
+  const col = (c: string) => sql.raw(alias ? `${alias}.${c}` : c);
+  return sql`COALESCE('f' || ${col('festival_id')}, 'c' || COALESCE(${col('headliner_id')}, ${col('id')}))`;
+}
+
+const CONCERT_COLUMNS = sql.raw(`c.id, c.artist_id, a.name as artist_name, a.image_url as artist_image_url,
+           c.concert_date, c.venue, c.city, c.country, c.tour, c.notes,
+           c.setlistfm_id, c.setlistfm_url, c.headliner_id, c.festival_id`);
+
 /** Conciertos del usuario, opcionalmente acotados a un grupo de artistas
  *  (el grupo de merge ya resuelto por el call site). Más recientes primero. */
 export function getConcerts(db: Db, userId: number, artistIds?: string[] | null): ConcertRow[] {
@@ -41,9 +69,7 @@ export function getConcerts(db: Db, userId: number, artistIds?: string[] | null)
     : sql``;
 
   return db.all(sql`
-    SELECT c.id, c.artist_id, a.name as artist_name, a.image_url as artist_image_url,
-           c.concert_date, c.venue, c.city, c.country, c.tour, c.notes,
-           c.setlistfm_id, c.setlistfm_url
+    SELECT ${CONCERT_COLUMNS}
     FROM concerts c
     JOIN artists a ON a.spotify_id = c.artist_id
     WHERE c.user_id = ${userId} ${artistFilter}
@@ -98,11 +124,13 @@ export function getConcertSongPlays(db: Db, userId: number, concertIds: number[]
   `) as { concert_id: number; position: number; plays: number }[];
 }
 
-/** Totales del registro completo para la página global. */
+/** Totales del registro completo para la página global. El total y los años
+ *  cuentan eventos (ver concertEventKey), fechados por su primer día; artistas,
+ *  recintos y países salen de los actos. */
 export function getConcertStats(db: Db, userId: number) {
   const totals = db.all(sql`
     SELECT
-      count(*) as total,
+      (SELECT count(DISTINCT ${concertEventKey()}) FROM concerts WHERE user_id = ${userId}) as total,
       count(DISTINCT artist_id) as artists,
       count(DISTINCT venue) as venues,
       count(DISTINCT city) as cities,
@@ -113,9 +141,13 @@ export function getConcertStats(db: Db, userId: number) {
   `)[0] as { total: number; artists: number; venues: number; cities: number; countries: number; first_date: string | null; last_date: string | null };
 
   const byYear = db.all(sql`
-    SELECT substr(concert_date, 1, 4) as year, count(*) as count
-    FROM concerts WHERE user_id = ${userId}
-    GROUP BY year ORDER BY year
+    WITH ev AS (
+      SELECT ${concertEventKey()} as k, min(concert_date) as d
+      FROM concerts WHERE user_id = ${userId}
+      GROUP BY 1
+    )
+    SELECT substr(d, 1, 4) as year, count(*) as count
+    FROM ev GROUP BY year ORDER BY year
   `) as { year: string; count: number }[];
 
   const topArtists = db.all(sql`
@@ -128,6 +160,42 @@ export function getConcertStats(db: Db, userId: number) {
   `) as { artist_id: string; name: string; image_url: string | null; count: number }[];
 
   return { totals, byYear, topArtists };
+}
+
+/** Todos los actos del usuario en ligero, con sus vínculos de evento: con ellos
+ *  se arman los carteles y se resuelven los del día que pide el modal. Es una
+ *  tabla de decenas de filas por usuario, así que leerla entera sale más simple
+ *  (y no más caro) que perseguir los vínculos de un lote. */
+export function getConcertActs(db: Db, userId: number): ConcertActRow[] {
+  return db.all(sql`
+    SELECT c.id, c.artist_id, a.name as artist_name, a.image_url as artist_image_url,
+           c.concert_date, c.headliner_id, c.festival_id, c.setlistfm_id,
+           (SELECT count(*) FROM concert_songs cs WHERE cs.concert_id = c.id) as songs_total
+    FROM concerts c
+    JOIN artists a ON a.spotify_id = c.artist_id
+    WHERE c.user_id = ${userId}
+    ORDER BY c.concert_date, c.id
+  `) as ConcertActRow[];
+}
+
+export function getFestivals(db: Db, userId: number): { id: number; name: string }[] {
+  return db.all(sql`SELECT id, name FROM festivals WHERE user_id = ${userId}`) as { id: number; name: string }[];
+}
+
+/** Artistas del catálogo por nombre exacto (sin distinguir mayúsculas), para
+ *  casar los actos de un cartel de setlist.fm. Por cada nombre, primero los ids
+ *  reales y luego el que más temas tiene: un homónimo sintético sin historial no
+ *  debe ganarle al artista que el usuario escucha. */
+export function getArtistsByNames(db: Db, names: string[]): { spotify_id: string; name: string; image_url: string | null }[] {
+  if (names.length === 0) return [];
+  const lowered = sql.join(names.map(n => sql`${n.toLowerCase()}`), sql`, `);
+  return db.all(sql`
+    SELECT a.spotify_id, a.name, a.image_url
+    FROM artists a
+    WHERE LOWER(a.name) IN (${lowered})
+    ORDER BY CASE WHEN a.spotify_id LIKE 'local:%' OR a.spotify_id LIKE 'import:%' THEN 1 ELSE 0 END,
+             (SELECT count(*) FROM track_artists ta WHERE ta.artist_id = a.spotify_id) DESC
+  `) as { spotify_id: string; name: string; image_url: string | null }[];
 }
 
 /** Catálogo (nombre → spotify_id) de los tracks acreditados a un grupo de
@@ -191,9 +259,7 @@ export function getImportedSetlistIds(db: Db, userId: number, artistIds: string[
 export function getTrackLiveConcerts(db: Db, userId: number, trackIds: string[]): (ConcertRow & { concert_date: string })[] {
   if (trackIds.length === 0) return [];
   return db.all(sql`
-    SELECT DISTINCT c.id, c.artist_id, a.name as artist_name, a.image_url as artist_image_url,
-           c.concert_date, c.venue, c.city, c.country, c.tour, c.notes,
-           c.setlistfm_id, c.setlistfm_url
+    SELECT DISTINCT ${CONCERT_COLUMNS}
     FROM concert_songs cs
     JOIN concerts c ON c.id = cs.concert_id
     JOIN artists a ON a.spotify_id = c.artist_id
@@ -202,10 +268,11 @@ export function getTrackLiveConcerts(db: Db, userId: number, trackIds: string[])
   `) as (ConcertRow & { concert_date: string })[];
 }
 
-/** Conteos de conciertos para la tarjeta de identidad del perfil. */
+/** Conteos de conciertos para la tarjeta de identidad del perfil: eventos y
+ *  artistas, como la página global. */
 export function getConcertCounts(db: Db, userId: number): { concerts_attended: number; artists_seen_live: number } {
   return db.all(sql`
-    SELECT count(*) as concerts_attended, count(DISTINCT artist_id) as artists_seen_live
+    SELECT count(DISTINCT ${concertEventKey()}) as concerts_attended, count(DISTINCT artist_id) as artists_seen_live
     FROM concerts WHERE user_id = ${userId}
   `)[0] as { concerts_attended: number; artists_seen_live: number };
 }

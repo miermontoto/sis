@@ -142,12 +142,13 @@ export const HISTORY_BOUND_PREFIXES = ['/stats/card/', '/stats/rankings/'];
 // hasta 24h — SWR revalidaba por detrás, pero el modal ya se había quedado con
 // la respuesta vieja. Mismo motivo por el que /lastfm y /mierid no se cachean.
 // De paso, la respuesta lleva importedIds (estado por usuario) y es un proxy en
-// vivo de una API de terceros: nada de esto se gana cacheándolo.
+// vivo de una API de terceros: nada de esto se gana cacheándolo. El cartel de un
+// bolo (/concerts/lineup/) igual: setlist.fm en vivo, `configured` y bolos propios.
 //
 // Una lista de favoritos la lee el generador para seguir editándola, y cada edición la
 // reescribe ENTERA: servida del cache, una lista tocada en otro dispositivo se pintaba
 // vieja y el siguiente click la guardaba encima de la nueva. Es una lectura de ~1ms.
-const NO_CACHE_PREFIXES = ['/concerts/setlistfm/', '/favourites/'];
+const NO_CACHE_PREFIXES = ['/concerts/setlistfm/', '/concerts/lineup/', '/favourites/'];
 
 export function isNoCache(path: string): boolean {
   return NO_CACHE_PATHS.has(path) || NO_CACHE_PREFIXES.some(prefix => path.startsWith(prefix));
@@ -173,7 +174,10 @@ export function getConfig(path: string): EndpointConfig {
 // v5: las colecciones y el detalle de álbum traen `upcoming` (álbum que aún no ha
 // salido); sin subirla, la página de una colección recién creada por el barrido se
 // pintaba como colección normal hasta revalidar.
-export const SCHEMA_VERSION = 5;
+// v6: los conciertos traen su cartel (`lineup`, `festival`, `headlinerId`) y las
+// cifras de /concerts y del perfil cuentan eventos: una respuesta cacheada pintaba
+// teloneros y festivales como bolos sueltos hasta revalidar.
+export const SCHEMA_VERSION = 6;
 
 // cap blando del cache persistente (bytes aproximados).
 export const STORAGE_SOFT_CAP = 50 * 1024 * 1024;

@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, primaryKey, index, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { sqliteTable, text, integer, primaryKey, index, uniqueIndex, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { defineSessionTable } from '@platform/auth';
 
 export const users = sqliteTable('users', {
@@ -146,6 +146,16 @@ export const albumRatings = sqliteTable('album_ratings', {
   primaryKey({ columns: [table.userId, table.albumId] }),
 ]);
 
+// festivales del usuario: agrupan actos (conciertos) de uno o varios días. Fecha
+// y recinto salen de sus actos; aquí sólo vive lo que ningún acto tiene, el nombre
+export const festivals = sqliteTable('festivals', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  userId: integer('user_id').notNull().references(() => users.id),
+  name: text('name').notNull(),
+  createdAt: text('created_at').notNull().$defaultFn(() => new Date().toISOString()),
+  updatedAt: text('updated_at').notNull().$defaultFn(() => new Date().toISOString()),
+});
+
 // conciertos asistidos por usuario. una fila por (user, artista, fecha); el
 // setlist vive en concert_songs. la lectura resuelve el grupo de merge del
 // artista, igual que las valoraciones de álbum.
@@ -161,12 +171,17 @@ export const concerts = sqliteTable('concerts', {
   notes: text('notes'),
   setlistfmId: text('setlistfm_id'),
   setlistfmUrl: text('setlistfm_url'),
+  // el bolo al que este acto abrió (mismo día); null = no es telonero
+  headlinerId: integer('headliner_id').references((): AnySQLiteColumn => concerts.id, { onDelete: 'set null' }),
+  festivalId: integer('festival_id').references(() => festivals.id, { onDelete: 'set null' }),
   createdAt: text('created_at').notNull().$defaultFn(() => new Date().toISOString()),
   updatedAt: text('updated_at').notNull().$defaultFn(() => new Date().toISOString()),
 }, (table) => [
   uniqueIndex('idx_concerts_unique').on(table.userId, table.artistId, table.concertDate),
   index('idx_concerts_user_date').on(table.userId, table.concertDate),
   index('idx_concerts_user_artist').on(table.userId, table.artistId),
+  index('idx_concerts_headliner').on(table.headlinerId),
+  index('idx_concerts_festival').on(table.festivalId),
 ]);
 
 // canciones del setlist en orden de interpretación. trackId es la resolución

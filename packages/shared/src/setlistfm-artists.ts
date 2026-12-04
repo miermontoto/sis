@@ -45,6 +45,14 @@ export function classifySetlistfmBilling(entityName: string, artistName: string)
   return lead && normalize(lead) === artist ? 'coheadline' : 'guest';
 }
 
+/** Quien encabeza un cartel compartido ("Vald, Vladimir Cauchemar & Todiefor" →
+ *  "Vald"); null si el nombre no es un cartel. Sólo es un respaldo: "Earth, Wind
+ *  & Fire" partiría igual, así que quien lo use prueba antes el nombre entero. */
+export function billingLead(entityName: string): string | null {
+  const [lead, ...rest] = entityName.split(BILLING_SPLIT);
+  return rest.length > 0 && lead?.trim() ? lead.trim() : null;
+}
+
 type AcceptedArtist = { mbid: string; name: string; billing: Exclude<SetlistfmBilling, 'guest'> };
 
 /** MBIDs que cuentan como conciertos de este artista, con su etiqueta de cartel.
