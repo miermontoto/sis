@@ -13,7 +13,7 @@ import type {
   RecentRankChangesResponse,
   ProfileResponse, CompareResponse, DirectoryResponse, FollowListResponse, FeedResponse,
   ShareLink, ShareLinkListResponse, CreateShareLinkRequest, TimeRange,
-  Concert, ConcertInput, ConcertListResponse, SetlistfmSearchResponse, ConcertLineupResponse,
+  Concert, ConcertInput, ConcertListResponse, SetlistfmSearchResponse, ConcertLineupResponse, ConcertEventInput, FestivalSummary, FestivalDetail,
   Granularity, WeekStartOption, ReportResponse,
   AlbumCollectionSummary, CollectionDetail, CollectionMember, CollectionMemberType, CollectionInput, CollectionCandidates, CollectionIndexItem,
   UpcomingLinkResult,
@@ -528,8 +528,8 @@ export const api = {
       signal,
     ),
 
-  importSetlist: (artistId: string, setlistId: string) =>
-    apiMutate<Concert>('POST', `/concerts/setlistfm/${encodeURIComponent(artistId)}`, { setlistId }),
+  importSetlist: (artistId: string, setlistId: string, event?: ConcertEventInput) =>
+    apiMutate<Concert>('POST', `/concerts/setlistfm/${encodeURIComponent(artistId)}`, { setlistId, event }),
 
   // cartel del recinto de un bolo un día (el suyo por defecto) y tus bolos de ese
   // día que aún no están en su evento
@@ -538,7 +538,7 @@ export const api = {
 
   // añade un acto al evento del bolo (su festival o, si no, como telonero) desde
   // un setlist de setlist.fm o un artista del catálogo. Devuelve el bolo
-  addConcertAct: (id: number, act: { setlistId: string } | { artistId: string }) =>
+  addConcertAct: (id: number, act: { setlistId: string } | { artistId: string; date?: string }) =>
     apiMutate<Concert>('POST', `/concerts/${id}/acts`, act),
 
   // este bolo abrió para otro del mismo día; null lo suelta
@@ -553,6 +553,14 @@ export const api = {
 
   renameFestival: (id: number, name: string) =>
     apiMutate<{ id: number; name: string }>('PUT', `/concerts/festivals/${id}`, { name }),
+
+  // los festivales del usuario, para el selector del alta, y la página de uno
+  festivals: (signal?: AbortSignal) => apiFetch<FestivalSummary[]>('/concerts/festivals', undefined, signal),
+
+  festival: (id: number, signal?: AbortSignal) => apiFetch<FestivalDetail>(`/concerts/festivals/${id}`, undefined, signal),
+
+  // deshace el festival: sus actos se quedan como bolos sueltos
+  deleteFestival: (id: number) => apiMutate<{ success: boolean }>('DELETE', `/concerts/festivals/${id}`),
 
   setAlbumRating: (albumId: string, rating: number, review: string | null) =>
     apiMutate<AlbumRating>('PUT', `/ratings/album/${encodeURIComponent(albumId)}`, { rating, review }),

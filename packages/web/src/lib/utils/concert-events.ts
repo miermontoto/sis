@@ -1,7 +1,7 @@
 // Eventos del registro de conciertos: un bolo con sus teloneros o un festival.
 // Cada acto es un concierto propio (setlist, ficha, "visto en directo"); el
 // registro los enseña agrupados y cuenta un evento como un concierto.
-import type { Concert, ConcertFestival } from '@sis/shared';
+import type { Concert, ConcertEventInput, ConcertFestival } from '@sis/shared';
 
 export interface ConcertShowEvent {
   kind: 'show';
@@ -73,4 +73,49 @@ export function shiftIsoDay(iso: string, days: number): string {
   const d = new Date(`${iso}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
+}
+
+// --- el campo "Event" del alta y la edición de un concierto ---
+
+export type EventKind = 'show' | 'support' | 'festival';
+
+/** Lo que el usuario ha elegido en el campo, completo o no. `festivalId: 'new'` =
+ *  uno nuevo con `festivalName`. */
+export interface EventChoice {
+  kind: EventKind;
+  headlinerId: number | null;
+  festivalId: number | 'new' | null;
+  festivalName: string;
+}
+
+/** La elección que describe el evento en el que ya va un concierto (o un bolo
+ *  propio, para un alta). */
+export function choiceOf(concert: Concert | null): EventChoice {
+  const base = { headlinerId: null, festivalId: null, festivalName: '' };
+  if (concert?.festival) return { ...base, kind: 'festival', festivalId: concert.festival.id };
+  if (concert?.headlinerId != null) return { ...base, kind: 'support', headlinerId: concert.headlinerId };
+  return { ...base, kind: 'show' };
+}
+
+/** El evento para la api, o null si la elección está a medias (telonero sin
+ *  cabeza de cartel, festival sin elegir o nuevo sin nombre). */
+export function eventFromChoice(choice: EventChoice): ConcertEventInput | null {
+  if (choice.kind === 'show') return { kind: 'show' };
+  if (choice.kind === 'support') return choice.headlinerId === null ? null : { kind: 'support', headlinerId: choice.headlinerId };
+  if (choice.festivalId === 'new') {
+    const name = choice.festivalName.trim();
+    return name ? { kind: 'festival', name } : null;
+  }
+  return choice.festivalId === null ? null : { kind: 'festival', festivalId: choice.festivalId };
+}
+
+/** Los bolos a los que puede abrir un acto: sin festival (allí no hay teloneros),
+ *  cabezas de cartel (un telonero cuenta por la suya) y, si se sabe, del mismo
+ *  día. Uno que abría para éste vale: es darle la vuelta a los papeles. */
+export function headlinerCandidates(concerts: Concert[], date: string | null, selfId: number | null): Concert[] {
+  return concerts.filter(c =>
+    c.id !== selfId
+    && !c.festival
+    && (c.headlinerId == null || c.headlinerId === selfId)
+    && (date === null || c.date === date));
 }

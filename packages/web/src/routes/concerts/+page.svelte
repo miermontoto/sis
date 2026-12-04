@@ -7,14 +7,13 @@
   // en modo pick: mismo debounce, mismo pool y mismas teclas que el resto).
   //
   // La lista va por EVENTOS, que es lo que cuentan las cifras: un bolo con sus
-  // teloneros debajo, o un festival con sus actos (no tiene página propia:
-  // decisión de Juan, 2026-12-04, se agrupa aquí y cada acto lo nombra en la suya).
+  // teloneros debajo, o un festival con sus actos bajo una cabecera que lleva a
+  // su página (/festival/:id).
   import { isAbortError, errorMessage } from '$lib/utils/errors';
   import { onMount } from 'svelte';
   import { api, createFetchController, type Concert, type ConcertStats } from '$lib/api';
   import { formatCalendarDate, formatCalendarDayMonth, formatNumber } from '$lib/utils/format';
   import { groupConcertEvents, eventActs, type ConcertEvent, type ConcertFestivalEvent } from '$lib/utils/concert-events';
-  import { contextMenu } from '$lib/stores/context-menu.svelte';
   import { GRID, TOOLTIP_BASE, categoryAxis, valueAxis, barSeries, tooltipPoint, type TooltipParams, type ChartClickEvent } from '$lib/utils/chart';
   import type { EChartsOption } from 'echarts';
   import type { EntityContext } from '$lib/utils/entity-context';
@@ -26,7 +25,6 @@
   import ConcertLineupModal from '$lib/components/ConcertLineupModal.svelte';
   import SearchModal from '$lib/components/SearchModal.svelte';
   import IconPlus from '$lib/icons/IconPlus.svelte';
-  import IconQueue from '$lib/icons/IconQueue.svelte';
 
   // artistas más vistos: sólo los repetidos, y no más de éstos
   const TOP_ARTISTS_LIMIT = 5;
@@ -105,12 +103,14 @@
     showLineup = true;
   }
 
-  // la cabecera de un festival abre el cartel desde su primer acto; las filas de
-  // sus actos llevan la misma entrada, que es el camino de teclado y táctil
-  function festivalMenu(ev: ConcertFestivalEvent) {
-    return (e: MouseEvent) => contextMenu.open(e, [
-      { label: 'Lineup…', icon: IconQueue, onClick: () => openLineup(ev.acts[0]) },
-    ]);
+  // sacar un acto de su evento: del festival, o deja de ser telonero
+  async function leaveEvent(concert: Concert) {
+    try {
+      await (concert.festival ? api.leaveConcertFestival(concert.id) : api.setConcertHeadliner(concert.id, null));
+      await load();
+    } catch (e) {
+      toastStore.show(errorMessage(e, 'Error updating the concert'));
+    }
   }
 
   let topArtists = $derived((stats?.topArtists ?? []).filter(a => a.count > 1).slice(0, TOP_ARTISTS_LIMIT));
@@ -264,16 +264,13 @@
           {#each group.items as ev (ev.key)}
             {#if ev.kind === 'festival'}
               <div class="concert-event">
-                <!-- el menú contextual de la cabecera es un atajo: cada fila de acto
-                     lleva la misma entrada -->
-                <!-- svelte-ignore a11y_no_static_element_interactions -->
-                <div class="concert-festival-head" oncontextmenu={festivalMenu(ev)}>
-                  <span class="concert-festival-name">{ev.festival.name}</span>
+                <div class="concert-festival-head">
+                  <a class="concert-festival-name" href="/festival/{ev.festival.id}">{ev.festival.name}</a>
                   <span class="concert-festival-meta">{festivalMeta(ev)} · {ev.acts.length} act{ev.acts.length === 1 ? '' : 's'}</span>
                 </div>
                 <div class="concert-event-acts">
                   {#each eventActs(ev) as c (c.id)}
-                    <ConcertRow concert={c} grouped="festival" onEdit={openModal} onRemove={remove} onLineup={openLineup} />
+                    <ConcertRow concert={c} grouped="festival" onEdit={openModal} onRemove={remove} onLineup={openLineup} onLeave={leaveEvent} />
                   {/each}
                 </div>
               </div>
@@ -282,7 +279,7 @@
                 <ConcertRow concert={ev.headliner} grouped="headliner" onEdit={openModal} onRemove={remove} onLineup={openLineup} />
                 <div class="concert-event-acts">
                   {#each ev.supports as c (c.id)}
-                    <ConcertRow concert={c} compact grouped="support" onEdit={openModal} onRemove={remove} onLineup={openLineup} />
+                    <ConcertRow concert={c} compact grouped="support" onEdit={openModal} onRemove={remove} onLineup={openLineup} onLeave={leaveEvent} />
                   {/each}
                 </div>
               </div>
@@ -391,6 +388,11 @@
   .concert-festival-name {
     font-size: var(--fs-md);
     font-weight: 600;
+    color: var(--text);
+    text-decoration: none;
+  }
+  .concert-festival-name:hover {
+    color: var(--accent);
   }
   .concert-festival-meta {
     font-size: var(--fs-sm);

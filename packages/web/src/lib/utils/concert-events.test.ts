@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { eventLineup, eventKeyOf } from '@sis/shared';
 import type { Concert } from '@sis/shared';
-import { groupConcertEvents, eventActs, shiftIsoDay } from './concert-events';
+import { groupConcertEvents, eventActs, shiftIsoDay, choiceOf, eventFromChoice, headlinerCandidates } from './concert-events';
 
 // los bolos reales del registro de Juan (2026-12-04): Cerrone abrió para
 // Jamiroquai; Prince 85 y Playboi Carti, para The Weeknd; twenty one pilots y
@@ -88,5 +88,36 @@ describe('shiftIsoDay', () => {
     expect(shiftIsoDay('2026-07-05', -1)).toBe('2026-07-04');
     expect(shiftIsoDay('2026-12-31', 1)).toBe('2027-01-01');
     expect(shiftIsoDay('2028-02-28', 1)).toBe('2028-02-29');
+  });
+});
+
+describe('campo Event', () => {
+  const byId = (id: number) => REGISTRY.find(c => c.id === id)!;
+
+  it('describe el evento en el que ya va cada acto', () => {
+    expect(choiceOf(byId(15))).toMatchObject({ kind: 'support', headlinerId: 1 });
+    expect(choiceOf(byId(3))).toMatchObject({ kind: 'festival', festivalId: 1 });
+    expect(choiceOf(byId(12))).toMatchObject({ kind: 'show' });
+    expect(choiceOf(null)).toMatchObject({ kind: 'show' });
+  });
+
+  it('una elección a medias no es un evento', () => {
+    const base = { headlinerId: null, festivalId: null, festivalName: '' };
+    expect(eventFromChoice({ ...base, kind: 'support' })).toBeNull();
+    expect(eventFromChoice({ ...base, kind: 'festival' })).toBeNull();
+    expect(eventFromChoice({ ...base, kind: 'festival', festivalId: 'new', festivalName: '  ' })).toBeNull();
+    expect(eventFromChoice({ ...base, kind: 'festival', festivalId: 'new', festivalName: ' Mad Cool ' })).toEqual({ kind: 'festival', name: 'Mad Cool' });
+    expect(eventFromChoice({ ...base, kind: 'festival', festivalId: 1 })).toEqual({ kind: 'festival', festivalId: 1 });
+    expect(eventFromChoice({ ...base, kind: 'support', headlinerId: 5 })).toEqual({ kind: 'support', headlinerId: 5 });
+  });
+
+  it('se abre para cabezas de cartel del mismo día, nunca dentro de un festival', () => {
+    expect(headlinerCandidates(REGISTRY, '2026-08-29', null).map(c => c.id)).toEqual([1]);
+    expect(headlinerCandidates(REGISTRY, '2026-07-05', null)).toEqual([]);
+    expect(headlinerCandidates(REGISTRY, null, null).map(c => c.id)).toEqual([1, 5, 12]);
+  });
+
+  it('una cabeza de cartel puede pasar a abrir para uno de sus teloneros', () => {
+    expect(headlinerCandidates(REGISTRY, '2025-11-06', 5).map(c => c.id)).toEqual([14]);
   });
 });

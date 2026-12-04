@@ -31,6 +31,7 @@
     onEdit,
     onRemove,
     onLineup,
+    onLeave,
   }: {
     concert: Concert;
     variant?: 'global' | 'artist';
@@ -39,7 +40,10 @@
     grouped?: 'headliner' | 'support' | 'festival';
     onEdit?: (concert: Concert) => void;
     onRemove?: (concert: Concert) => void;
+    // añadir actos a su evento: teloneros a su bolo o actos a su festival
     onLineup?: (concert: Concert) => void;
+    // sacarlo de su evento (del festival, o dejar de ser telonero)
+    onLeave?: (concert: Concert) => void;
   } = $props();
 
   const href = $derived(`/concert/${concert.id}`);
@@ -76,12 +80,17 @@
     const actions: ContextMenuAction[] = [
       { label: 'Open concert', icon: IconTicket, onClick: () => goto(href) },
     ];
+    const festival = concert.festival;
+    if (festival) actions.push({ label: 'Open festival', icon: IconTicket, onClick: () => goto(`/festival/${festival.id}`) });
     if (variant === 'global') {
       actions.push({ label: 'View artist', icon: IconArtist, onClick: () => goto(`/artist/${concert.artistId}`) });
     }
     const url = concert.setlistfmUrl;
     if (url) actions.push({ label: 'View on setlist.fm', icon: IconExternalLink, onClick: () => { window.open(url, '_blank'); } });
-    if (onLineup) actions.push({ label: 'Lineup…', icon: IconQueue, onClick: () => onLineup(concert) });
+    if (onLineup) actions.push({ label: festival ? 'Add acts to festival…' : 'Add opening act…', icon: IconQueue, onClick: () => onLineup(concert) });
+    if (onLeave && (festival || concert.headlinerId != null)) {
+      actions.push({ label: festival ? 'Remove from festival' : 'Not an opening act', icon: IconTrash, onClick: () => onLeave(concert) });
+    }
     if (onEdit) actions.push({ label: 'Edit concert', icon: IconEdit, onClick: () => onEdit(concert) });
     if (onRemove) actions.push({ label: 'Remove concert', icon: IconTrash, danger: true, onClick: () => onRemove(concert) });
     contextMenu.open(e, actions);

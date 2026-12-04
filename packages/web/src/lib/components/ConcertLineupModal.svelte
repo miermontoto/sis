@@ -1,7 +1,10 @@
 <script lang="ts">
-  // Cartel de un bolo: sus teloneros o el festival en el que tocó. Cada acto es
-  // un concierto propio (setlist, ficha, "visto en directo"); aquí sólo se
-  // vinculan. Tres fuentes, de la más barata a la más cara: tus bolos de ese día
+  // Añadir actos al evento de un bolo: sus teloneros o, si va en un festival, los
+  // actos de un día del festival (se recorren sus días). Cada acto es un concierto
+  // propio (setlist, ficha, "visto en directo"); aquí sólo se vinculan. Meter un
+  // bolo en un festival o crear uno es cosa del campo Event de su edición, y
+  // renombrarlo o borrarlo, de la página del festival. Tres fuentes, de la más
+  // barata a la más cara: tus bolos de ese día
   // (un click los vincula), lo que setlist.fm tiene en ese recinto ese día (se
   // importa con su setlist; el artista sale de la biblioteca o, por nombre
   // exacto, de spotify: sin coincidencia el servidor ni lo ofrece) y,
@@ -17,28 +20,27 @@
   let {
     show = $bindable(false),
     concert,
+    day: startDay,
     onChanged = () => {},
   }: {
     show: boolean;
+    // el bolo al que se le añaden actos; en un festival, cualquiera de sus actos
     concert: Concert;
+    // en un festival, el día en el que se abre (por defecto, el del bolo)
+    day?: string;
     // el bolo releído tras cada cambio, con su cartel nuevo
     onChanged?: (concert: Concert) => void;
   } = $props();
 
-  type Mode = 'show' | 'festival';
-
-  // un bolo que ya va en un festival es festival; si no, lo elige el usuario
-  let chosenMode = $state<Mode>('show');
-  let mode = $derived<Mode>(concert.festival ? 'festival' : chosenMode);
-  let lineupActs = $derived(concert.lineup ?? []);
+  let festival = $derived(concert.festival ?? null);
   // a quién abren los teloneros nuevos: la cabeza del bolo, aunque se abra desde un telonero
   let rootId = $derived(concert.headlinerId ?? concert.id);
-  // en modo festival no se añade nada hasta que el festival existe
-  let canAdd = $derived(mode === 'show' || !!concert.festival);
+  let headlinerName = $derived((concert.lineup ?? []).find(a => a.role === 'headliner')?.artistName ?? concert.artistName);
 
-  let festivalName = $state('');
   // día consultado en setlist.fm: el del bolo, o cualquiera del festival
   let day = $state('');
+  // lo que ya va en el evento: el bolo entero o, en un festival, ese día
+  let lineupActs = $derived((concert.lineup ?? []).filter(a => !festival || a.date === day));
   let lineup = $state<ConcertLineupResponse | null>(null);
   let loading = $state(false);
   let busy = $state(false);
@@ -65,10 +67,12 @@
   }
 
   // al abrir (o al cambiar de bolo) se arranca de cero; los cambios del propio
-  // bolo mientras está abierto no lo reinician, que el día elegido se perdería
+  // bolo mientras está abierto no lo reinician, que el día elegido se perdería.
+  // En un festival cuenta el festival, no el acto: el acto desde el que se sigue
+  // cambia si se quita el de partida
   $effect(() => {
     const open = show;
-    const id = concert.id;
+    const id = concert.festival ? -concert.festival.id : concert.id;
     untrack(() => {
       if (!open) {
         openedFor = 0;
@@ -76,57 +80,51 @@
       }
       if (openedFor === id) return;
       openedFor = id;
-      day = concert.date;
-      festivalName = concert.festival?.name ?? '';
-      chosenMode = 'show';
+      day = startDay ?? concert.date;
       lineup = null;
       loadLineup(day);
     });
   });
 
   // toda mutación relee el bolo (su cartel cambia aunque se toque otro acto) y
-  // el cartel de setlist.fm, del que sale lo recién vinculado
-  async function mutate(action: () => Promise<unknown>, fallback: string) {
+  // el cartel de setlist.fm, del que sale lo recién vinculado. `rereadId` es el
+  // acto desde el que se sigue, si el de partida deja el evento
+  async function mutate(action: () => Promise<unknown>, fallback: string, rereadId = concert.id): Promise<boolean> {
     busy = true;
     error = '';
     try {
       await action();
-      const updated = await api.concert(concert.id);
-      festivalName = updated.festival?.name ?? festivalName;
-      onChanged(updated);
+      onChanged(await api.concert(rereadId));
       await loadLineup(day);
+      return true;
     } catch (e) {
       error = errorMessage(e, fallback);
+      return false;
     } finally {
       busy = false;
     }
   }
 
-  const festivalId = () => concert.festival?.id;
-
   function linkLogged(id: number) {
-    const fid = festivalId();
+    const fid = festival?.id;
     mutate(
       () => (fid ? api.setConcertFestival(id, { festivalId: fid }) : api.setConcertHeadliner(id, rootId)),
       'Error linking the concert',
     );
   }
 
-  function remove(act: ConcertAct) {
-    mutate(
+  // en un festival, quitar el acto de partida sigue desde otro de sus actos, y
+  // quitar el último deshace el festival: no queda nada que editar
+  async function remove(act: ConcertAct) {
+    const wasFestival = !!festival;
+    const next = wasFestival && act.id === concert.id ? (concert.lineup ?? []).find(a => a.id !== act.id) : null;
+    const done = await mutate(
       () => (act.role === 'festival' ? api.leaveConcertFestival(act.id) : api.setConcertHeadliner(act.id, null)),
       'Error removing the act',
+      next?.id ?? concert.id,
     );
-  }
-
-  function saveFestival() {
-    const name = festivalName.trim();
-    const current = concert.festival;
-    if (!name || name === current?.name) return;
-    mutate(
-      () => (current ? api.renameFestival(current.id, name) : api.setConcertFestival(concert.id, { name })),
-      'Error saving the festival',
-    );
+    // el bolo releído ya no va en el festival: era su último acto
+    if (done && wasFestival && !concert.festival) close();
   }
 
   function shiftDay(delta: number) {
@@ -161,49 +159,28 @@
 {#if show}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="lu-overlay" onmousedown={(e) => { if (e.target === e.currentTarget) close(); }}>
-    <div class="lu-modal" role="dialog" aria-modal="true" aria-label="Lineup of {concert.artistName}">
+    <div class="lu-modal" role="dialog" aria-modal="true" aria-label={festival ? `Add acts to ${festival.name}` : `Opening acts for ${headlinerName}`}>
       <div class="lu-header">
-        <h3>Lineup · {concert.artistName}</h3>
+        <h3>{festival ? `Add acts · ${festival.name}` : `Opening acts · ${headlinerName}`}</h3>
         <button class="lu-close" onclick={close} aria-label="Close">&times;</button>
       </div>
 
-      {#if !concert.festival}
-        <div class="range-options">
-          <button class="range-btn" class:active={mode === 'show'} onclick={() => (chosenMode = 'show')}>Opening acts</button>
-          <button class="range-btn" class:active={mode === 'festival'} onclick={() => (chosenMode = 'festival')}>Festival</button>
+      {#if festival}
+        <div class="lu-day">
+          <button class="lu-day-btn lu-day-btn--prev" disabled={loading} onclick={() => shiftDay(-1)} aria-label="Previous day"><IconChevronRight /></button>
+          <span>{formatCalendarDate(day)}</span>
+          <button class="lu-day-btn" disabled={loading} onclick={() => shiftDay(1)} aria-label="Next day"><IconChevronRight /></button>
         </div>
-      {/if}
-
-      {#if mode === 'festival'}
-        <form class="lu-festival" onsubmit={(e) => { e.preventDefault(); saveFestival(); }}>
-          <input
-            type="text"
-            bind:value={festivalName}
-            placeholder="Festival name"
-            aria-label="Festival name"
-            maxlength="200"
-          />
-          <button
-            type="submit"
-            class="lu-btn lu-btn--primary"
-            disabled={busy || !festivalName.trim() || festivalName.trim() === concert.festival?.name}
-          >
-            {concert.festival ? 'Rename' : 'Create'}
-          </button>
-        </form>
-        {#if !concert.festival}
-          <p class="lu-hint">Name the festival to start adding the other acts you saw. {lineupActs.length > 0 ? 'Its opening acts join it too.' : ''}</p>
-        {/if}
       {/if}
 
       {#if error}<div class="lu-error">{error}</div>{/if}
 
       {#if lineupActs.length > 0}
         <section class="lu-section">
-          <h4 class="lu-label">{concert.festival ? 'In this festival' : 'In this show'}</h4>
+          <h4 class="lu-label">{festival ? 'That day' : 'In this show'}</h4>
           <div class="lu-list">
             {#each lineupActs as act (act.id)}
-              <div class="lu-item" class:lu-item--self={act.id === concert.id}>
+              <div class="lu-item" class:lu-item--self={!festival && act.id === concert.id}>
                 {#if act.artistImageUrl}
                   <img class="lu-thumb" src={act.artistImageUrl} alt="" />
                 {:else}
@@ -228,14 +205,6 @@
         </section>
       {/if}
 
-      {#if mode === 'festival'}
-        <div class="lu-day">
-          <button class="lu-day-btn lu-day-btn--prev" disabled={loading} onclick={() => shiftDay(-1)} aria-label="Previous day"><IconChevronRight /></button>
-          <span>{formatCalendarDate(day)}</span>
-          <button class="lu-day-btn" disabled={loading} onclick={() => shiftDay(1)} aria-label="Next day"><IconChevronRight /></button>
-        </div>
-      {/if}
-
       {#if loading && !lineup}
         <div class="loading"><div class="spinner"></div></div>
       {:else if lineup}
@@ -254,7 +223,7 @@
                     <div class="lu-name">{act.artistName}</div>
                     <div class="lu-meta">{songCount(act.songsTotal)}</div>
                   </div>
-                  <button class="lu-btn" disabled={busy || !canAdd} onclick={() => linkLogged(act.id)}>Add</button>
+                  <button class="lu-btn" disabled={busy} onclick={() => linkLogged(act.id)}>Add</button>
                 </div>
               {/each}
             </div>
@@ -284,7 +253,7 @@
                   </div>
                   <button
                     class="lu-btn"
-                    disabled={busy || !canAdd}
+                    disabled={busy}
                     onclick={() => mutate(() => api.addConcertAct(concert.id, { setlistId: act.setlistId }), `Error adding ${act.artistName}`)}
                   >
                     Add
@@ -296,7 +265,7 @@
         </section>
       {/if}
 
-      <button class="lu-btn lu-add-artist" disabled={busy || !canAdd} onclick={() => (showArtistPicker = true)}>
+      <button class="lu-btn lu-add-artist" disabled={busy} onclick={() => (showArtistPicker = true)}>
         Add another artist…
       </button>
     </div>
@@ -307,8 +276,8 @@
   bind:show={showArtistPicker}
   pick={{
     types: ['artist'],
-    placeholder: mode === 'festival' ? 'Who else played?' : 'Who opened?',
-    onPick: (entity) => mutate(() => api.addConcertAct(concert.id, { artistId: entity.id }), `Error adding ${entity.name}`),
+    placeholder: festival ? `Who else played on ${formatCalendarDate(day)}?` : 'Who opened?',
+    onPick: (entity) => mutate(() => api.addConcertAct(concert.id, { artistId: entity.id, date: day }), `Error adding ${entity.name}`),
   }}
 />
 
@@ -354,30 +323,6 @@
     font-size: var(--fs-xl);
     line-height: 1;
     cursor: pointer;
-  }
-
-  .lu-festival {
-    display: flex;
-    gap: 0.5rem;
-  }
-  .lu-festival input {
-    flex: 1;
-    min-width: 0;
-    background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    color: var(--text);
-    font: inherit;
-    font-size: var(--fs-md);
-    padding: 0.35rem 0.55rem;
-  }
-  /* empata con el anti-zoom de base.css y gana por orden: en táctil, el suelo sin zoom de ios */
-  @media (hover: none) {
-    .lu-festival input { font-size: var(--fs-input-touch); }
-  }
-  .lu-festival input:focus {
-    outline: none;
-    border-color: var(--accent);
   }
 
   .lu-hint {
@@ -476,15 +421,6 @@
   .lu-btn:disabled {
     opacity: 0.5;
     cursor: default;
-  }
-  .lu-btn--primary {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--on-accent);
-  }
-  .lu-btn--primary:hover:not(:disabled) {
-    color: var(--on-accent);
-    opacity: 0.85;
   }
   .lu-add-artist {
     align-self: flex-start;

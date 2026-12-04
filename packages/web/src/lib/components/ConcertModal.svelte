@@ -4,9 +4,15 @@
   // La búsqueda es la pestaña por defecto sólo si el servidor tiene credenciales;
   // si no las tiene, el modal abre directamente en manual — un buscador vacío sin
   // explicación sería el peor sitio donde dejar al usuario.
+  //
+  // En las dos vías se elige también el evento (bolo propio, telonero de otro bolo
+  // de ese día o acto de un festival). En la búsqueda, elegir a quién abrió acota
+  // la lista a los setlists de ese día.
   import { untrack } from 'svelte';
   import { errorMessage } from '$lib/utils/errors';
-  import { api, CONCERT_YEAR_OPTIONS, SETLISTFM_AUTO_PAGES, type Concert, type SetlistfmShow } from '$lib/api';
+  import { api, CONCERT_YEAR_OPTIONS, SETLISTFM_AUTO_PAGES, type Concert, type FestivalSummary, type SetlistfmShow } from '$lib/api';
+  import { choiceOf, eventFromChoice, type EventChoice } from '$lib/utils/concert-events';
+  import ConcertEventField from './ConcertEventField.svelte';
   import { searchSetlists, billedAs } from '$lib/utils/setlist-search';
   import { formatCalendarDate } from '$lib/utils/format';
   import IconTicket from '$lib/icons/IconTicket.svelte';
@@ -63,6 +69,31 @@
   // adelantado. Sin esto, dos cargas solapadas se intercalaban appends sobre la
   // misma lista y salían bolos repetidos
   let loadSeq = 0;
+
+  // evento: lo elegido, lo que había al abrir (la edición sólo lo manda si cambia)
+  // y lo que se puede elegir (tus bolos y tus festivales)
+  let choice = $state<EventChoice>(choiceOf(null));
+  let initialEvent = '';
+  let loggedConcerts = $state<Concert[]>([]);
+  let festivals = $state<FestivalSummary[]>([]);
+  let event = $derived(eventFromChoice(choice));
+  // un bolo propio es lo de siempre: en un alta no hace falta mandarlo
+  let eventToSend = $derived(
+    !event || (editing ? JSON.stringify(event) === initialEvent : event.kind === 'show') ? undefined : event,
+  );
+  // la búsqueda se acota al día del bolo al que abrió
+  let supportDate = $derived(choice.kind === 'support' ? loggedConcerts.find(c => c.id === choice.headlinerId)?.date ?? null : null);
+  let visibleShows = $derived(supportDate ? shows.filter(s => s.date === supportDate) : shows);
+
+  async function loadEventOptions() {
+    try {
+      const [list, fests] = await Promise.all([api.concerts(), api.festivals()]);
+      loggedConcerts = list.concerts;
+      festivals = fests;
+    } catch {
+      // sin la lista el campo ofrece menos, pero el alta sigue funcionando
+    }
+  }
 
   // formulario manual
   let date = $state('');
@@ -150,7 +181,7 @@
     importingId = showId;
     error = '';
     try {
-      const created = await api.importSetlist(artist.id, showId);
+      const created = await api.importSetlist(artist.id, showId, eventToSend);
       importedIds = [...importedIds, showId];
       onSaved(created);
       close();
@@ -173,6 +204,7 @@
       country: country.trim() || null,
       tour: tour.trim() || null,
       notes: notes.trim() || null,
+      event: eventToSend,
     };
     try {
       const saved = editing
@@ -201,6 +233,9 @@
     const artistId = artist.id;
     untrack(() => {
       resetForm();
+      choice = choiceOf(isEditing);
+      initialEvent = JSON.stringify(eventFromChoice(choice));
+      loadEventOptions();
       if (isEditing) {
         tab = 'manual';
         return;
@@ -214,6 +249,17 @@
     });
   });
 
+  // elegir a quién abrió en la búsqueda lleva la lista al año de ese bolo
+  $effect(() => {
+    const day = supportDate;
+    untrack(() => {
+      if (!day || !show || tab !== 'setlistfm' || !configured || year === day.slice(0, 4)) return;
+      year = day.slice(0, 4);
+      autoYear = false;
+      loadShows(true);
+    });
+  });
+
   let location = $derived((s: SetlistfmShow) => [s.venue, s.city, s.country].filter(Boolean).join(' · '));
 </script>
 
@@ -222,7 +268,8 @@
 {#if show}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="concert-overlay" onmousedown={(e) => { if (e.target === e.currentTarget) close(); }}>
-    <div class="concert-modal">
+    <!-- marcado como diálogo: así la barra nativa del iphone se oculta encima -->
+    <div class="concert-modal" role="dialog" aria-modal="true" aria-label={editing ? 'Edit concert' : 'Add concert'}>
       <div class="concert-header">
         <h3>{editing ? 'Edit concert' : 'Add concert'}</h3>
         <button class="concert-close" onclick={close} aria-label="Close">&times;</button>
@@ -252,6 +299,9 @@
       {/if}
 
       {#if tab === 'setlistfm' && !editing && configured}
+        <div class="concert-event">
+          <ConcertEventField bind:choice concerts={loggedConcerts} {festivals} date={null} />
+        </div>
         <div class="concert-filter">
           <!-- desplegable en vez de caja de texto: aplica al seleccionar, sin
                depender de que el usuario pulse Enter o saque el foco -->
@@ -268,7 +318,7 @@
             {/each}
           </select>
           <span class="concert-filter-hint">
-            {#if shows.length > 0}{shows.length} show{shows.length === 1 ? '' : 's'}{/if}
+            {#if visibleShows.length > 0}{visibleShows.length} show{visibleShows.length === 1 ? '' : 's'}{/if}
           </span>
           <!-- con un año puesto, el resto del historial queda fuera de la lista.
                "faltan conciertos" se ha reportado cuatro veces y casi siempre era
@@ -288,13 +338,15 @@
           </div>
         {:else if searching}
           <div class="concert-empty">Searching setlist.fm…</div>
-        {:else if shows.length === 0}
-          <div class="concert-empty">No setlists found for {artist.name}.</div>
+        {:else if visibleShows.length === 0}
+          <div class="concert-empty">
+            {supportDate ? `No ${artist.name} setlists on ${formatCalendarDate(supportDate)}.` : `No setlists found for ${artist.name}.`}
+          </div>
         {:else}
           <div class="concert-list">
-            {#each shows as s (s.id)}
+            {#each visibleShows as s (s.id)}
               {@const already = importedIds.includes(s.id)}
-              <button class="concert-item" disabled={already || !!importingId} onclick={() => importShow(s.id)}>
+              <button class="concert-item" disabled={already || !!importingId || !event} onclick={() => importShow(s.id)}>
                 <div class="concert-item-date">{formatCalendarDate(s.date)}</div>
                 <div class="concert-item-info">
                   <div class="concert-item-venue">{location(s) || 'Unknown venue'}</div>
@@ -330,6 +382,7 @@
             <span>Date</span>
             <DatePicker bind:value={date} label="Concert date" />
           </div>
+          <ConcertEventField bind:choice concerts={loggedConcerts} {festivals} date={date || null} selfId={editing?.id ?? null} />
           <label>
             <span>Venue</span>
             <input type="text" bind:value={venue} placeholder="Wizink Center" />
@@ -353,7 +406,7 @@
             <textarea bind:value={notes} rows="3" placeholder="Who you went with, how it was…"></textarea>
           </label>
           <div class="concert-form-actions">
-            <button type="submit" class="concert-save" disabled={saving || !date}>
+            <button type="submit" class="concert-save" disabled={saving || !date || !event}>
               {editing ? 'Save' : 'Add concert'}
             </button>
             <button type="button" class="concert-cancel" onclick={close}>Cancel</button>
@@ -598,6 +651,11 @@
   }
   .concert-pager button:hover:not(:disabled) { color: var(--text); }
   .concert-pager button:disabled { opacity: 0.4; cursor: default; }
+
+  /* el campo de evento de la búsqueda, con el relleno lateral del filtro de año */
+  .concert-event {
+    padding: 0.75rem 1.25rem 0;
+  }
 
   .concert-form {
     padding: 1rem 1.25rem 1.25rem;

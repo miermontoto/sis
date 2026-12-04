@@ -9,7 +9,9 @@
   // su menú contextual y con el botón de la fila (alcanzable con teclado).
   //
   // Si el bolo va en un evento (teloneros o festival), el hero lo nombra y el
-  // rail lista el resto del cartel; se arma desde "Lineup…" en el menú del hero.
+  // rail lista el resto del cartel. Un bolo que no va en un festival tiene siempre
+  // su sección de teloneros, con el botón para añadirlos a la vista; el festival se
+  // edita en su página, y meter el bolo en uno, desde "Edit concert".
   import { isAbortError, errorMessage } from '$lib/utils/errors';
   import { page } from '$app/stores';
   import { goto } from '$app/navigation';
@@ -132,7 +134,9 @@
     const out: MenuAction[] = [];
     const url = d.setlistfmUrl;
     if (url) out.push({ label: 'View on setlist.fm', icon: IconExternalLink, onClick: () => { window.open(url, '_blank'); } });
-    out.push({ label: 'Lineup…', icon: IconQueue, onClick: () => { showLineupModal = true; } });
+    const festival = d.festival;
+    if (festival) out.push({ label: 'Open festival', icon: IconTicket, onClick: () => goto(`/festival/${festival.id}`) });
+    else out.push({ label: 'Add opening act…', icon: IconQueue, onClick: () => { showLineupModal = true; } });
     out.push({ label: 'Edit concert', icon: IconEdit, onClick: () => { showEditModal = true; } });
     out.push({ label: 'Remove concert', icon: IconTrash, danger: true, onClick: remove });
     return out;
@@ -226,7 +230,7 @@
             <h1>{d.artistName}</h1>
             <p class="detail-subtitle">{formatCalendarDateLong(d.date)}</p>
             {#if d.festival}
-              <p class="detail-meta-line">{d.festival.name}</p>
+              <p class="detail-meta-line"><a href="/festival/{d.festival.id}" class="artist-link">{d.festival.name}</a></p>
             {:else if headliner}
               <p class="detail-meta-line">Opening for <a href="/concert/{headliner.id}" class="artist-link">{headliner.artistName}</a></p>
             {:else if supports.length > 0}
@@ -348,28 +352,41 @@
           <div class="card"><p class="concert-notes">{d.notes}</p></div>
         </section>
       {/if}
-      {#if otherActs.length > 0}
+      <!-- un bolo fuera de festival enseña siempre sus teloneros, aunque no tenga:
+           el botón de añadirlos tiene que estar a la vista, no en un menú -->
+      {#if otherActs.length > 0 || !d.festival}
         <section class="detail-section">
-          <h2 class="section-title">{d.festival ? 'Also at the festival' : 'Same night'}</h2>
-          <div class="track-list">
-            {#each otherActs as act (act.id)}
-              <TrackItem
-                compact
-                imageUrl={act.artistImageUrl}
-                imageHref="/artist/{act.artistId}"
-                imageRound
-                name={act.artistName}
-                nameHref="/concert/{act.id}"
-              >
-                {#snippet subtitle()}
-                  {act.role === 'festival' ? formatCalendarDate(act.date) : act.role === 'headliner' ? 'Headliner' : 'Opening act'}
-                {/snippet}
-                {#snippet meta()}
-                  <div class="track-time">{act.songsTotal > 0 ? `${act.songsTotal} songs` : 'no setlist'}</div>
-                {/snippet}
-              </TrackItem>
-            {/each}
+          <div class="section-header">
+            <h2 class="section-title">{d.festival ? 'Also at the festival' : headliner ? 'Same night' : 'Opening acts'}</h2>
+            {#if d.festival}
+              <a class="show-all-btn" href="/festival/{d.festival.id}">Festival</a>
+            {:else}
+              <button class="show-all-btn" onclick={() => (showLineupModal = true)}>+ Add</button>
+            {/if}
           </div>
+          {#if otherActs.length === 0}
+            <p class="lineup-empty">No opening acts logged.</p>
+          {:else}
+            <div class="track-list">
+              {#each otherActs as act (act.id)}
+                <TrackItem
+                  compact
+                  imageUrl={act.artistImageUrl}
+                  imageHref="/artist/{act.artistId}"
+                  imageRound
+                  name={act.artistName}
+                  nameHref="/concert/{act.id}"
+                >
+                  {#snippet subtitle()}
+                    {act.role === 'festival' ? formatCalendarDate(act.date) : act.role === 'headliner' ? 'Headliner' : 'Opening act'}
+                  {/snippet}
+                  {#snippet meta()}
+                    <div class="track-time">{act.songsTotal > 0 ? `${act.songsTotal} songs` : 'no setlist'}</div>
+                  {/snippet}
+                </TrackItem>
+              {/each}
+            </div>
+          {/if}
         </section>
       {/if}
       {#if otherShows.length > 0}
@@ -405,6 +422,10 @@
 {/if}
 
 <style>
+  .lineup-empty {
+    font-size: var(--fs-sm);
+    color: var(--text-muted);
+  }
   .cover-link {
     display: block;
     line-height: 0;
