@@ -4,6 +4,7 @@ import type { ChartEntry, DropoutEntry, ChartResponse, ChartHistoryResponse, Cha
 import { periodBounds } from '@sis/shared';
 import { resolvedEntityId, entityMergeJoin, userFilter, resolvedPlayJoins, axisMergedAlbum, albumNullFilter, hiddenFilter, playDuration, periodExpr, albumArtistId, albumArtistName, trackArtistsFor, artistPerTrackScores } from './helpers.js';
 import { CHART_SIZE } from '../../constants.js';
+import { closedPeriodTable, openPeriodStart, type PeriodRow } from './closed-periods.js';
 import { ChartPeaksAccumulator, peakSlices, periodYear, type ChartRankSlice, type PeakSlice, type RankSliceRow } from '../../services/chart-peaks.js';
 
 type Sort = RankingMetric;
@@ -369,21 +370,24 @@ function userPlayPeriods(db: Db, userId: number, granularity: Granularity, calen
   return periods;
 }
 
-export function getEntityChartHistory(db: Db, entityType: EntityType, entityId: string, calendar: PeriodCalendar, sort: Sort, userId: number): ChartHistoryResponse {
+export function getEntityChartHistory(db: Db, entityType: EntityType, entityId: string, calendar: PeriodCalendar, sort: Sort, userId: number, resolution = 0): ChartHistoryResponse {
   const pExpr = periodExpr('week', calendar);
   const metric = sort === 'plays' ? sql`count(*)` : sql`sum(${playDuration()})`;
   const uf = userFilter(userId);
 
   // UN escaneo de (semana, entidad) para todas las entidades; la serie de la entidad son
-  // sus filas. Antes había además una query propia para ella con un filtro COALESCE no
-  // sargable (otro escaneo completo) que agrupaba con la misma expresión
-  let allScores: { period: string; eid: string; val: number }[];
-
-  if (entityType === 'artist') {
-    // dedupe por play — evita doble count con artists co-apareciendo en un track mergeado
-    // (por track, ver artistPerTrackScores)
-    allScores = db.all(artistPerTrackScores(userId, { val: sort === 'plays' ? sql`1` : playDuration() }, { bucket: pExpr })) as { period: string; eid: string; val: number }[];
-  } else {
+  // sus filas. Las semanas cerradas se memoizan (ver closed-periods.ts) y en cada visita
+  // sólo se escanea la semana en curso: antes era el historial entero, con el CASE de la
+  // zona horaria por play, en cada ficha
+  const scan = (window: SqlChunk, open: boolean): PeriodRow[] => {
+    if (entityType === 'artist') {
+      // dedupe por play — evita doble count con artists co-apareciendo en un track mergeado
+      // (por track, ver artistPerTrackScores)
+      return db.all(sql`
+        ${artistPerTrackScores(userId, { val: sort === 'plays' ? sql`1` : playDuration() }, { bucket: pExpr, where: window, restrictPairs: open })}
+        ORDER BY 1, 2
+      `) as PeriodRow[];
+    }
     // album: agrupa con resolvedEntityId, colecciones incluidas: si el álbum es miembro
     // de una, su historial de chart es el de la colección y el suyo propio deja de
     // existir (es ella quien rankea). Con el COALESCE a pelo la página del miembro
@@ -391,51 +395,37 @@ export function getEntityChartHistory(db: Db, entityType: EntityType, entityId: 
     // (el tema canónico): sobre el tema crudo, el historial de un álbum no contaba los
     // plays de los temas mergeados en uno suyo que el chart sí le daba
     const groupCol = resolvedEntityId(entityType);
-
-    allScores = db.all(sql`
+    return db.all(sql`
       SELECT ${pExpr} as period, ${groupCol} as eid, ${metric} as val
       FROM listening_history lh
       ${resolvedPlayJoins(entityType, userId)}
-      WHERE 1=1 ${uf} ${albumNullFilter(entityType)}
+      WHERE 1=1 ${uf} ${albumNullFilter(entityType)} ${window}
       GROUP BY period, eid
       HAVING 1=1 ${hiddenFilter(entityType, userId, groupCol)}
-    `) as { period: string; eid: string; val: number }[];
-  }
+      ORDER BY period, eid
+    `) as PeriodRow[];
+  };
+  const table = closedPeriodTable(db, `week:${userId}:${entityType}:${sort}:${calendar.weekStart}:${calendar.timeZone}`, userId, resolution,
+    openPeriodStart('week', calendar), scan);
 
-  const myData = allScores
-    .filter(r => r.eid === entityId)
-    .map(r => ({ period: r.period, val: r.val }))
-    .sort((a, b) => (a.period < b.period ? -1 : a.period > b.period ? 1 : 0));
+  // primera fila de cada semana: las filas van ordenadas por periodo
+  const periodStart = new Uint32Array(table.periods.length + 1);
+  for (let i = table.length - 1; i >= 0; i--) periodStart[table.period[i]] = i;
+  periodStart[table.periods.length] = table.length;
 
-  if (myData.length === 0) {
-    return { currentRank: null, currentPeriod: '', peakRank: 0, peakPeriod: '', peakPeriods: [], timesAtPeak: 0, weeksOnChart: 0, history: [] };
-  }
-
-  const firstPeriod = myData[0].period;
-
-  const myScoreMap = new Map(myData.map(s => [s.period, s.val]));
-  const periodSet = new Set(myData.map(s => s.period));
-
-  // agrupar por periodo y calcular rank (solo periodos donde el target tiene plays)
-  const scoresByPeriod = new Map<string, { eid: string; val: number }[]>();
-  for (const row of allScores) {
-    if (!periodSet.has(row.period)) continue; // descartar periodos irrelevantes
-    if (!scoresByPeriod.has(row.period)) scoresByPeriod.set(row.period, []);
-    scoresByPeriod.get(row.period)!.push(row);
-  }
-
+  // la serie de la entidad y, en cada una de sus semanas, cuántas entidades valen más
+  const target = table.indexOf(entityId);
   const rows: { period: string; rank: number }[] = [];
-  for (const { period } of myData) {
-    const myVal = myScoreMap.get(period)!;
-    const periodScores = scoresByPeriod.get(period) ?? [];
+  let firstPeriod = '';
+  for (let i = 0; target >= 0 && i < table.length; i++) {
+    if (table.eid[i] !== target) continue;
+    const p = table.period[i];
+    const myVal = table.val[i];
+    firstPeriod ||= table.periods[p];
     let higher = 0;
-    for (const s of periodScores) {
-      if (s.val > myVal) higher++;
-    }
+    for (let j = periodStart[p]; j < periodStart[p + 1]; j++) if (table.val[j] > myVal) higher++;
     const rank = higher + 1;
-    if (rank <= CHART_SIZE) {
-      rows.push({ period, rank });
-    }
+    if (rank <= CHART_SIZE) rows.push({ period: table.periods[p], rank });
   }
 
   if (rows.length === 0) {

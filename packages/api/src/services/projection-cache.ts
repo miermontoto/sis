@@ -41,6 +41,13 @@ export function invalidateProjectionBase(userId: number) {
   }
 }
 
+/** Generación de la resolución de plays a entidades de un usuario: la llevan como
+ *  argumento las lecturas que memoizan en el worker lo ya agrupado (closed-periods.ts),
+ *  que no ven esta cache. */
+export function resolutionVersion(userId: number): number {
+  return resolutionGen.get(userId) ?? 0;
+}
+
 function getBase(userId: number, type: ProjectionEntityType, sort: RankingMetric, session: ProjectionSession & { sessionStart: string }): Promise<ProjectionScoreRow[]> {
   const key = `${userId}:${type}:${sort}`;
   // la base vale mientras no cambien la sesión, el número de plays previos (scrobble

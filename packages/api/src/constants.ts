@@ -1,5 +1,5 @@
 // versión snapshot (formato minecraft: YYwWWx)
-export const VERSION = '26w49t';
+export const VERSION = '26w49u';
 
 // scheme del deep link de la app android (oauth móvil): debe coincidir con el
 // intent-filter de AndroidManifest.xml y con el listener del cliente web
@@ -348,6 +348,12 @@ export const NOW_PLAYING_QUEUE_LIMIT = 3;
 // y cualquier cambio en el número de plays previos; el TTL cubre lo que no mueve ese
 // número, como un merge físico que reapunta track_id
 export const PROJECTION_BASE_TTL_MS = 10 * 60_000;
+
+// filas de los periodos cerrados de los historiales de ranking y de chart, memoizadas por
+// worker (db/queries/closed-periods.ts): tope de vida (lo que su huella no ve: créditos del
+// catálogo, merges físicos de artista) y de entradas por worker
+export const CLOSED_PERIODS_TTL_MS = 30 * 60_000;
+export const CLOSED_PERIODS_MEMO_MAX = 12;
 
 // --- cambios de posición recientes (/stats/recent-rank-changes) ---
 

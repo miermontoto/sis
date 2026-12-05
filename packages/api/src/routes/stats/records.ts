@@ -3,7 +3,7 @@ import { dbRead } from '../../db/read-pool.js';
 import { RECORDS_LIMIT, RECENT_CHANGES_DEFAULT_DAYS, RECENT_CHANGES_MAX_DAYS, RANKINGS_BATCH_LIMIT, ARTIST_SCOPED_RANK_MAX_ARTISTS } from '../../constants.js';
 import { getCachedRecords, getEntityAccolades, getUserSettingsForUser, computeAndCacheForUserAsync, revalidateIfStale } from '../../services/records-cache.js';
 import { getRecentRankChangesCached } from '../../services/recent-changes-cache.js';
-import { getProjectedRankings } from '../../services/projection-cache.js';
+import { getProjectedRankings, resolutionVersion } from '../../services/projection-cache.js';
 import type { EntityType, RecentRankChangesResponse } from '@sis/shared';
 import { statsRouter, parseCalendar, parseSort, parseRecordsUnique, toEntityType, requestRead } from './_shared.js';
 
@@ -47,7 +47,7 @@ records.get('/rankings/:type/:id', async (c) => {
   const entityType = c.req.param('type') as EntityType;
   const id = c.req.param('id');
   const userId = c.get('userId');
-  return c.json(await requestRead(c, 'computeRankings', entityType, id, parseSort(c), userId));
+  return c.json(await requestRead(c, 'computeRankings', entityType, id, parseSort(c), userId, resolutionVersion(userId)));
 });
 
 // ranking all-time por lotes: posición global de cada entidad listada en una vista
@@ -58,7 +58,7 @@ records.get('/rankings-batch', async (c) => {
   if (type !== 'track' && type !== 'album') return c.json({ error: 'invalid type' }, 400);
   const ids = (c.req.query('ids') ?? '').split(',').filter(Boolean).slice(0, RANKINGS_BATCH_LIMIT);
   if (ids.length === 0) return c.json({});
-  return c.json(await requestRead(c, 'computeRankingsBatch', type, ids, parseSort(c), userId));
+  return c.json(await requestRead(c, 'computeRankingsBatch', type, ids, parseSort(c), userId, resolutionVersion(userId)));
 });
 
 // posición de un tema o álbum dentro del catálogo de cada artista acreditado (la fila que
@@ -82,10 +82,10 @@ records.get('/ranking-history/:type/:id', async (c) => {
   // withRankings: posiciones + historial con cruces de un solo escaneo (RankingBadges);
   // sin él, las dos formas de siempre (apks publicados)
   if (c.req.query('withRankings') === 'true') {
-    return c.json(await requestRead(c, 'getRankingsWithHistory', entityType, id, parseSort(c), userId));
+    return c.json(await requestRead(c, 'getRankingsWithHistory', entityType, id, parseSort(c), userId, resolutionVersion(userId)));
   }
   const fn = c.req.query('crossovers') === 'true' ? 'getRankingHistoryWithCrossovers' : 'getRankingHistory';
-  return c.json(await requestRead(c, fn, entityType, id, parseSort(c), userId));
+  return c.json(await requestRead(c, fn, entityType, id, parseSort(c), userId, resolutionVersion(userId)));
 });
 
 // cambios de posición recientes: ranking actual vs hace N días, por tipo de entidad.

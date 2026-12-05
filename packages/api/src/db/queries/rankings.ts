@@ -1,125 +1,45 @@
 import { sql } from 'drizzle-orm';
 import type { Db, EntityType, Sort } from './helpers.js';
-import type { RankingHistoryPoint, RankingHistoryPointWithCrossovers, RankingsWithHistory, RecentRankChange, RecentRankChangeItem } from '@sis/shared';
-import { getRangeStart, entityGroupCol, userFilter, resolvedPlayJoins, albumNullFilter, hiddenFilter, playDuration, artistPerTrackScores } from './helpers.js';
+import type { PeriodCalendar, RankingHistoryPoint, RankingHistoryPointWithCrossovers, Rankings, RankingsWithHistory, RecentRankChange, RecentRankChangeItem } from '@sis/shared';
+import { UTC_TIME_ZONE } from '@sis/shared';
+import { getRangeStart, entityGroupCol, userFilter, resolvedPlayJoins, albumNullFilter, hiddenFilter, playDuration, artistPerTrackScores, type SqlChunk } from './helpers.js';
 import { fetchEntityMetadata } from './charts.js';
+import { closedPeriodTable, openPeriodStart, type PeriodTable } from './closed-periods.js';
 
-/** Rankings: posición de una entidad en 4 rangos fijos (week, month, thisYear, all).
- *  Optimizado: 1 scan con CASE para los 4 rangos + COUNT del target en la misma query. */
-export function computeRankings(db: Db, entityType: EntityType, entityId: string, sort: Sort, userId: number): Record<string, number | null> {
-  const uf = userFilter(userId);
-  const weekStart = getRangeStart('week')!;
-  const monthStart = getRangeStart('month')!;
-  const yearStart = getRangeStart('thisYear')!;
-
-  // artistas: un play cuenta una vez por artista aunque dos créditos de su track resuelvan
-  // al mismo target (dedup por track, ver artistPerTrackScores)
-  if (entityType === 'artist') {
-    const valExpr = sort === 'plays' ? sql`1` : playDuration();
-
-    const result = db.all(sql`
-      WITH entity_scores AS (${artistPerTrackScores(userId, {
-        val_all: valExpr,
-        val_week: sql`CASE WHEN lh.played_at >= ${weekStart} THEN ${valExpr} ELSE 0 END`,
-        val_month: sql`CASE WHEN lh.played_at >= ${monthStart} THEN ${valExpr} ELSE 0 END`,
-        val_year: sql`CASE WHEN lh.played_at >= ${yearStart} THEN ${valExpr} ELSE 0 END`,
-      })}),
-      target AS (
-        SELECT val_all, val_week, val_month, val_year FROM entity_scores WHERE eid = ${entityId}
-      )
-      SELECT
-        (SELECT val_week FROM target) as my_week,
-        (SELECT val_month FROM target) as my_month,
-        (SELECT val_year FROM target) as my_year,
-        (SELECT val_all FROM target) as my_all,
-        sum(CASE WHEN val_week > (SELECT val_week FROM target) THEN 1 ELSE 0 END) as rank_week,
-        sum(CASE WHEN val_month > (SELECT val_month FROM target) THEN 1 ELSE 0 END) as rank_month,
-        sum(CASE WHEN val_year > (SELECT val_year FROM target) THEN 1 ELSE 0 END) as rank_year,
-        sum(CASE WHEN val_all > (SELECT val_all FROM target) THEN 1 ELSE 0 END) as rank_all
-      FROM entity_scores
-    `)[0] as { my_week: number; my_month: number; my_year: number; my_all: number; rank_week: number; rank_month: number; rank_year: number; rank_all: number } | undefined;
-
-    if (!result || !result.my_all) return { week: null, month: null, thisYear: null, all: null };
-
-    return {
-      week: result.my_week > 0 ? result.rank_week + 1 : null,
-      month: result.my_month > 0 ? result.rank_month + 1 : null,
-      thisYear: result.my_year > 0 ? result.rank_year + 1 : null,
-      all: result.rank_all + 1,
-    };
-  }
-
-  // album ó track: resolvedPlayJoins maneja toda la cadena de merges
-  const groupCol = entityGroupCol(entityType);
-  const valExpr = sort === 'plays' ? sql`1` : playDuration();
-
-  const result = db.all(sql`
-    WITH entity_scores AS (
-      SELECT ${groupCol} as eid,
-             sum(${valExpr}) as val_all,
-             sum(CASE WHEN lh.played_at >= ${weekStart} THEN ${valExpr} ELSE 0 END) as val_week,
-             sum(CASE WHEN lh.played_at >= ${monthStart} THEN ${valExpr} ELSE 0 END) as val_month,
-             sum(CASE WHEN lh.played_at >= ${yearStart} THEN ${valExpr} ELSE 0 END) as val_year
-      FROM listening_history lh
-      ${resolvedPlayJoins(entityType, userId)}
-      WHERE 1=1 ${uf} ${albumNullFilter(entityType)}
-      GROUP BY eid
-      HAVING 1=1 ${hiddenFilter(entityType, userId)}
-    ),
-    target AS (
-      SELECT val_all, val_week, val_month, val_year FROM entity_scores WHERE eid = ${entityId}
-    )
-    SELECT
-      (SELECT val_week FROM target) as my_week,
-      (SELECT val_month FROM target) as my_month,
-      (SELECT val_year FROM target) as my_year,
-      (SELECT val_all FROM target) as my_all,
-      sum(CASE WHEN val_week > (SELECT val_week FROM target) THEN 1 ELSE 0 END) as rank_week,
-      sum(CASE WHEN val_month > (SELECT val_month FROM target) THEN 1 ELSE 0 END) as rank_month,
-      sum(CASE WHEN val_year > (SELECT val_year FROM target) THEN 1 ELSE 0 END) as rank_year,
-      sum(CASE WHEN val_all > (SELECT val_all FROM target) THEN 1 ELSE 0 END) as rank_all
-    FROM entity_scores
-  `)[0] as { my_week: number; my_month: number; my_year: number; my_all: number; rank_week: number; rank_month: number; rank_year: number; rank_all: number } | undefined;
-
-  if (!result || !result.my_all) return { week: null, month: null, thisYear: null, all: null };
-
-  return {
-    week: result.my_week > 0 ? result.rank_week + 1 : null,
-    month: result.my_month > 0 ? result.rank_month + 1 : null,
-    thisYear: result.my_year > 0 ? result.rank_year + 1 : null,
-    all: result.rank_all + 1,
-  };
+/** Rankings: posición de una entidad en 4 rangos fijos (week, month, thisYear, all), con
+ *  el criterio de RANK (entidades con más valor + 1, null sin valor). YTD y All salen de
+ *  las filas mensuales (memoizadas, ver closed-periods.ts); 7D y 30D, de los últimos 30
+ *  días. `resolution` = resolutionVersion del usuario (services/projection-cache.ts). */
+export function computeRankings(db: Db, entityType: EntityType, entityId: string, sort: Sort, userId: number, resolution = 0): Rankings {
+  return rankingsOf(db, entityType, entityId, sort, userId, monthlyTable(db, entityType, sort, userId, resolution));
 }
 
-/** Ranking all-time de un lote de tracks/albums en una sola pasada: mismo criterio
- *  de empates que computeRankings (RANK comparte posición) pero solo rango 'all'.
- *  Agrupa por el mismo resolvedEntityId que las queries de listado, así que las keys
- *  coinciden con los ids canónicos que ya tiene el frontend. Entidades sin plays o
- *  más allá del top-200 (DEFAULT_RANK_LIMITS.all) no aparecen en el resultado. */
-export function computeRankingsBatch(db: Db, entityType: 'track' | 'album', entityIds: string[], sort: Sort, userId: number): Record<string, number> {
+/** Ranking all-time de un lote de tracks/albums: mismo criterio de empates que
+ *  computeRankings (RANK comparte posición) pero solo rango 'all'. Agrupa por el mismo
+ *  resolvedEntityId que las queries de listado, así que las keys coinciden con los ids
+ *  canónicos que ya tiene el frontend. Entidades sin plays o más allá del top-200
+ *  (DEFAULT_RANK_LIMITS.all) no aparecen en el resultado. */
+export function computeRankingsBatch(db: Db, entityType: 'track' | 'album', entityIds: string[], sort: Sort, userId: number, resolution = 0): Record<string, number> {
   if (entityIds.length === 0) return {};
-
-  const uf = userFilter(userId);
-  const groupCol = entityGroupCol(entityType);
-  const valExpr = sort === 'plays' ? sql`1` : playDuration();
-  const idList = sql.join(entityIds.map(id => sql`${id}`), sql`, `);
-
-  const rows = db.all(sql`
-    WITH entity_scores AS (
-      SELECT ${groupCol} as eid, sum(${valExpr}) as val
-      FROM listening_history lh
-      ${resolvedPlayJoins(entityType, userId)}
-      WHERE 1=1 ${uf} ${albumNullFilter(entityType)}
-      GROUP BY eid
-      HAVING 1=1 ${hiddenFilter(entityType, userId)}
-    ),
-    ranked AS (
-      SELECT eid, RANK() OVER (ORDER BY val DESC) as rnk FROM entity_scores
-    )
-    SELECT eid, rnk FROM ranked WHERE eid IN (${idList}) AND rnk <= ${DEFAULT_RANK_LIMITS.all}
-  `) as { eid: string; rnk: number }[];
-
-  return Object.fromEntries(rows.map(r => [r.eid, r.rnk]));
+  const table = monthlyTable(db, entityType, sort, userId, resolution);
+  const { all } = entityTotals(table);
+  const ascending = Float64Array.from(all).sort();
+  // cuántos valen más que `v`: búsqueda binaria del primero mayor
+  const higherThan = (v: number) => {
+    let lo = 0;
+    let hi = ascending.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (ascending[mid] <= v) lo = mid + 1;
+      else hi = mid;
+    }
+    return ascending.length - lo;
+  };
+  return Object.fromEntries(entityIds.flatMap(id => {
+    const e = table.indexOf(id);
+    const rank = e < 0 ? Infinity : higherThan(all[e]) + 1;
+    return rank <= DEFAULT_RANK_LIMITS.all ? [[id, rank]] : [];
+  }));
 }
 
 export interface ProjectionTarget {
@@ -388,119 +308,158 @@ export function computeProjectedRankings(
   return results.get(entityId) ?? { thisYear: nil, all: nil };
 }
 
-/** Historial de ranking: posición acumulada de una entidad mes a mes.
- *  Optimizado: acumula mes a mes y calcula rank con COUNT. */
 type MonthlyRow = { period: string; eid: string; val: number };
 
-/** Valor de cada entidad por mes (UTC), todo el historial: la base de los historiales de
- *  ranking y de las posiciones YTD/All de getRankingsWithHistory. */
-function monthlyEntityRows(db: Db, entityType: EntityType, sort: Sort, userId: number): MonthlyRow[] {
-  const uf = userFilter(userId);
-  let rows: MonthlyRow[];
-
+/** Valor de cada entidad por mes (UTC) de los plays de `window`, ordenado por (mes,
+ *  entidad): la base de los historiales de ranking y de las posiciones YTD/All. Ese orden
+ *  es el que da el GROUP BY y del que dependen los empates de los cruces. */
+function monthlyEntityRows(db: Db, entityType: EntityType, sort: Sort, userId: number, window: SqlChunk, open: boolean): MonthlyRow[] {
   if (entityType === 'artist') {
-    // orden explícito (periodo, entidad): es el que daba el GROUP BY y del que dependen
-    // los empates de los crossovers
-    rows = db.all(sql`
-      ${artistPerTrackScores(userId, { val: sort === 'plays' ? sql`1` : playDuration() }, { bucket: sql`strftime('%Y-%m', lh.played_at)` })}
+    return db.all(sql`
+      ${artistPerTrackScores(userId, { val: sort === 'plays' ? sql`1` : playDuration() }, { bucket: sql`strftime('%Y-%m', lh.played_at)`, where: window, restrictPairs: open })}
       ORDER BY 1, 2
-    `) as { period: string; eid: string; val: number }[];
-  } else {
-    const groupCol = entityGroupCol(entityType);
-    const metricCol = sort === 'plays' ? sql`count(*)` : sql`sum(${playDuration()})`;
-
-    rows = db.all(sql`
-      SELECT strftime('%Y-%m', lh.played_at) as period,
-             ${groupCol} as eid,
-             ${metricCol} as val
-      FROM listening_history lh
-      ${resolvedPlayJoins(entityType, userId)}
-      WHERE 1=1 ${uf} ${albumNullFilter(entityType)}
-      GROUP BY period, eid
-      HAVING 1=1 ${hiddenFilter(entityType, userId)}
-      ORDER BY period
-    `) as { period: string; eid: string; val: number }[];
+    `) as MonthlyRow[];
   }
-
-  return rows;
+  const metricCol = sort === 'plays' ? sql`count(*)` : sql`sum(${playDuration()})`;
+  return db.all(sql`
+    SELECT strftime('%Y-%m', lh.played_at) as period,
+           ${entityGroupCol(entityType)} as eid,
+           ${metricCol} as val
+    FROM listening_history lh
+    ${resolvedPlayJoins(entityType, userId)}
+    WHERE 1=1 ${userFilter(userId)} ${albumNullFilter(entityType)} ${window}
+    GROUP BY period, eid
+    HAVING 1=1 ${hiddenFilter(entityType, userId)}
+    ORDER BY period, eid
+  `) as MonthlyRow[];
 }
 
-export function getRankingHistory(db: Db, entityType: EntityType, entityId: string, sort: Sort, userId: number): RankingHistoryPoint[] {
-  const rows = monthlyEntityRows(db, entityType, sort, userId);
+// meses UTC, como el inicio de año de getRangeStart
+const UTC_MONTHS: PeriodCalendar = { weekStart: 'monday', timeZone: UTC_TIME_ZONE };
 
-  if (rows.length === 0) return [];
+/** Las filas mensuales de todo el historial: las de los meses cerrados memoizadas y las
+ *  del mes en curso escaneadas (ver closed-periods.ts). */
+function monthlyTable(db: Db, entityType: EntityType, sort: Sort, userId: number, resolution: number): PeriodTable {
+  return closedPeriodTable(db, `month:${userId}:${entityType}:${sort}`, userId, resolution, openPeriodStart('month', UTC_MONTHS),
+    (window, open) => monthlyEntityRows(db, entityType, sort, userId, window, open));
+}
 
-  const cumulative = new Map<string, number>();
-  const periods = [...new Set(rows.map(r => r.period))].sort();
+/** Total y YTD de cada entidad (por índice de la tabla). */
+function entityTotals(t: PeriodTable): { all: Float64Array; ytd: Float64Array } {
+  const yearKey = getRangeStart('thisYear')!.slice(0, 7);
+  const yearFrom = t.periods.findIndex(p => p >= yearKey);
+  const all = new Float64Array(t.eids.length);
+  const ytd = new Float64Array(t.eids.length);
+  t.eid.forEach((e, i) => {
+    all[e] += t.val[i];
+    if (yearFrom >= 0 && t.period[i] >= yearFrom) ytd[e] += t.val[i];
+  });
+  return { all, ytd };
+}
 
-  const result: RankingHistoryPoint[] = [];
-  let rowIdx = 0;
+// posición = cuántas entidades valen más + 1; sin valor propio, sin posición
+function rankIn(values: Iterable<number>, own: number): number | null {
+  if (!(own > 0)) return null;
+  let higher = 0;
+  for (const v of values) if (v > own) higher++;
+  return higher + 1;
+}
 
-  for (const period of periods) {
-    while (rowIdx < rows.length && rows[rowIdx].period === period) {
-      const r = rows[rowIdx];
-      cumulative.set(r.eid, (cumulative.get(r.eid) || 0) + r.val);
-      rowIdx++;
+// 7D y 30D son ventanas rodantes: una query acotada a los últimos 30 días
+function rankingsOf(db: Db, entityType: EntityType, entityId: string, sort: Sort, userId: number, table: PeriodTable): Rankings {
+  const e = table.indexOf(entityId);
+  const { all, ytd } = entityTotals(table);
+  if (e < 0 || !all[e]) return { week: null, month: null, thisYear: null, all: null };
+
+  const weekStart = getRangeStart('week')!;
+  const monthStart = getRangeStart('month')!;
+  const valExpr = sort === 'plays' ? sql`1` : playDuration();
+  const inWeek = sql`CASE WHEN lh.played_at >= ${weekStart} THEN ${valExpr} ELSE 0 END`;
+  const recent = (entityType === 'artist'
+    ? db.all(artistPerTrackScores(userId, { val_week: inWeek, val_month: valExpr }, { where: sql`AND lh.played_at >= ${monthStart}`, restrictPairs: true }))
+    : db.all(sql`
+        SELECT ${entityGroupCol(entityType)} as eid, sum(${inWeek}) as val_week, sum(${valExpr}) as val_month
+        FROM listening_history lh
+        ${resolvedPlayJoins(entityType, userId)}
+        WHERE 1=1 ${userFilter(userId)} ${albumNullFilter(entityType)} AND lh.played_at >= ${monthStart}
+        GROUP BY eid
+        HAVING 1=1 ${hiddenFilter(entityType, userId)}
+      `)) as { eid: string; val_week: number | null; val_month: number | null }[];
+  const week = new Map(recent.map(r => [r.eid, r.val_week ?? 0]));
+  const month = new Map(recent.map(r => [r.eid, r.val_month ?? 0]));
+
+  return {
+    week: rankIn(week.values(), week.get(entityId) ?? 0),
+    month: rankIn(month.values(), month.get(entityId) ?? 0),
+    thisYear: rankIn(ytd, ytd[e]),
+    all: rankIn(all, all[e]),
+  };
+}
+
+/** Recorre los meses acumulando y llama a `visit` en cada uno en que la entidad ya tiene
+ *  valor. Las entidades vistas son los índices [0, seen): se asignan en orden de primera
+ *  aparición, así que recorrerlos es recorrer el Map acumulado en su orden de inserción.
+ *  `delta` es lo que cada entidad sumó en ese mes. */
+function walkCumulative(t: PeriodTable, target: number, visit: (period: string, myVal: number, seen: number, cumulative: Float64Array, delta: Float64Array) => void) {
+  if (target < 0) return;
+  const cumulative = new Float64Array(t.eids.length);
+  const delta = new Float64Array(t.eids.length);
+  let seen = 0;
+  let i = 0;
+  for (let p = 0; p < t.periods.length; p++) {
+    const start = i;
+    for (; i < t.length && t.period[i] === p; i++) {
+      const e = t.eid[i];
+      delta[e] += t.val[i];
+      cumulative[e] += t.val[i];
+      if (e >= seen) seen = e + 1;
     }
-
-    const myVal = cumulative.get(entityId);
-    if (myVal == null) continue;
-
-    let higher = 0;
-    for (const [, val] of cumulative) {
-      if (val > myVal) higher++;
-    }
-    result.push({ period, rank: higher + 1 });
+    if (target < seen) visit(t.periods[p], cumulative[target], seen, cumulative, delta);
+    for (let j = start; j < i; j++) delta[t.eid[j]] = 0;
   }
+}
 
+/** Historial de ranking: posición acumulada de una entidad mes a mes. */
+export function getRankingHistory(db: Db, entityType: EntityType, entityId: string, sort: Sort, userId: number, resolution = 0): RankingHistoryPoint[] {
+  const table = monthlyTable(db, entityType, sort, userId, resolution);
+  const result: RankingHistoryPoint[] = [];
+  walkCumulative(table, table.indexOf(entityId), (period, myVal, seen, cumulative) => {
+    let higher = 0;
+    for (let e = 0; e < seen; e++) if (cumulative[e] > myVal) higher++;
+    result.push({ period, rank: higher + 1 });
+  });
   return result;
 }
 
 const CROSSOVER_LIMIT = 10;
 
-export function getRankingHistoryWithCrossovers(db: Db, entityType: EntityType, entityId: string, sort: Sort, userId: number): RankingHistoryPointWithCrossovers[] {
-  return crossoverHistory(db, entityType, entityId, userId, monthlyEntityRows(db, entityType, sort, userId));
+export function getRankingHistoryWithCrossovers(db: Db, entityType: EntityType, entityId: string, sort: Sort, userId: number, resolution = 0): RankingHistoryPointWithCrossovers[] {
+  return crossoverHistory(db, entityType, entityId, userId, monthlyTable(db, entityType, sort, userId, resolution));
 }
 
 // historial acumulado mes a mes con los cruces de cada mes, sobre las filas mensuales
-function crossoverHistory(db: Db, entityType: EntityType, entityId: string, userId: number, rows: MonthlyRow[]): RankingHistoryPointWithCrossovers[] {
-
-  if (rows.length === 0) return [];
-
-  const cumulative = new Map<string, number>();
-  const periods = [...new Set(rows.map(r => r.period))].sort();
-
+function crossoverHistory(db: Db, entityType: EntityType, entityId: string, userId: number, table: PeriodTable): RankingHistoryPointWithCrossovers[] {
+  const target = table.indexOf(entityId);
   const result: RankingHistoryPointWithCrossovers[] = [];
   const crossoverEids = new Set<string>();
-  let rowIdx = 0;
   let prevMyVal: number | undefined;
 
-  for (const period of periods) {
-    const periodDelta = new Map<string, number>();
-    while (rowIdx < rows.length && rows[rowIdx].period === period) {
-      const r = rows[rowIdx];
-      periodDelta.set(r.eid, (periodDelta.get(r.eid) || 0) + r.val);
-      cumulative.set(r.eid, (cumulative.get(r.eid) || 0) + r.val);
-      rowIdx++;
-    }
-
-    const myVal = cumulative.get(entityId);
-    if (myVal == null) continue;
-
+  walkCumulative(table, target, (period, myVal, seen, cumulative, delta) => {
     let higher = 0;
     const surpassedByIds: { eid: string; val: number }[] = [];
     const surpassedIds: { eid: string; val: number }[] = [];
 
-    for (const [eid, val] of cumulative) {
+    for (let e = 0; e < seen; e++) {
+      const val = cumulative[e];
       if (val > myVal) higher++;
 
-      if (eid === entityId || prevMyVal == null) continue;
+      if (e === target || prevMyVal == null) continue;
 
-      const prevVal = val - (periodDelta.get(eid) || 0);
+      const prevVal = val - delta[e];
       // entity was at or below target, now above → surpassed us
-      if (prevVal <= prevMyVal && val > myVal) surpassedByIds.push({ eid, val });
+      if (prevVal <= prevMyVal && val > myVal) surpassedByIds.push({ eid: table.eids[e], val });
       // entity was at or above target, now below → we surpassed them
-      if (prevVal >= prevMyVal && val < myVal) surpassedIds.push({ eid, val });
+      if (prevVal >= prevMyVal && val < myVal) surpassedIds.push({ eid: table.eids[e], val });
     }
 
     const rank = higher + 1;
@@ -525,7 +484,7 @@ function crossoverHistory(db: Db, entityType: EntityType, entityId: string, user
 
     result.push(point);
     prevMyVal = myVal;
-  }
+  });
 
   // batch-resolve metadata for all crossover entities
   if (crossoverEids.size > 0) {
@@ -546,56 +505,13 @@ function crossoverHistory(db: Db, entityType: EntityType, entityId: string, user
   return result;
 }
 
-/** Posiciones (7D, 30D, YTD, All) e historial mensual con cruces de UNA entidad, en un
- *  solo escaneo del historial: RankingBadges pedía /rankings y /ranking-history por
- *  separado y cada uno recorría el historial entero. YTD y All salen de las mismas filas
- *  mensuales (los meses son UTC, igual que el inicio de año de getRangeStart); 7D y 30D
- *  son ventanas rodantes y salen de una query acotada a los últimos 30 días. Mismos
- *  valores que computeRankings: posición = entidades con más valor + 1, null sin valor. */
-export function getRankingsWithHistory(db: Db, entityType: EntityType, entityId: string, sort: Sort, userId: number): RankingsWithHistory {
-  const rows = monthlyEntityRows(db, entityType, sort, userId);
-  const history = crossoverHistory(db, entityType, entityId, userId, rows);
-
-  const yearKey = getRangeStart('thisYear')!.slice(0, 7);
-  const total = new Map<string, number>();
-  const ytd = new Map<string, number>();
-  for (const r of rows) {
-    total.set(r.eid, (total.get(r.eid) ?? 0) + r.val);
-    if (r.period >= yearKey) ytd.set(r.eid, (ytd.get(r.eid) ?? 0) + r.val);
-  }
-
-  const weekStart = getRangeStart('week')!;
-  const monthStart = getRangeStart('month')!;
-  const valExpr = sort === 'plays' ? sql`1` : playDuration();
-  const inWeek = sql`CASE WHEN lh.played_at >= ${weekStart} THEN ${valExpr} ELSE 0 END`;
-  const recent = (entityType === 'artist'
-    ? db.all(artistPerTrackScores(userId, { val_week: inWeek, val_month: valExpr }, { where: sql`AND lh.played_at >= ${monthStart}`, restrictPairs: true }))
-    : db.all(sql`
-        SELECT ${entityGroupCol(entityType)} as eid, sum(${inWeek}) as val_week, sum(${valExpr}) as val_month
-        FROM listening_history lh
-        ${resolvedPlayJoins(entityType, userId)}
-        WHERE 1=1 ${userFilter(userId)} ${albumNullFilter(entityType)} AND lh.played_at >= ${monthStart}
-        GROUP BY eid
-        HAVING 1=1 ${hiddenFilter(entityType, userId)}
-      `)) as { eid: string; val_week: number | null; val_month: number | null }[];
-  const week = new Map(recent.map(r => [r.eid, r.val_week ?? 0]));
-  const month = new Map(recent.map(r => [r.eid, r.val_month ?? 0]));
-
-  // posición = cuántas entidades valen más + 1; sin valor propio, sin posición
-  const rankIn = (values: Map<string, number>): number | null => {
-    const mine = values.get(entityId) ?? 0;
-    if (!(mine > 0)) return null;
-    let higher = 0;
-    for (const v of values.values()) if (v > mine) higher++;
-    return higher + 1;
-  };
-
-  const all = total.get(entityId) ?? 0;
-  if (!all) return { rankings: { week: null, month: null, thisYear: null, all: null }, history };
-  let higherAll = 0;
-  for (const v of total.values()) if (v > all) higherAll++;
+/** Posiciones (7D, 30D, YTD, All) e historial mensual con cruces de UNA entidad sobre las
+ *  mismas filas mensuales: RankingBadges pedía /rankings y /ranking-history por separado y
+ *  cada uno recorría el historial entero. */
+export function getRankingsWithHistory(db: Db, entityType: EntityType, entityId: string, sort: Sort, userId: number, resolution = 0): RankingsWithHistory {
+  const table = monthlyTable(db, entityType, sort, userId, resolution);
   return {
-    rankings: { week: rankIn(week), month: rankIn(month), thisYear: rankIn(ytd), all: higherAll + 1 },
-    history,
+    rankings: rankingsOf(db, entityType, entityId, sort, userId, table),
+    history: crossoverHistory(db, entityType, entityId, userId, table),
   };
 }
