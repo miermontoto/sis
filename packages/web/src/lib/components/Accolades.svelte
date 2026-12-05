@@ -258,16 +258,15 @@
               {#if span}
                 <li>
                   <!-- una línea, como las de records: el tipo ya lo dice la página y "Your
-                       favourites" la sección, así que el rótulo es el periodo y su lectura; el
-                       valor, el tamaño de la lista o su puesto por escucha si se pidió -->
+                       favourites" la sección, así que el rótulo es sólo el periodo; la lectura
+                       (released/played) y el tamaño de la lista quedan en el title -->
                   <a
                     class="popover-row popover-row--link"
                     href={favouritesHref(entityType, p.basis, p.span)}
                     title={[favouritesTitle(entityType, span), p.basis === 'released' ? 'by release' : 'by listening date', `${p.rank} of ${p.total}`, defaultRankLabel(p.defaultRank)].filter(Boolean).join(' · ')}
                   >
                     <span class="popover-medal" class:popover-medal--text={p.rank > 3}>{accoladeMedal(p.rank)}</span>
-                    <span class="popover-label fav-label">{spanLabel(span)} · {p.basis === 'released' ? 'released' : 'played'}</span>
-                    <span class="popover-value">{p.defaultRank !== undefined ? defaultRankLabel(p.defaultRank) : `of ${p.total}`}</span>
+                    <span class="popover-label fav-label">{spanLabel(span)}</span>
                   </a>
                 </li>
               {/if}
