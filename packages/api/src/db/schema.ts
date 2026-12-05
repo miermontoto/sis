@@ -530,3 +530,15 @@ export const singleFolds = sqliteTable('single_folds', {
 }, (table) => [
   primaryKey({ columns: [table.userId, table.singleId] }),
 ]);
+
+// último horneado de records por usuario (services/records-cache.ts): sobrevive al deploy
+// y se sirve, marcado como provisional, mientras se rehornea
+export const recordsCache = sqliteTable('records_cache', {
+  userId: integer('user_id').primaryKey().references(() => users.id),
+  cacheKey: text('cache_key').notNull(),
+  dataTs: text('data_ts'),
+  version: text('version').notNull(),
+  stale: integer('stale').notNull().default(0),
+  payload: text('payload').notNull(),
+  bakedAt: text('baked_at').notNull(),
+});

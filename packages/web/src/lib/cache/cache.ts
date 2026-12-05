@@ -132,10 +132,15 @@ export async function fetchAndStore<T>(
   }
 }
 
+// el servidor marca `stale` lo que sirve mientras lo recalcula (records y accolades tras un
+// deploy o una mutación): se entrega al caller pero no se guarda, o la cache lo daría por
+// bueno su ttl entero (una hora en los accolades)
+const isProvisional = (data: unknown) => (data as { stale?: unknown } | null)?.stale === true;
+
 async function writeBoth(cacheKey: string, data: unknown, deps: CacheDeps, gen: number): Promise<void> {
   // la respuesta salió antes de la última invalidación: escribirla resucitaría
   // el estado pre-mutación que se acaba de purgar
-  if (gen !== epoch) return;
+  if (gen !== epoch || isProvisional(data)) return;
   const ts = Date.now();
   deps.l1.set(cacheKey, { data, ts });
   const size = store.estimateSize(data);

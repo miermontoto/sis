@@ -14,6 +14,9 @@ import type { RankingMetric } from './settings.js';
 export interface AccoladesResponse {
   metric: RankingMetric;
   accolades: Accolade[];
+  /** sale de un horneado provisional (invalidado o de otra versión) mientras se
+   *  rehornea: el cliente la pinta pero no la guarda en su cache */
+  stale?: boolean;
 }
 
 // tipo de accolade → lista de RecordsResponse en la que aparece. La API recorre

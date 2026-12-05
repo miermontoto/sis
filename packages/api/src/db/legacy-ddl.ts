@@ -741,6 +741,22 @@ export function applyLegacyDdl(sqlite: Database.Database): void {
   } catch {}
   try { sqlite.exec('CREATE INDEX IF NOT EXISTS idx_track_album_overrides_album ON track_album_overrides(user_id, album_id)'); } catch {}
 
+  // el último horneado de records de cada usuario (services/records-cache.ts), para que
+  // un deploy no deje la cache fría: cada arranque obligaba a esperar ~35s al primer
+  // accolade. `stale` = invalidado (o de otra versión del código): se sirve igual
+  // mientras se rehornea
+  try {
+    sqlite.exec(`CREATE TABLE IF NOT EXISTS records_cache (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id),
+      cache_key TEXT NOT NULL,
+      data_ts TEXT,
+      version TEXT NOT NULL,
+      stale INTEGER NOT NULL DEFAULT 0,
+      payload TEXT NOT NULL,
+      baked_at TEXT NOT NULL
+    )`);
+  } catch {}
+
   applyCatalogVersionTriggers(sqlite);
 }
 

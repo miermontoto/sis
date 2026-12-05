@@ -1,7 +1,7 @@
 import { getDb } from '../../db/connection.js';
 import { dbRead } from '../../db/read-pool.js';
 import { RECORDS_LIMIT, RECENT_CHANGES_DEFAULT_DAYS, RECENT_CHANGES_MAX_DAYS, RANKINGS_BATCH_LIMIT, ARTIST_SCOPED_RANK_MAX_ARTISTS } from '../../constants.js';
-import { getCachedRecords, getEntityAccolades, getUserSettingsForUser, computeAndCacheForUserAsync } from '../../services/records-cache.js';
+import { getCachedRecords, getEntityAccolades, getUserSettingsForUser, computeAndCacheForUserAsync, revalidateIfStale } from '../../services/records-cache.js';
 import { getRecentRankChangesCached } from '../../services/recent-changes-cache.js';
 import { getProjectedRankings } from '../../services/projection-cache.js';
 import type { EntityType, RecentRankChangesResponse } from '@sis/shared';
@@ -19,7 +19,10 @@ records.get('/records', async (c) => {
   const type = rawType ? toEntityType(rawType) : undefined;
 
   const cached = getCachedRecords(userId, calendar, sort, limit, type, unique);
-  if (cached) return c.json(cached);
+  if (cached) {
+    revalidateIfStale(userId, c.get('spotifyId'));
+    return c.json(cached);
+  }
   // con los ajustes del usuario la respuesta es justo la que hornea la cache: esperar a
   // ese horneado (deduplicado por usuario) en vez de lanzar otro escaneo completo por
   // tipo en paralelo con él, que es lo que pasaba en cada arranque con la cache fría

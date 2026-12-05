@@ -2,7 +2,7 @@ import { eq, isNull, sql, getTableName } from 'drizzle-orm';
 import { COLLECTION_ID_PREFIX } from '@sis/shared';
 import { getDb } from '../db/connection.js';
 import { users, listeningHistory, authTokens, pollingState, mergeRules } from '../db/schema.js';
-import { invalidateRecordsCacheForUser } from './records-cache.js';
+import { forgetRecordsCacheForUser } from './records-cache.js';
 import { invalidateReportCacheForUser } from './report-cache.js';
 import { invalidateProjectionBase } from './projection-cache.js';
 import { createLogger } from './logger.js';
@@ -130,7 +130,7 @@ export function hardDeleteUser(id: number): void {
   ].reduce((n, stmt) => n + db.run(stmt).changes, 0));
 
   // lo horneado en memoria también son sus datos: no esperamos al siguiente deploy
-  invalidateRecordsCacheForUser(id);
+  forgetRecordsCacheForUser(id);
   invalidateReportCacheForUser(id);
   invalidateProjectionBase(id);
   log.info(`usuario ${id} eliminado (${deleted} filas)`);
