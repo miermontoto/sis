@@ -15,6 +15,7 @@ export { getAlbumArtists, getAlbumTracks, getAlbumRelatedSingles, getAlbumRating
 export { getFavouriteList, getFavouriteLists, getEntityFavouritePicks, getFavouriteDefaultRanks, getProfileRatings } from './favourites.js';
 export { enrichTrack, enrichTracksBatch, getTrackAlbumBreakdown, getTrackVersions } from './track.js';
 export { getTrackMoveAlbum } from './track-moves.js';
+export { planTrackDedup, planAlbumDedup, planImportTrackMerges, planOrphanSearchIndex, planDuplicatePlays, planBasicExtendedDuplicates, planCrossTrackDuplicates } from './sweeps.js';
 export { getRecords } from './records.js';
 export type { EntityTypeFilter } from './records.js';
 export { getChart, getChartPeaks, getChartRankSlice, chartPeakSlices, prevPeriod, getAvailablePeriods, getEntityChartHistory, fetchEntityMetadata } from './charts.js';

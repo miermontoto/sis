@@ -1,5 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { getDb } from '../../db/connection.js';
+import { dbReadBackground } from '../../db/read-pool.js';
+import { CATALOG_SWEEP_TAG } from '../../db/queries/sweeps.js';
 import { artists, albums, trackArtists } from '../../db/schema.js';
 import { spotifyFetch, isRateLimited } from '../spotify-client.js';
 import { reassignTrackRefs, reassignFavouriteItems, reassignHidden } from './upsert.js';
@@ -503,27 +505,21 @@ export async function fixTrackArtistAssociations(userId: number) {
   if (fixed > 0) logResolve.info(`${fixed} tracks con artistas actualizados`);
 }
 
-// unificar tracks import: con su equivalente real de Spotify (mismo nombre + artista principal)
-export function mergeImportTracks() {
-  const db = getDb();
-
-  const groups = db.all(sql`
-    SELECT i.spotify_id as import_id, r.spotify_id as real_id, i.name as track_name
-    FROM tracks i
-    JOIN track_artists tai ON tai.track_id = i.spotify_id AND tai.position = 0
-    JOIN track_artists tar ON tar.artist_id = tai.artist_id AND tar.position = 0
-    JOIN tracks r ON r.spotify_id = tar.track_id AND LOWER(TRIM(COALESCE(r.original_name, r.name))) = LOWER(TRIM(COALESCE(i.original_name, i.name)))
-    WHERE i.spotify_id LIKE 'import:%'
-      AND r.spotify_id NOT LIKE 'import:%'
-      AND r.spotify_id NOT LIKE 'local:%'
-  `) as { import_id: string; real_id: string; track_name: string }[];
-
+// unificar tracks import: con su equivalente real de Spotify (mismo nombre + artista
+// principal). Buscarlos cruza cada import: con todo el catálogo de su artista (2.5s sobre
+// prod), así que el plan corre en el pool y aquí sólo se funde
+export async function mergeImportTracks() {
+  const groups = await dbReadBackground(CATALOG_SWEEP_TAG, 'planImportTrackMerges');
   if (groups.length === 0) return;
   logCleanup.info(`${groups.length} tracks import: con equivalente real`);
 
+  const db = getDb();
   let merged = 0;
   for (const { import_id, real_id, track_name } of groups) {
     try {
+      // el plan se leyó en otro hilo: sin el real (o ya sin el import:) no hay merge
+      const live = db.get(sql`SELECT count(*) AS n FROM tracks WHERE spotify_id IN (${import_id}, ${real_id})`) as { n: number };
+      if (live.n !== 2) continue;
       reassignTrackRefs(db, import_id, real_id);
       merged++;
     } catch (err) {

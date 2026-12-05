@@ -1,5 +1,5 @@
 // versión snapshot (formato minecraft: YYwWWx)
-export const VERSION = '26w49r';
+export const VERSION = '26w49s';
 
 // scheme del deep link de la app android (oauth móvil): debe coincidir con el
 // intent-filter de AndroidManifest.xml y con el listener del cliente web
@@ -460,6 +460,9 @@ export const UPCOMING_RELEASE_MATCH_DAYS = 14;
 // un play medido para dar el primero por imposible. Con 30s no lo dispara ni un borde
 // redondeado al segundo ni dos plays consecutivos: hace falta que se pisen de verdad.
 export const PLAY_OVERLAP_PROOF_S = 30;
+
+// ventana (segundos) en la que dos plays del mismo track se consideran el mismo
+export const DEDUP_WINDOW_S = 30;
 
 // tolerancia (s) entre el played_at de una entrada Basic (sin duración, marca el inicio)
 // y el inicio de su Extended (played_at − ms reproducidos) para darlas por el mismo play

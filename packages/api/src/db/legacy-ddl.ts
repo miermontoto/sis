@@ -148,6 +148,13 @@ export function applyLegacyDdl(sqlite: Database.Database): void {
   // renombrar
   try { sqlite.exec('ALTER TABLE albums ADD COLUMN original_name TEXT'); } catch {}
   try { sqlite.exec('ALTER TABLE tracks ADD COLUMN original_name TEXT'); } catch {}
+  // el reuso de álbum por nombre de upsertTrack (sourceNameIs) corre en cada tema ingestado
+  // y sin índice barría la tabla entera (5ms → 0.05ms, MULTI-INDEX OR). Las expresiones
+  // tienen que casar con las de sourceNameIs, y el de original_name no puede ser parcial:
+  // sqlite no deduce `original_name IS NOT NULL` de `lower(original_name) = ?` y el OR
+  // entero volvería al scan
+  try { sqlite.exec('CREATE INDEX IF NOT EXISTS idx_albums_lower_name ON albums(lower(name))'); } catch {}
+  try { sqlite.exec('CREATE INDEX IF NOT EXISTS idx_albums_lower_original_name ON albums(lower(original_name))'); } catch {}
 
   // multi-user: unique en user_id para auth_tokens y polling_state
   try { sqlite.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_auth_tokens_user_id ON auth_tokens(user_id)'); } catch {}

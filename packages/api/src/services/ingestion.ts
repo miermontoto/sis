@@ -5,7 +5,7 @@
 // - dedup.ts: deduplicación de tracks/álbumes/plays
 // - identity.ts: cosecha de isrc/mbid y convergencia de sintéticos por identidad
 
-export { resolveLocalFileIds, resolveDuplicateTrackId, upsertTrack, insertLocalPlay, insertPlay, DEDUP_WINDOW_S } from './ingestion/upsert.js';
+export { resolveLocalFileIds, resolveDuplicateTrackId, upsertTrack, insertLocalPlay, insertPlay } from './ingestion/upsert.js';
 export { harvestTrackIsrcs, enrichImportTrackIdentity, mergeTracksByIdentity, mergeDuplicateTracksByIsrc } from './ingestion/identity.js';
 export { ensureFullAlbumTracks, enrichArtistMetadata, enrichAlbumMetadata, fixVideoCovers, recoverSingleCovers, enrichLocalAlbumCovers, enrichImportTrackDurations } from './ingestion/enrichment.js';
 export {

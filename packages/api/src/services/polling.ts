@@ -209,7 +209,7 @@ function startTokenlessEnrichment() {
       await enrichImportTrackIdentity();
       mergeTracksByIdentity();
       mergeDuplicateTracksByIsrc();
-      pruneOrphanSearchIndex();
+      await pruneOrphanSearchIndex();
     } catch (err) {
       failInto(job, logMetadata, 'error identidad:')(err);
     }
@@ -218,10 +218,10 @@ function startTokenlessEnrichment() {
     // polling registró con timestamp de fin. ese gemelo inicio/fin, a una duración
     // de distancia, sólo lo alcanza cleanStartEndTwins (ver dedup.ts)
     try {
-      cleanDuplicatePlays();
-      cleanBasicExtendedDuplicates();
+      await cleanDuplicatePlays();
+      await cleanBasicExtendedDuplicates();
       cleanStartEndTwins();
-      cleanCrossTrackDuplicates();
+      await cleanCrossTrackDuplicates();
     } catch (err) {
       failInto(job, logMetadata, 'error dedup de plays:')(err);
     }
@@ -535,7 +535,7 @@ const refreshMetadata = (job: JobContext, uid: number) =>
       .catch(failInto(job, logMetadata, 'error portadas de vídeo:')),
     // isrcs del catálogo real (evidencia de identidad) y convergencia de sintéticos
     harvestTrackIsrcs(uid)
-      .then(() => { mergeTracksByIdentity(); mergeDuplicateTracksByIsrc(); pruneOrphanSearchIndex(); })
+      .then(() => { mergeTracksByIdentity(); mergeDuplicateTracksByIsrc(); return pruneOrphanSearchIndex(); })
       .catch(failInto(job, logMetadata, 'error isrcs:')),
   ]);
 
@@ -548,7 +548,12 @@ const resolveImports = (job: JobContext, uid: number) =>
 
 const fixArtists = (job: JobContext, uid: number) =>
   fixTrackArtistAssociations(uid)
-    .then(() => { deduplicateTracks(); deduplicateAlbums(); deduplicateAlbumShells(); deduplicateEmptyAlbumShells(); deduplicateLocalAlbums(); deduplicateSyntheticTracks(); pruneOrphanSearchIndex(); })
+    .then(async () => {
+      await deduplicateTracks();
+      await deduplicateAlbums();
+      deduplicateAlbumShells(); deduplicateEmptyAlbumShells(); deduplicateLocalAlbums(); deduplicateSyntheticTracks();
+      await pruneOrphanSearchIndex();
+    })
     .catch(failInto(job, logResolve, 'error artistas:'));
 
 // tick de un timer de catálogo con cualquier usuario activo (su token); sin ninguno, no hace nada
@@ -585,18 +590,19 @@ export function startPolling() {
   // operaciones globales de catálogo (usan cualquier token activo)
   const globalUserId = activeUsers[0].userId;
 
-  // limpieza y enriquecimiento de arranque como un trabajo con su traza: las limpiezas síncronas
-  // corren en el acto (runJob ejecuta ya) y las pasadas async en paralelo dentro del trabajo
+  // limpieza y enriquecimiento de arranque como un trabajo con su traza: las limpiezas van en
+  // orden (las caras buscan en el pool y sólo escriben aquí, ver db/queries/sweeps.ts) y
+  // después las pasadas async en paralelo dentro del trabajo
   void runJob('catalog startup', async (job) => {
     cleanOrphanImports();
     // antes de cleanDuplicatePlays: su desempate conserva la fila CON duración, así que
     // una duración fantasma ganaría a la del scrobble equivalente (NULL = track completo)
     cleanStaleShortDurations();
-    cleanDuplicatePlays();
-    cleanBasicExtendedDuplicates();
+    await cleanDuplicatePlays();
+    await cleanBasicExtendedDuplicates();
     cleanStartEndTwins();
-    cleanCrossTrackDuplicates();
-    mergeImportTracks();
+    await cleanCrossTrackDuplicates();
+    await mergeImportTracks();
     cleanNonMusicImports();
 
     // duraciones/portadas/géneros sin token (musicbrainz + last.fm) — corre en su

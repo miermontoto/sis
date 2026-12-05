@@ -4,7 +4,7 @@ import { artists, albums, tracks, trackArtists, listeningHistory } from '../../d
 import { syntheticId, syntheticIdPredicate, syntheticPreference } from '../ids.js';
 import { sourceNameIs, upsertName, upsertOriginalName } from '../entity-names.js';
 import { rewriteMergeRules } from './merge-rules.js';
-import { TRACK_DEDUP_DURATION_TOLERANCE_MS } from '../../constants.js';
+import { TRACK_DEDUP_DURATION_TOLERANCE_MS, DEDUP_WINDOW_S } from '../../constants.js';
 import type { SpotifyTrack, SpotifyPlayHistoryItem, SpotifyImage } from '../../types/spotify.js';
 
 const now = () => new Date().toISOString();
@@ -27,9 +27,6 @@ export function pickAlbumCover(images: SpotifyImage[] | undefined | null): strin
     !isVideoCover(im.url) && (im.width == null || im.height == null || im.width === im.height));
   return proper?.url ?? null;
 }
-
-// ventana (segundos) en la que dos plays del mismo track se consideran el mismo
-export const DEDUP_WINDOW_S = 30;
 
 // resuelve IDs para archivos locales, mutando el track in-place
 // artistas: busca por nombre en DB, si existe usa su ID, si no genera local:hash

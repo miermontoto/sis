@@ -18,6 +18,7 @@ import { renameEntity } from './entity-names.js';
 import { upsertTrack, reassignTrackRefs } from './ingestion/upsert.js';
 import { importListenEvents } from './history-import.js';
 import { deduplicateTracks } from './ingestion/dedup.js';
+import { initReadWorker } from '../db/read-pool.js';
 import type { SpotifyTrack } from '../types/spotify.js';
 
 const nameOf = (table: 'tracks' | 'albums', id: string) =>
@@ -32,11 +33,13 @@ const spotifyTrack = (over: Partial<SpotifyTrack> & { albumName?: string } = {})
   ...over,
 } as unknown as SpotifyTrack);
 
-beforeEach(() => {
+beforeEach(async () => {
   const sqlite = new Database(':memory:');
   sqlite.exec(BASE_TABLES);
   applyLegacyDdl(sqlite);
   db = drizzle(sqlite, { schema });
+  // el dedup busca en el pool: en modo directo (.ts) ata la conexión que hay al iniciarlo
+  await initReadWorker();
 });
 
 describe('renameEntity', () => {
@@ -97,11 +100,11 @@ describe('renameEntity', () => {
     expect(nameOf('tracks', 'real1')).toEqual({ name: 'My Name', original_name: 'Take My Breath' });
   });
 
-  it('renombrar un tema como otro no hace que el dedup los funda', () => {
+  it('renombrar un tema como otro no hace que el dedup los funda', async () => {
     upsertTrack(spotifyTrack());
     upsertTrack(spotifyTrack({ id: 'real2', name: 'Other Song' }));
     renameEntity('track', 'real2', 'Take My Breath');
-    deduplicateTracks();
+    await deduplicateTracks();
     expect(db.all(sql`SELECT spotify_id FROM tracks`)).toHaveLength(2);
   });
 });
