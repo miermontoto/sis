@@ -268,10 +268,11 @@ export const api = {
   // pertenencia a liked songs de un lote de temas (subconjunto de los preguntados)
   trackLiked: (trackIds: string[]) =>
     apiFetch<{ liked: string[] }>('/now-playing/liked', { ids: trackIds.join(',') }),
+  // `liked`: cómo quedan todas las filas de la misma canción (gemelos isrc, grupo de merge)
   likeTrack: (trackId: string) =>
-    apiMutate<{ success: boolean }>('PUT', `/now-playing/like/${encodeURIComponent(trackId)}`),
+    apiMutate<{ success: boolean; liked: Record<string, boolean> }>('PUT', `/now-playing/like/${encodeURIComponent(trackId)}`),
   unlikeTrack: (trackId: string) =>
-    apiMutate<{ success: boolean }>('DELETE', `/now-playing/like/${encodeURIComponent(trackId)}`),
+    apiMutate<{ success: boolean; liked: Record<string, boolean> }>('DELETE', `/now-playing/like/${encodeURIComponent(trackId)}`),
 
   accolades: (type: 'artist' | 'track' | 'album', id: string, signal?: AbortSignal) =>
     apiFetch<AccoladesResponse>(`/stats/accolades/${type}/${encodeURIComponent(id)}`, undefined, signal),
@@ -428,11 +429,12 @@ export const api = {
   syncLibraryPlaylist: (id: number) =>
     apiMutate<{ success: boolean }>('POST', `/playlists/library/${id}/sync`),
 
+  // `trackIds`: las filas que cambian con ella (el grupo de merge del tema)
   addTrackToPlaylist: (playlistId: number, trackId: string) =>
-    apiMutate<{ success: boolean }>('POST', `/playlists/library/${playlistId}/tracks`, { trackId }),
+    apiMutate<{ success: boolean; trackIds: string[] }>('POST', `/playlists/library/${playlistId}/tracks`, { trackId }),
 
   removeTrackFromPlaylist: (playlistId: number, trackId: string) =>
-    apiMutate<{ success: boolean }>('DELETE', `/playlists/library/${playlistId}/tracks`, { trackId }),
+    apiMutate<{ success: boolean; trackIds: string[] }>('DELETE', `/playlists/library/${playlistId}/tracks`, { trackId }),
 
   importHistory: async (files: FileList): Promise<ImportResult> => {
     const formData = new FormData();

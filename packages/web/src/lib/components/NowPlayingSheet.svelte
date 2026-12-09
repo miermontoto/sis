@@ -14,7 +14,6 @@
   import { nowPlayingStore } from '$lib/stores/now-playing.svelte';
   import { projectionsStore } from '$lib/stores/projections.svelte';
   import { playUpdatesStore } from '$lib/stores/play-updates.svelte';
-  import { playlistMembershipStore } from '$lib/stores/playlist-membership.svelte';
   import { filterChanges } from '$lib/utils/session-ranks';
   import { entityContextActions, trackEntity } from '$lib/utils/entity-context';
   import { formatNumber, formatTrackLength } from '$lib/utils/format';
@@ -134,8 +133,6 @@
       <PlaylistPopover
         trackId={track.id}
         inPlaylists={nowPlayingStore.playlists}
-        onAdd={(pl) => playlistMembershipStore.add(track.id, pl)}
-        onRemove={(id) => playlistMembershipStore.remove(track.id, id)}
       >
         {#snippet likeButton()}
           <button

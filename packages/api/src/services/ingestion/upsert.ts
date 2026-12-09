@@ -6,6 +6,7 @@ import { sourceNameIs, upsertName, upsertOriginalName } from '../entity-names.js
 import { rewriteMergeRules } from './merge-rules.js';
 import { TRACK_DEDUP_DURATION_TOLERANCE_MS, DEDUP_WINDOW_S } from '../../constants.js';
 import type { SpotifyTrack, SpotifyPlayHistoryItem, SpotifyImage } from '../../types/spotify.js';
+import type { SongEvidence } from '../../db/queries/playlist-library.js';
 
 const now = () => new Date().toISOString();
 const LOCAL_PREFIX = 'local:';
@@ -127,6 +128,15 @@ export function resolveDuplicateTrackId(track: SpotifyTrack): boolean {
   if (!canonical || canonical.spotify_id === track.id) return false;
   track.id = canonical.spotify_id;
   return true;
+}
+
+/** ¿Es este tema de spotify la canción de `song` (un grupo de merge con su evidencia)? El
+ *  mismo id o un gemelo exacto con la regla de arriba, isrc + duración: lo que el sync de
+ *  playlists habría redirigido al mismo canónico */
+export function isSameSong(track: SpotifyTrack, song: SongEvidence[]): boolean {
+  const isrc = track.external_ids?.isrc;
+  return song.some(s => s.id === track.id || (!!isrc && s.isrc === isrc && !!s.durationMs && s.durationMs > 0
+    && Math.abs(s.durationMs - track.duration_ms) <= TRACK_DEDUP_DURATION_TOLERANCE_MS));
 }
 
 // upsert de artistas, álbum y track, retornando si hubo inserción nueva

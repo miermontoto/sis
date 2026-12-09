@@ -9,8 +9,6 @@
   let {
     trackId,
     inPlaylists,
-    onAdd,
-    onRemove,
     likeButton,
     liked,
     onToggleLiked,
@@ -20,9 +18,6 @@
     trackId: string | null;
     // playlists que ya contienen el track (fuente de verdad del padre)
     inPlaylists: PlaylistPresenceItem[];
-    // callbacks para que el padre actualice inPlaylists de forma optimista
-    onAdd: (pl: PlaylistPresenceItem) => void;
-    onRemove: (playlistId: number) => void;
     // botón de like: lo inyecta el padre porque su estado/estilo difiere
     likeButton?: Snippet;
     // pertenencia a liked songs (undefined = aún no se sabe). Los liked son otra
@@ -101,7 +96,7 @@
     {/if}
     {#if open}
       <div class="like-popover" use:positionPopover>
-        <PlaylistPanel {trackId} {inPlaylists} {onAdd} {onRemove} {liked} onToggleLiked={likeButton ? undefined : onToggleLiked} />
+        <PlaylistPanel {trackId} {inPlaylists} {liked} onToggleLiked={likeButton ? undefined : onToggleLiked} />
       </div>
     {/if}
   {/if}

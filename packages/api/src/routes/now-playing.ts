@@ -493,8 +493,7 @@ nowPlaying.put('/like/:trackId', async (c) => {
     const detail = await res.text().catch(() => '');
     return c.json({ success: false, error: 'spotify_rejected', status: res.status, detail }, res.status as 400);
   }
-  addLikedLocal(userId, trackId);
-  return c.json({ success: true });
+  return c.json({ success: true, liked: addLikedLocal(userId, trackId) });
 });
 
 // la fila cuenta como liked si lo está cualquiera de sus ids en spotify (gemelo isrc,
@@ -514,8 +513,7 @@ nowPlaying.delete('/like/:trackId', async (c) => {
     const detail = await res.text().catch(() => '');
     return c.json({ success: false, error: 'spotify_rejected', status: res.status, detail }, res.status as 400);
   }
-  removeLikedLocal(userId, ids);
-  return c.json({ success: true });
+  return c.json({ success: true, liked: removeLikedLocal(userId, trackId, ids) });
 });
 
 // --- playlist presence ---

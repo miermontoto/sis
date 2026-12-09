@@ -63,24 +63,63 @@ function shiftTotal(userId: number, delta: number): void {
   getDb().run(sql`UPDATE liked_sync_state SET total = MAX(0, total + ${delta}) WHERE user_id = ${userId}`);
 }
 
-/** like propio al espejo, con la evidencia del catálogo para cruzarlo con sus gemelos. */
-export function addLikedLocal(userId: number, trackId: string): void {
-  if (!isLikedSynced(userId)) return;
+/** Temas del catálogo cuyo corazón depende de estos likes de spotify (`rawIds`): los que
+ *  son el mismo id o gemelo exacto de alguno, más sus grupos de merge, y la fila pulsada.
+ *  Es likedMatches al revés, para que el cliente repinte todas las filas de la canción y
+ *  no sólo la pulsada. Lee la evidencia del espejo: en un unlike, antes de borrar */
+function sameSongIds(userId: number, trackId: string, rawIds: string[]): string[] {
+  const raw = rawIds.length > 0 ? rawIds : [trackId];
+  return (getDb().all(sql`
+    WITH ev AS (
+      SELECT track_id AS id, isrc, duration_ms AS dur FROM liked_tracks
+      WHERE user_id = ${userId} AND track_id IN (${idList(raw)})
+    ),
+    seeds AS (
+      SELECT ${trackId} AS id
+      UNION SELECT id FROM ev
+      UNION SELECT t.spotify_id FROM ev CROSS JOIN tracks t
+      WHERE t.isrc = ev.isrc AND t.duration_ms > 0
+        AND abs(t.duration_ms - ev.dur) <= ${TRACK_DEDUP_DURATION_TOLERANCE_MS}
+    ),
+    canon AS (
+      SELECT COALESCE(mr.target_id, s.id) AS canon FROM seeds s
+      LEFT JOIN merge_rules mr ON mr.entity_type = 'track' AND mr.source_id = s.id AND mr.user_id = ${userId}
+    )
+    SELECT canon AS id FROM canon
+    UNION
+    SELECT mr.source_id FROM canon c
+    JOIN merge_rules mr ON mr.user_id = ${userId} AND mr.entity_type = 'track' AND mr.target_id = c.canon
+  `) as { id: string }[]).map(r => r.id);
+}
+
+/** pertenencia a liked de `ids` tal como queda tras la mutación. */
+function likedState(userId: number, ids: string[]): Record<string, boolean> {
+  const liked = new Set(likedTrackIds(userId, ids));
+  return Object.fromEntries(ids.map(id => [id, liked.has(id)]));
+}
+
+/** like propio al espejo, con la evidencia del catálogo para cruzarlo con sus gemelos.
+ *  Devuelve cómo quedan todas las filas de la canción (sin espejo, sólo la pulsada). */
+export function addLikedLocal(userId: number, trackId: string): Record<string, boolean> {
+  if (!isLikedSynced(userId)) return { [trackId]: true };
   const { changes } = getDb().run(sql`
     INSERT OR IGNORE INTO liked_tracks (user_id, track_id, added_at, isrc, duration_ms)
     SELECT ${userId}, ${trackId}, ${new Date().toISOString()}, NULLIF(t.isrc, ''), t.duration_ms
     FROM (SELECT 1) LEFT JOIN tracks t ON t.spotify_id = ${trackId}
   `);
   shiftTotal(userId, changes);
+  return likedState(userId, sameSongIds(userId, trackId, [trackId]));
 }
 
-/** unlike propio: `trackIds` son ids de spotify (likedSpotifyIds). */
-export function removeLikedLocal(userId: number, trackIds: string[]): void {
-  if (!isLikedSynced(userId) || trackIds.length === 0) return;
+/** unlike propio: `rawIds` son ids de spotify (likedSpotifyIds). Mismo retorno que addLikedLocal. */
+export function removeLikedLocal(userId: number, trackId: string, rawIds: string[]): Record<string, boolean> {
+  if (!isLikedSynced(userId)) return { [trackId]: false };
+  const affected = sameSongIds(userId, trackId, rawIds);
   const { changes } = getDb().run(sql`
-    DELETE FROM liked_tracks WHERE user_id = ${userId} AND track_id IN (${idList(trackIds)})
+    DELETE FROM liked_tracks WHERE user_id = ${userId} AND track_id IN (${idList(rawIds)})
   `);
   shiftTotal(userId, -changes);
+  return likedState(userId, affected);
 }
 
 // fila del espejo: el id de spotify y la evidencia de identidad que trae el track

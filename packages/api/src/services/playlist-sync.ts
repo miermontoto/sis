@@ -5,8 +5,9 @@ import { rebuildPlaylistSearchIndex } from '../db/queries/index.js';
 import { spotifyFetch } from './spotify-client.js';
 import { upsertTrack } from './ingestion.js';
 import { getAllActiveUsersWithTokens } from './user-manager.js';
-import type { SpotifyPlaylistsResponse, SpotifyPlaylistTracksResponse } from '../types/spotify.js';
+import type { SpotifyPlaylistsResponse, SpotifyPlaylistTracksResponse, SpotifyTrack } from '../types/spotify.js';
 import { createLogger } from './logger.js';
+import { PLAYLIST_PAGE_SIZE } from '../constants.js';
 
 const log = createLogger('playlist-sync');
 function isAlgorithmic(ownerId: string): boolean {
@@ -72,35 +73,41 @@ export function syncCreatedPlaylistToLibrary(input: {
   return playlistId;
 }
 
+/** Los temas de una playlist tal como los tiene spotify (sin ficheros locales). null =
+ *  spotify falló a mitad: una lista truncada se leería como temas que ya no están */
+export async function fetchPlaylistTracks(userId: number, spotifyPlaylistId: string): Promise<{ track: SpotifyTrack; addedAt: string | null }[] | null> {
+  const items: { track: SpotifyTrack; addedAt: string | null }[] = [];
+  let offset = 0;
+  while (true) {
+    const res = await spotifyFetch<SpotifyPlaylistTracksResponse>(
+      `/playlists/${spotifyPlaylistId}/tracks`,
+      { userId, params: { limit: String(PLAYLIST_PAGE_SIZE), offset: String(offset) } },
+    );
+    if (!res) return null;
+    if (res.items.length === 0) break;
+    for (const item of res.items) {
+      if (item.track && !item.is_local) items.push({ track: item.track, addedAt: item.added_at || null });
+    }
+    offset += res.items.length;
+    if (!res.next) break;
+  }
+  return items;
+}
+
 // null = spotify falló a mitad de la paginación: reemplazar con lo recogido dejaría la
 // playlist truncada (y con el snapshot nuevo ya guardado, no se volvería a sincronizar
 // hasta que cambiase en spotify), así que no se toca nada
 async function syncPlaylistTracks(userId: number, spotifyPlaylistId: string, dbPlaylistId: number): Promise<number | null> {
+  const items = await fetchPlaylistTracks(userId, spotifyPlaylistId);
+  if (!items) return null;
+  // upsert track/album/artists en nuestra DB; upsertTrack redirige el id al canónico
+  // (gemelo isrc) antes de guardarlo, así que se lee después. Por tramos y cediendo el
+  // main thread entre ellos: una playlist de miles de temas lo congelaría de un golpe
   const collected: { trackId: string; position: number; addedAt: string | null }[] = [];
-  let offset = 0;
-
-  // paginar todos los tracks
-  while (true) {
-    const res = await spotifyFetch<SpotifyPlaylistTracksResponse>(
-      `/playlists/${spotifyPlaylistId}/tracks`,
-      { userId, params: { limit: '100', offset: String(offset) } },
-    );
-    if (!res) return null;
-    if (res.items.length === 0) break;
-
-    for (const item of res.items) {
-      if (!item.track || item.is_local) continue;
-      // upsert track/album/artists en nuestra DB
-      upsertTrack(item.track);
-      collected.push({
-        trackId: item.track.id,
-        position: collected.length,
-        addedAt: item.added_at || null,
-      });
-    }
-
-    offset += res.items.length;
-    if (!res.next) break;
+  for (const [position, { track, addedAt }] of items.entries()) {
+    if (position > 0 && position % PLAYLIST_PAGE_SIZE === 0) await new Promise(setImmediate);
+    upsertTrack(track);
+    collected.push({ trackId: track.id, position, addedAt });
   }
 
   // reemplazar todos los tracks de esta playlist

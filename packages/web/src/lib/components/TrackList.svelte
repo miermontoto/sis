@@ -128,8 +128,6 @@
             inPlaylists={playlistMembershipStore.get(trackId) ?? []}
             liked={playlistMembershipStore.isLiked(trackId)}
             onToggleLiked={() => playlistMembershipStore.toggleLiked(trackId)}
-            onAdd={(pl) => playlistMembershipStore.add(trackId, pl)}
-            onRemove={(id) => playlistMembershipStore.remove(trackId, id)}
           />
         {/if}
       {/snippet}

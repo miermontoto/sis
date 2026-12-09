@@ -152,13 +152,16 @@ export function getTracksPlaylistPresence(db: Db, trackIds: string[], userId: nu
   return byTrack;
 }
 
-/** Los temas de una playlist que cuentan como `trackId` (él y su grupo de merge): lo
- *  que hay que quitar en spotify para que deje de estar, no sólo el id de la fila */
-export function getPlaylistGroupTrackIds(db: Db, playlistId: number, trackId: string, userId: number): string[] {
-  return (db.all(sql`
-    SELECT spt.track_id FROM ${trackMergeMembers(userId, [trackId])} m
-    JOIN spotify_playlist_tracks spt ON spt.track_id = m.member AND spt.playlist_id = ${playlistId}
-  `) as { track_id: string }[]).map(r => r.track_id);
+export interface SongEvidence { id: string; isrc: string | null; durationMs: number | null }
+
+/** El grupo de merge de un tema con su evidencia de identidad: con qué se reconoce la
+ *  canción entre los temas que tiene spotify (isSameSong, ingestion/upsert.ts). */
+export function getTrackSongEvidence(db: Db, trackId: string, userId: number): SongEvidence[] {
+  return db.all(sql`
+    SELECT m.member AS id, NULLIF(t.isrc, '') AS isrc, t.duration_ms AS durationMs
+    FROM ${trackMergeMembers(userId, [trackId])} m
+    LEFT JOIN tracks t ON t.spotify_id = m.member
+  `) as SongEvidence[];
 }
 
 /** En qué playlists aparece un artista (por tracks, position 0) */

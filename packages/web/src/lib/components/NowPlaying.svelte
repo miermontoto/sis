@@ -18,7 +18,6 @@
   import IconHeartOutline from '$lib/icons/IconHeartOutline.svelte';
   import IconVolume from '$lib/icons/IconVolume.svelte';
   import PlaylistPopover from './PlaylistPopover.svelte';
-import { playlistMembershipStore } from '$lib/stores/playlist-membership.svelte';
   import LiveEq from './LiveEq.svelte';
 
   import type { Snippet } from 'svelte';
@@ -297,8 +296,6 @@ import { playlistMembershipStore } from '$lib/stores/playlist-membership.svelte'
             <PlaylistPopover
               trackId={data.track.id}
               inPlaylists={nowPlayingStore.playlists}
-              onAdd={(pl) => { if (data?.track) playlistMembershipStore.add(data.track.id, pl); }}
-              onRemove={(id) => { if (data?.track) playlistMembershipStore.remove(data.track.id, id); }}
             >
               {#snippet likeButton()}{@render likeBtn('ctrl-btn ctrl-btn--like', 16)}{/snippet}
             </PlaylistPopover>
@@ -426,8 +423,6 @@ import { playlistMembershipStore } from '$lib/stores/playlist-membership.svelte'
       <PlaylistPopover
         trackId={data?.track?.id ?? null}
         inPlaylists={nowPlayingStore.playlists}
-        onAdd={(pl) => { if (data?.track) playlistMembershipStore.add(data.track.id, pl); }}
-        onRemove={(id) => { if (data?.track) playlistMembershipStore.remove(data.track.id, id); }}
       >
         {#snippet likeButton()}{@render likeBtn('ctrl-btn ctrl-btn--like')}{/snippet}
       </PlaylistPopover>

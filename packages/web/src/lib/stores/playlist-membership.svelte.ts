@@ -62,6 +62,15 @@ async function ensure(trackIds: string[]): Promise<void> {
   }
 }
 
+// una mutación cambia todas las filas de la misma canción, no sólo la pulsada; de las
+// demás sólo se tocan las ya conocidas: crear una entrada con una sola playlist la daría
+// por completa y ensure() ya no preguntaría por el resto
+function applyToSong(trackId: string, ids: string[], fn: (current: PlaylistPresenceItem[]) => PlaylistPresenceItem[]) {
+  for (const id of new Set([trackId, ...ids])) {
+    if (id === trackId || _byTrack[id] !== undefined) _byTrack[id] = fn(_byTrack[id] ?? []);
+  }
+}
+
 export const playlistMembershipStore = {
   get: (trackId: string | null | undefined): PlaylistPresenceItem[] | undefined =>
     trackId ? _byTrack[trackId] : undefined,
@@ -75,21 +84,27 @@ export const playlistMembershipStore = {
   seed(trackId: string, playlists: PlaylistPresenceItem[]) {
     _byTrack[trackId] = playlists;
   },
-  add(trackId: string, playlist: PlaylistPresenceItem) {
-    const current = _byTrack[trackId] ?? [];
-    if (!current.some(p => p.id === playlist.id)) _byTrack[trackId] = [...current, playlist];
+  /** Añadir o quitar de una playlist propia: el único camino de mutación de playlists.
+   *  Lanza si spotify la rechaza (el panel lo enseña); la respuesta nombra las filas de
+   *  la canción, que cambian todas */
+  async addToPlaylist(trackId: string, playlist: PlaylistPresenceItem): Promise<void> {
+    const { trackIds } = await api.addTrackToPlaylist(playlist.id, trackId);
+    applyToSong(trackId, trackIds, current =>
+      current.some(p => p.id === playlist.id) ? current : [...current, playlist]);
   },
-  remove(trackId: string, playlistId: number) {
-    _byTrack[trackId] = (_byTrack[trackId] ?? []).filter(p => p.id !== playlistId);
+  async removeFromPlaylist(trackId: string, playlistId: number): Promise<void> {
+    const { trackIds } = await api.removeTrackFromPlaylist(playlistId, trackId);
+    applyToSong(trackId, trackIds, current => current.filter(p => p.id !== playlistId));
   },
   /** like/unlike optimista: pinta el corazón antes de la llamada y lo revierte si
-   *  spotify la rechaza. Es el único camino de mutación de liked de la app */
+   *  spotify la rechaza. Es el único camino de mutación de liked de la app. La respuesta
+   *  trae cómo quedan todas las filas de la canción (el unlike quita todos sus ids) */
   async toggleLiked(trackId: string): Promise<void> {
     const wasLiked = _liked[trackId] === true;
     _liked[trackId] = !wasLiked;
     try {
-      if (wasLiked) await api.unlikeTrack(trackId);
-      else await api.likeTrack(trackId);
+      const { liked } = wasLiked ? await api.unlikeTrack(trackId) : await api.likeTrack(trackId);
+      Object.assign(_liked, liked);
     } catch {
       _liked[trackId] = wasLiked;
     }

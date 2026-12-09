@@ -1,5 +1,5 @@
 // versión snapshot (formato minecraft: YYwWWx)
-export const VERSION = '26w50a';
+export const VERSION = '26w50b';
 
 // scheme del deep link de la app android (oauth móvil): debe coincidir con el
 // intent-filter de AndroidManifest.xml y con el listener del cliente web
@@ -280,6 +280,9 @@ export const ARTIST_FIX_INTERVAL_MS = 30 * 60_000;
 
 // intervalo de sincronización de playlists de spotify (6h)
 export const PLAYLIST_SYNC_INTERVAL_MS = 6 * 60 * 60_000;
+// página de /playlists/{id}/tracks (máximo de spotify); también el tramo de upserts entre
+// cesiones del main thread al sincronizar una playlist
+export const PLAYLIST_PAGE_SIZE = 100;
 
 // espejo de liked songs: mismo ritmo que las playlists (6h). el ciclo sin
 // cambios cuesta una sola petición, así que el intervalo lo marca cuánto puede

@@ -5,8 +5,10 @@ import { PLAYLIST_SCOPES } from '../../constants.js';
 import { hasRequiredScopes } from '../../services/token-manager.js';
 import { spotifyFetchRaw } from '../../services/spotify-client.js';
 import { enrichTrack, getLibraryPlaylists, getPlaylistTrackStats, getPlaylistGenres, getPlaylistSeries } from '../../db/queries/index.js';
-import { getPlaylistGroupTrackIds } from '../../db/queries/playlist-library.js';
-import { syncUserPlaylists, syncLibraryPlaylist } from '../../services/playlist-sync.js';
+import { getTrackSongEvidence } from '../../db/queries/playlist-library.js';
+import { syncUserPlaylists, syncLibraryPlaylist, fetchPlaylistTracks } from '../../services/playlist-sync.js';
+import { isSameSong } from '../../services/ingestion.js';
+import { isNonSpotifyId } from '../../services/ids.js';
 import type { AppVariables } from '../../app.js';
 
 const library = new Hono<{ Variables: AppVariables }>();
@@ -95,7 +97,8 @@ library.post('/library/:id/tracks', async (c) => {
     WHERE id = ${playlistId}
   `);
 
-  return c.json({ success: true });
+  // las filas que ahora están en la playlist: todo el grupo de merge del tema
+  return c.json({ success: true, trackIds: getTrackSongEvidence(db, trackId, userId).map(s => s.id) });
 });
 
 // eliminar track de playlist
@@ -119,29 +122,41 @@ library.delete('/library/:id/tracks', async (c) => {
     return c.json({ error: 'missing_scopes', scopes: PLAYLIST_SCOPES }, 403);
   }
 
-  // la fila cuenta como presente si lo está cualquiera de su grupo de merge (ver
-  // getTracksPlaylistPresence), así que quitarla es quitarlos todos
-  const grouped = getPlaylistGroupTrackIds(db, playlistId, trackId, userId);
-  const trackIds = grouped.length > 0 ? grouped : [trackId];
-  const res = await spotifyFetchRaw(
-    `/playlists/${row.spotify_id}/tracks`,
-    { userId, method: 'DELETE', body: { tracks: trackIds.map(id => ({ uri: `spotify:track:${id}` })) } },
-  );
-  if (!res) return c.json({ error: 'rate_limited' }, 429);
-  if (!res.ok) return c.json({ error: 'spotify_rejected' }, res.status as 400);
+  // la fila cuenta como presente si lo está cualquiera de su grupo de merge, y en spotify
+  // puede estar con el id de un gemelo isrc (el sync guarda el canónico, no el que tiene
+  // spotify, y una playlist puede llevar el single y el corte del álbum): se lee la
+  // playlist y se quitan todas las copias de la canción. Si spotify no la sirve, los ids
+  // del grupo (quitar uno que no está no hace nada), sin los sintéticos: un uri inválido
+  // y spotify rechaza la petición entera
+  const song = getTrackSongEvidence(db, trackId, userId);
+  const groupIds = song.map(s => s.id);
+  const items = await fetchPlaylistTracks(userId, row.spotify_id);
+  const copies = items?.filter(({ track }) => isSameSong(track, song)).map(({ track }) => track.id) ?? [];
+  const removeIds = [...new Set(copies.length > 0 ? copies : groupIds.filter(id => !isNonSpotifyId(id)))];
+  if (removeIds.length > 0) {
+    const res = await spotifyFetchRaw(
+      `/playlists/${row.spotify_id}/tracks`,
+      { userId, method: 'DELETE', body: { tracks: removeIds.map(id => ({ uri: `spotify:track:${id}` })) } },
+    );
+    if (!res) return c.json({ error: 'rate_limited' }, 429);
+    if (!res.ok) return c.json({ error: 'spotify_rejected' }, res.status as 400);
+  }
 
+  const local = [...new Set([...groupIds, ...removeIds])];
   const { changes } = db.run(sql`
     DELETE FROM spotify_playlist_tracks
-    WHERE playlist_id = ${playlistId} AND track_id IN (${sql.join(trackIds.map(id => sql`${id}`), sql`, `)})
+    WHERE playlist_id = ${playlistId} AND track_id IN (${sql.join(local.map(id => sql`${id}`), sql`, `)})
   `);
 
+  // spotify quita todas las apariciones de cada uri: las copias leídas, repetidas incluidas
   db.run(sql`
     UPDATE spotify_playlists
-    SET track_count = MAX(track_count - ${changes}, 0), updated_at = ${new Date().toISOString()}
+    SET track_count = MAX(track_count - ${copies.length || changes}, 0), updated_at = ${new Date().toISOString()}
     WHERE id = ${playlistId}
   `);
 
-  return c.json({ success: true });
+  // las filas que dejan de estar en la playlist
+  return c.json({ success: true, trackIds: groupIds });
 });
 
 // detalle de una playlist de biblioteca

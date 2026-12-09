@@ -63,8 +63,6 @@
           {inPlaylists}
           liked={playlistMembershipStore.isLiked(trackId)}
           onToggleLiked={() => playlistMembershipStore.toggleLiked(trackId)}
-          onAdd={(pl) => playlistMembershipStore.add(trackId, pl)}
-          onRemove={(id) => playlistMembershipStore.remove(trackId, id)}
         />
       {:else}
         <div class="like-popover-inner"><span class="btn-spinner"></span></div>

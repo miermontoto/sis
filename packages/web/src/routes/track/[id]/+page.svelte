@@ -472,8 +472,6 @@
         <PlaylistPopover
           trackId={trackId}
           inPlaylists={playlistMembershipStore.get(trackId) ?? data.playlists}
-          onAdd={(pl) => playlistMembershipStore.add(trackId, pl)}
-          onRemove={(id) => playlistMembershipStore.remove(trackId, id)}
         >
           {#snippet likeButton()}
             <button

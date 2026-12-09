@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { api, type PlaylistPresenceItem } from '$lib/api';
+  import type { PlaylistPresenceItem } from '$lib/api';
   import { playlistMembershipStore } from '$lib/stores/playlist-membership.svelte';
   import IconCheckSmall from '$lib/icons/IconCheckSmall.svelte';
   import IconPlus from '$lib/icons/IconPlus.svelte';
@@ -11,8 +11,6 @@
   let {
     trackId,
     inPlaylists,
-    onAdd,
-    onRemove,
     liked,
     onToggleLiked,
   }: {
@@ -20,9 +18,6 @@
     trackId: string | null;
     // playlists que ya contienen el track (fuente de verdad del padre)
     inPlaylists: PlaylistPresenceItem[];
-    // callbacks para que el padre actualice inPlaylists de forma optimista
-    onAdd: (pl: PlaylistPresenceItem) => void;
-    onRemove: (playlistId: number) => void;
     // pertenencia a liked songs (undefined = aún no se sabe). Los liked son otra
     // playlist más en spotify, así que viven en la misma lista
     liked?: boolean;
@@ -48,8 +43,7 @@
     if (!trackId || acting) return;
     acting = pl.id;
     try {
-      await api.addTrackToPlaylist(pl.id, trackId);
-      onAdd(pl);
+      await playlistMembershipStore.addToPlaylist(trackId, pl);
     } catch (e) {
       console.error('error al agregar a playlist:', e);
     } finally {
@@ -61,8 +55,7 @@
     if (!trackId || acting) return;
     acting = playlistId;
     try {
-      await api.removeTrackFromPlaylist(playlistId, trackId);
-      onRemove(playlistId);
+      await playlistMembershipStore.removeFromPlaylist(trackId, playlistId);
     } catch (e) {
       console.error('error al eliminar de playlist:', e);
     } finally {
