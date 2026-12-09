@@ -1,5 +1,49 @@
 APP STORE METADATA (EN)
 
+WHAT'S NEW IN THIS VERSION: 1.1.0 (4000 chars max)
+Most of what's new also needs your sis server on its latest version.
+
+Dashboard
+• A new dashboard built from widgets and grouped by time: today, this week, this month, this year, all time and looking back
+• Add, resize, reorder and stack widgets right on the dashboard (long-press to drag)
+• New widgets such as On this day, Anniversaries, New to you, Listening clock and Listening goal
+
+Now playing on iPhone
+• The mini player shows how your session is moving your rankings, and opening it brings up the song's own page, with the controls always at hand
+• Up next shows how many times you've played each song coming up
+• Ranking moves appear as they happen, and the ones you missed are waiting when you come back
+
+New ways to look at your music
+• Compare two artists head to head: who leads, since when, and what they share
+• Favourites: pick and order your favourite songs, albums or artists of a month, a year or a decade, then save them as a poster, a playlist or on your profile
+• Your profile shows your favourites and your album ratings and reviews
+• See any ranking as it stood on a past day
+• Albums and songs show where they rank within each of their artists
+• New records: average year-end finish and average album rank
+
+Concerts
+• Log openers and festivals: every act keeps its own setlist, and each festival gets its own page
+
+Your library, your way
+• Announced albums: their lead singles rank as the album until it comes out, and then become it. Add one from the artist page with a Spotify link or Countdown Page
+• Move a song to another album, rename songs and albums, and hide anything from your rankings without losing its plays
+• Charts, reports and records follow your own time zone
+• Filter your history by where each play came from; search finds pages and people too
+• Add any song to a playlist from its menu
+
+iPhone and iPad
+• Native iOS tab bar
+• Made for iPhone Duo: tabs, back and search in the side column, and a player column when it's open
+• Text fields no longer zoom in when you tap them
+
+Fixes and speed
+• A Spotify outage no longer cuts short the song you're playing, and the Spotify DJ no longer splits your session
+• Now playing shows the album you're actually listening to, and catches up as soon as you return to the app
+• A song you liked as a single shows as liked on its album too, and removing it removes every copy
+• Going back returns you to where you were in the list
+• Weeks set to start on Sunday now start on Sunday
+• Faster search, records and rankings
+
 SUBTITLE (30 chars max)
 Self-hosted Spotify stats
 

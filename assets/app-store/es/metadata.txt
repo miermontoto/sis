@@ -1,5 +1,49 @@
 METADATOS APP STORE (ES)
 
+NOVEDADES DE ESTA VERSIÓN: 1.1.0 (4000 caracteres máx)
+Casi todo lo nuevo necesita que tu servidor sis también esté en su última versión.
+
+Panel
+• Un panel nuevo hecho de widgets y ordenado por tiempo: hoy, esta semana, este mes, este año, todo el histórico y mirando atrás
+• Añade, redimensiona, reordena y apila widgets directamente en el panel (mantén pulsado para moverlos)
+• Widgets nuevos como tal día como hoy, aniversarios, descubrimientos, reloj de escucha y objetivo de escucha
+
+Sonando ahora en iPhone
+• El minirreproductor enseña cómo mueve tu sesión tus rankings, y al abrirlo aparece la página de la canción, con los controles siempre a mano
+• La cola enseña cuántas veces has escuchado cada canción que viene
+• Los cambios de puesto aparecen en cuanto pasan, y los que te perdiste te esperan al volver
+
+Nuevas formas de mirar tu música
+• Compara dos artistas cara a cara: quién va delante, desde cuándo y qué comparten
+• Favoritos: elige y ordena tus canciones, álbumes o artistas favoritos de un mes, un año o una década, y guárdalos como póster, como playlist o en tu perfil
+• Tu perfil enseña tus favoritos y las valoraciones y reseñas de tus álbumes
+• Mira cualquier ranking tal y como estaba un día del pasado
+• Los álbumes y las canciones enseñan qué puesto ocupan dentro de cada uno de sus artistas
+• Récords nuevos: puesto medio a final de año y puesto medio de los álbumes
+
+Conciertos
+• Apunta teloneros y festivales: cada actuación conserva su setlist y cada festival tiene su propia página
+
+Tu biblioteca, a tu manera
+• Álbumes anunciados: sus singles de adelanto cuentan como el álbum hasta que sale, y entonces pasan a ser él. Añade uno desde la página del artista con un enlace de Spotify o de su Countdown Page
+• Mueve una canción a otro álbum, renombra canciones y álbumes, y oculta lo que quieras de tus rankings sin perder sus reproducciones
+• Las listas, los informes y los récords siguen tu zona horaria
+• Filtra tu historial según de dónde viene cada reproducción; la búsqueda también encuentra páginas y personas
+• Añade cualquier canción a una playlist desde su menú
+
+iPhone y iPad
+• Barra de pestañas nativa de iOS
+• Hecha para el iPhone Duo: pestañas, atrás y búsqueda en la columna lateral, y una columna de reproductor cuando está abierto
+• Los campos de texto ya no hacen zoom al tocarlos
+
+Correcciones y velocidad
+• Una caída de Spotify ya no corta la canción que suena, y el DJ de Spotify ya no parte tu sesión
+• Sonando ahora enseña el álbum que estás escuchando de verdad y se pone al día en cuanto vuelves a la app
+• Si te gusta una canción en su versión single, también sale con el corazón en su álbum, y quitarla quita todas sus copias
+• Al volver atrás regresas al punto de la lista en el que estabas
+• Las semanas configuradas para empezar en domingo ahora empiezan en domingo
+• Búsqueda, récords y rankings más rápidos
+
 SUBTÍTULO (30 caracteres máx)
 Tu Spotify, en tu servidor
 
