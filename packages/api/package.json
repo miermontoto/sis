@@ -27,7 +27,7 @@
     "@sis/shared": "workspace:*",
     "better-sqlite3": "^11.8.0",
     "dotenv": "^16.4.0",
-    "drizzle-orm": "^0.38.0",
+    "drizzle-orm": "^0.45.4",
     "fflate": "^0.8.3",
     "firebase-admin": "^13.0.0",
     "hono": "^4.7.0",

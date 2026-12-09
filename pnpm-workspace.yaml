@@ -1,6 +1,8 @@
 packages:
   - 'packages/*'
   - 'platform/packages/*'
+  - '!platform/packages/runner-protocol'
+  - '!platform/packages/oauth-as'
 allowBuilds:
   '@firebase/util': true
   better-sqlite3: true
