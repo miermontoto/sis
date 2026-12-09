@@ -221,6 +221,25 @@ export function resolvedEntityId(type: EntityType): SqlChunk {
   return sql`COALESCE(${alias}.target_id, ${sourceCol(type)})`;
 }
 
+/** Tabla `(asked, member)`: cada tema preguntado con todo su grupo de merge del usuario
+ *  (él incluido, también si es un alias). Para la pertenencia a lo que guarda ids de
+ *  spotify (playlists, liked songs): la fila enseña el canónico y lo guardado puede ser
+ *  cualquier miembro, p. ej. el single plegado en su álbum. */
+export function trackMergeMembers(userId: number, ids: string[]): SqlChunk {
+  const asked = sql.join(ids.map(id => sql`(${id})`), sql`, `);
+  return sql`(
+    WITH asked(id) AS (VALUES ${asked}),
+    canon AS (
+      SELECT a.id AS asked, COALESCE(mr.target_id, a.id) AS canon FROM asked a
+      LEFT JOIN merge_rules mr ON mr.entity_type = 'track' AND mr.source_id = a.id AND mr.user_id = ${userId}
+    )
+    SELECT asked, canon AS member FROM canon
+    UNION
+    SELECT c.asked, mr.source_id FROM canon c
+    JOIN merge_rules mr ON mr.user_id = ${userId} AND mr.entity_type = 'track' AND mr.target_id = c.canon
+  )`;
+}
+
 // --- temas movidos de álbum por el usuario (track_album_overrides) ---
 
 /** ¿Movió el usuario algún tema? Misma idea que hasCreditOverrides: casi nadie mueve

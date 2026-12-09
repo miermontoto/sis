@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import type { Db } from './helpers.js';
-import { playDuration, trackArtistsFor, trackArtistsWhere } from './helpers.js';
+import { playDuration, trackArtistsFor, trackArtistsWhere, trackMergeMembers } from './helpers.js';
 import type { PlaylistPresenceItem } from '@sis/shared';
 
 export interface LibraryPlaylistRow {
@@ -123,36 +123,42 @@ export function getPlaylistSeries(db: Db, playlistId: number, userId: number, gr
   `) as PlaylistSeriesRow[];
 }
 
-/** En qué playlists aparece un track */
+/** En qué playlists aparece un track (o cualquier tema de su grupo de merge) */
 export function getTrackPlaylistPresence(db: Db, trackId: string, userId: number): PlaylistPresenceItem[] {
-  return db.all(sql`
-    SELECT sp.id, sp.spotify_id as spotifyId, sp.name, sp.image_url as imageUrl,
-           sp.is_owned as isOwned
-    FROM spotify_playlist_tracks spt
-    JOIN spotify_playlists sp ON sp.id = spt.playlist_id AND sp.user_id = ${userId}
-    WHERE spt.track_id = ${trackId}
-    ORDER BY sp.name ASC
-  `) as PlaylistPresenceItem[];
+  return getTracksPlaylistPresence(db, [trackId], userId)[trackId];
 }
 
 /** Pertenencia de un LOTE de temas, para pintar un badge por fila de lista sin
  *  una consulta por fila. La respuesta trae TODOS los ids preguntados —los
- *  vacíos incluidos— porque el cliente distingue "en ninguna" de "aún no lo sé". */
+ *  vacíos incluidos— porque el cliente distingue "en ninguna" de "aún no lo sé".
+ *  Un tema está en la playlist si lo está cualquiera de su grupo de merge: los
+ *  gemelos isrc ya los resuelve el sync (upsertTrack redirige el id antes de guardarlo) */
 export function getTracksPlaylistPresence(db: Db, trackIds: string[], userId: number): Record<string, PlaylistPresenceItem[]> {
   const byTrack: Record<string, PlaylistPresenceItem[]> = Object.fromEntries(trackIds.map(id => [id, []]));
   if (trackIds.length === 0) return byTrack;
 
   const rows = db.all(sql`
-    SELECT spt.track_id as trackId, sp.id, sp.spotify_id as spotifyId, sp.name,
+    SELECT DISTINCT m.asked as trackId, sp.id, sp.spotify_id as spotifyId, sp.name,
            sp.image_url as imageUrl, sp.is_owned as isOwned
-    FROM spotify_playlist_tracks spt
-    JOIN spotify_playlists sp ON sp.id = spt.playlist_id AND sp.user_id = ${userId}
-    WHERE spt.track_id IN (${sql.join(trackIds.map(id => sql`${id}`), sql`, `)})
+    FROM ${trackMergeMembers(userId, trackIds)} m
+    CROSS JOIN spotify_playlist_tracks spt CROSS JOIN spotify_playlists sp
+    WHERE spt.track_id = m.member AND sp.id = spt.playlist_id AND sp.user_id = ${userId}
     ORDER BY sp.name ASC
   `) as Array<PlaylistPresenceItem & { trackId: string }>;
+  // CROSS JOIN fija el orden (el grupo no tiene estadísticas): con JOIN recorría todas
+  // las playlists del usuario en vez de ir por idx_spt_track
 
   for (const { trackId, ...playlist } of rows) byTrack[trackId]?.push(playlist);
   return byTrack;
+}
+
+/** Los temas de una playlist que cuentan como `trackId` (él y su grupo de merge): lo
+ *  que hay que quitar en spotify para que deje de estar, no sólo el id de la fila */
+export function getPlaylistGroupTrackIds(db: Db, playlistId: number, trackId: string, userId: number): string[] {
+  return (db.all(sql`
+    SELECT spt.track_id FROM ${trackMergeMembers(userId, [trackId])} m
+    JOIN spotify_playlist_tracks spt ON spt.track_id = m.member AND spt.playlist_id = ${playlistId}
+  `) as { track_id: string }[]).map(r => r.track_id);
 }
 
 /** En qué playlists aparece un artista (por tracks, position 0) */

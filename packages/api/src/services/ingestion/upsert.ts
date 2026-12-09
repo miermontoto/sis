@@ -333,6 +333,8 @@ export function reassignTrackRefs(db: ReturnType<typeof getDb>, sourceTrackId: s
   db.run(sql`DELETE FROM generated_playlist_tracks WHERE track_id = ${sourceTrackId}`);
   db.run(sql`UPDATE OR IGNORE spotify_playlist_tracks SET track_id = ${targetTrackId} WHERE track_id = ${sourceTrackId}`);
   db.run(sql`DELETE FROM spotify_playlist_tracks WHERE track_id = ${sourceTrackId}`);
+  // liked_tracks NO se repunta a propósito: guarda el id que tiene spotify (el unlike lo
+  // necesita) y se cruza con el catálogo al leer por isrc + duración (liked-sync.ts)
   // atribución de setlists: es evidencia del usuario sobre el catálogo y el borrado
   // físico la perdía. sin OR IGNORE porque track_id no es único en concert_songs
   db.run(sql`UPDATE concert_songs SET track_id = ${targetTrackId} WHERE track_id = ${sourceTrackId}`);

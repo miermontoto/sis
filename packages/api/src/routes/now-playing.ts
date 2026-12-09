@@ -9,12 +9,12 @@ import { triggerCurrentlyPlayingPoll } from '../services/polling.js';
 import { ensureFullAlbumTracks, resolveDuplicateTrackId } from '../services/ingestion.js';
 import { isNonSpotifyId, syntheticIdPredicate } from '../services/ids.js';
 import { hiddenSpotifyIdsSubquery } from '../services/social.js';
-import { getTracksPlaylistPresence } from '../db/queries/playlist-library.js';
+import { getTrackPlaylistPresence, getTracksPlaylistPresence } from '../db/queries/playlist-library.js';
 import { canonicalTrackId, getTrackMoveAlbum } from '../db/queries/track-moves.js';
 import { trackArtistsFor } from '../db/queries/helpers.js';
 import { enrichTrack, enrichTracksBatch, type EnrichedTrack } from '../db/queries/track.js';
 import { getTrackArtists } from '../db/queries/inline.js';
-import { isLikedSynced, isTrackLiked, likedTrackIds, setTrackLikedLocal, syncUserLikedTracks } from '../services/liked-sync.js';
+import { addLikedLocal, isLikedSynced, likedSpotifyIds, likedTrackIds, removeLikedLocal, syncUserLikedTracks } from '../services/liked-sync.js';
 import { SOCIAL_NOW_PLAYING_STALE_MS, NOW_PLAYING_STALE_MS, LASTFM_NOW_PLAYING_STALE_MS, NOW_PLAYING_QUEUE_LIMIT, HISTORY_TAIL_LIMIT, LIKED_CONTAINS_MAX_IDS } from '../constants.js';
 import type { AppVariables } from '../app.js';
 import { collectionPlayOrder } from './collections.js';
@@ -447,7 +447,7 @@ nowPlaying.get('/like/:trackId', async (c) => {
   const userId = c.get('userId');
   const trackId = c.req.param('trackId');
 
-  if (isLikedSynced(userId)) return c.json({ isLiked: isTrackLiked(userId, trackId) });
+  if (isLikedSynced(userId)) return c.json({ isLiked: likedTrackIds(userId, [trackId]).length > 0 });
 
   syncUserLikedTracks(userId).catch(() => { /* se reintenta en el ciclo de 6h */ });
   const data = await spotifyFetch<boolean[]>('/me/tracks/contains', {
@@ -493,24 +493,28 @@ nowPlaying.put('/like/:trackId', async (c) => {
     const detail = await res.text().catch(() => '');
     return c.json({ success: false, error: 'spotify_rejected', status: res.status, detail }, res.status as 400);
   }
-  setTrackLikedLocal(userId, trackId, true);
+  addLikedLocal(userId, trackId);
   return c.json({ success: true });
 });
 
+// la fila cuenta como liked si lo está cualquiera de sus ids en spotify (gemelo isrc,
+// grupo de merge), así que quitarlo es quitarlos todos; sin espejo, sólo el de la fila
 nowPlaying.delete('/like/:trackId', async (c) => {
   const userId = c.get('userId');
   const trackId = c.req.param('trackId');
+  const matched = isLikedSynced(userId) ? likedSpotifyIds(userId, trackId) : [];
+  const ids = matched.length > 0 ? matched : [trackId];
   const res = await spotifyFetchRaw('/me/tracks', {
     userId,
     method: 'DELETE',
-    body: { ids: [trackId] },
+    body: { ids },
   });
   if (!res) return c.json({ success: false, error: 'rate_limited' }, 429);
   if (!res.ok) {
     const detail = await res.text().catch(() => '');
     return c.json({ success: false, error: 'spotify_rejected', status: res.status, detail }, res.status as 400);
   }
-  setTrackLikedLocal(userId, trackId, false);
+  removeLikedLocal(userId, ids);
   return c.json({ success: true });
 });
 
@@ -526,19 +530,8 @@ nowPlaying.get('/playlists', (c) => {
 
 // pertenencia de un tema suelto. La sustituye la ruta de lote de arriba, pero
 // sigue viva porque la llaman los apks ya publicados
-nowPlaying.get('/playlists/:trackId', (c) => {
-  const userId = c.get('userId');
-  const trackId = c.req.param('trackId');
-  const db = getDb();
-  const rows = db.all(sql`
-    SELECT sp.id, sp.spotify_id as spotifyId, sp.name, sp.image_url as imageUrl
-    FROM spotify_playlist_tracks spt
-    JOIN spotify_playlists sp ON sp.id = spt.playlist_id AND sp.user_id = ${userId}
-    WHERE spt.track_id = ${trackId}
-    ORDER BY sp.name ASC
-  `) as Array<{ id: number; spotifyId: string; name: string; imageUrl: string | null }>;
-  return c.json({ playlists: rows });
-});
+nowPlaying.get('/playlists/:trackId', (c) =>
+  c.json({ playlists: getTrackPlaylistPresence(getDb(), c.req.param('trackId'), c.get('userId')) }));
 
 // --- cola de reproducción ---
 

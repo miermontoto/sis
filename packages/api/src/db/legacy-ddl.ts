@@ -549,6 +549,15 @@ export function applyLegacyDdl(sqlite: Database.Database): void {
       synced_at TEXT NOT NULL DEFAULT (datetime('now'))
     )`);
   } catch {}
+  // evidencia para cruzar cada like con el catálogo al leer (gemelos isrc: el single
+  // guardado en spotify y el corte del álbum que enseña la lista). El total a -1 sólo
+  // la primera vez: fuerza un resync completo que la rellena sin dejar de servir el espejo
+  try {
+    sqlite.exec('ALTER TABLE liked_tracks ADD COLUMN isrc TEXT');
+    sqlite.exec('ALTER TABLE liked_tracks ADD COLUMN duration_ms INTEGER');
+    sqlite.exec('UPDATE liked_sync_state SET total = -1');
+  } catch {}
+  try { sqlite.exec('CREATE INDEX IF NOT EXISTS idx_liked_tracks_isrc ON liked_tracks(user_id, isrc)'); } catch {}
 
   // id.mier.info: cuentas vinculadas (sso propio, oidc)
   try {

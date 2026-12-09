@@ -272,10 +272,14 @@ export const spotifyPlaylistTracks = sqliteTable('spotify_playlist_tracks', {
 // propósito: es una copia del conjunto que vive en spotify, no catálogo — la
 // biblioteca guardada incluye temas nunca escuchados, y con foreign_keys = ON
 // la FK obligaría a upsertear todo ese catálogo para poder guardarlos.
+// track_id es el id que tiene SPOTIFY, no el del catálogo (con él se quita el like);
+// isrc + duración son la evidencia con la que se cruza al catálogo al leer
 export const likedTracks = sqliteTable('liked_tracks', {
   userId: integer('user_id').notNull().references(() => users.id),
   trackId: text('track_id').notNull(),
   addedAt: text('added_at'),
+  isrc: text('isrc'),
+  durationMs: integer('duration_ms'),
 }, (table) => [
   primaryKey({ columns: [table.userId, table.trackId] }),
 ]);

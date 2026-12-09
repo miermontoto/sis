@@ -5,6 +5,7 @@ import { PLAYLIST_SCOPES } from '../../constants.js';
 import { hasRequiredScopes } from '../../services/token-manager.js';
 import { spotifyFetchRaw } from '../../services/spotify-client.js';
 import { enrichTrack, getLibraryPlaylists, getPlaylistTrackStats, getPlaylistGenres, getPlaylistSeries } from '../../db/queries/index.js';
+import { getPlaylistGroupTrackIds } from '../../db/queries/playlist-library.js';
 import { syncUserPlaylists, syncLibraryPlaylist } from '../../services/playlist-sync.js';
 import type { AppVariables } from '../../app.js';
 
@@ -118,21 +119,25 @@ library.delete('/library/:id/tracks', async (c) => {
     return c.json({ error: 'missing_scopes', scopes: PLAYLIST_SCOPES }, 403);
   }
 
-  const uri = `spotify:track:${trackId}`;
+  // la fila cuenta como presente si lo está cualquiera de su grupo de merge (ver
+  // getTracksPlaylistPresence), así que quitarla es quitarlos todos
+  const grouped = getPlaylistGroupTrackIds(db, playlistId, trackId, userId);
+  const trackIds = grouped.length > 0 ? grouped : [trackId];
   const res = await spotifyFetchRaw(
     `/playlists/${row.spotify_id}/tracks`,
-    { userId, method: 'DELETE', body: { tracks: [{ uri }] } },
+    { userId, method: 'DELETE', body: { tracks: trackIds.map(id => ({ uri: `spotify:track:${id}` })) } },
   );
   if (!res) return c.json({ error: 'rate_limited' }, 429);
   if (!res.ok) return c.json({ error: 'spotify_rejected' }, res.status as 400);
 
-  db.run(sql`
-    DELETE FROM spotify_playlist_tracks WHERE playlist_id = ${playlistId} AND track_id = ${trackId}
+  const { changes } = db.run(sql`
+    DELETE FROM spotify_playlist_tracks
+    WHERE playlist_id = ${playlistId} AND track_id IN (${sql.join(trackIds.map(id => sql`${id}`), sql`, `)})
   `);
 
   db.run(sql`
     UPDATE spotify_playlists
-    SET track_count = MAX(track_count - 1, 0), updated_at = ${new Date().toISOString()}
+    SET track_count = MAX(track_count - ${changes}, 0), updated_at = ${new Date().toISOString()}
     WHERE id = ${playlistId}
   `);
 
