@@ -13,10 +13,11 @@
   import { nextFrame, waitForElement } from '$lib/utils/dom';
   import { isAbortError } from '$lib/utils/errors';
   import { onMount, onDestroy, tick, untrack } from 'svelte';
-  import { TOP_PAGE_LIMIT, DEFAULT_ARTIST_AXIS, ARTIST_AXIS_QUERY, artistAxisQuery, parseArtistAxis, type ArtistAxis, type TopArtistGroupMember } from '@sis/shared';
+  import { TOP_PAGE_LIMIT, DEFAULT_ARTIST_AXIS, ARTIST_AXIS_QUERY, artistAxisQuery, parseArtistAxis, hasArtistAxis, type ArtistAxis, type TopArtistGroupMember } from '@sis/shared';
   import { afterNavigate } from '$app/navigation';
-  import { api, invalidateCache, createFetchController, getRankingMetric, getRankChangeLookback, type TopTrackItem, type TopArtistItem, type TopAlbumItem, type RankingMetric, type RankChangeLookback, type DateRangeParams, type AsOfParams } from '$lib/api';
-  import { formatDuration } from '$lib/utils/format';
+  import { api, invalidateCache, createFetchController, getRankingMetric, setRankingMetric, getRankChangeLookback, setRankChangeLookback, type TopTrackItem, type TopArtistItem, type TopAlbumItem, type RankingMetric, type RankChangeLookback, type DateRangeParams, type AsOfParams } from '$lib/api';
+  import { formatCalendarDate, formatDuration } from '$lib/utils/format';
+  import { baselineRanks, filterRankChange } from '$lib/utils/filter-rank';
   import { getQueryParam, setQueryParams } from '$lib/utils/query-state';
   import { todayKey } from '$lib/utils/calendar';
   import TrackList from '$lib/components/TrackList.svelte';
@@ -24,6 +25,8 @@
   import { attributionVersion } from '$lib/stores/attribution';
   import { relateModal } from '$lib/stores/relate-modal.svelte';
   import TimeRangeSelector from '$lib/components/TimeRangeSelector.svelte';
+  import PeriodFields from '$lib/components/PeriodFields.svelte';
+  import FilterBar, { type FilterChip } from '$lib/components/FilterBar.svelte';
   import RankingChart, { type RankingChartItem, type RankingChartMode } from '$lib/components/charts/RankingChart.svelte';
   import { nowPlayingStore } from '$lib/stores/now-playing.svelte';
   import { playUpdatesStore, targetIdsFor, type PlayUpdate } from '$lib/stores/play-updates.svelte';
@@ -37,8 +40,9 @@
   import EntityTypePicker, { toPlural, toSingular } from '$lib/components/EntityTypePicker.svelte';
   import { shortcutStore } from '$lib/stores/keyboard-shortcuts.svelte';
 
+  const DEFAULT_RANGE = 'month';
   let activeTab = $state<'tracks' | 'artists' | 'albums'>('tracks');
-  let range = $state('month');
+  let range = $state(DEFAULT_RANGE);
   let startDate = $state('');
   let endDate = $state('');
   // día en que acaba el rango con nombre ('' = hoy): el ranking a esa fecha (?asOf=)
@@ -51,7 +55,19 @@
   let axis = $state.raw<ArtistAxis>(DEFAULT_ARTIST_AXIS);
 
   const LOOKBACK_QUALIFYING_RANGES = new Set(['3months', '6months', 'year', 'thisYear', 'all']);
+  const LOOKBACK_OPTIONS: { value: RankChangeLookback; label: string }[] = [
+    { value: 'disabled', label: 'Off' },
+    { value: '7d', label: '7 days' },
+    { value: '30d', label: '30 days' },
+  ];
   let showRankChanges = $derived(lookback !== 'disabled' && LOOKBACK_QUALIFYING_RANGES.has(range));
+
+  // con un filtro de artistas encendido, el ▲▼ de cada fila compara con el mismo top sin
+  // él (decisión de Juan): ese top, pedido aparte, es la línea base de los puestos
+  let axisActive = $derived(activeTab === 'artists' && hasArtistAxis(axis));
+  let plainArtists = $state.raw<TopArtistItem[] | null>(null);
+  let baseline = $derived(axisActive && plainArtists ? baselineRanks(plainArtists) : null);
+  let filtersOpen = $state(false);
 
   let topTracks = $state<TopTrackItem[]>([]);
   let topArtists = $state<TopArtistItem[]>([]);
@@ -159,7 +175,17 @@
       if (activeTab === 'tracks') {
         topTracks = await api.topTracks(range, TOP_PAGE_LIMIT, metric, dates, lb, signal);
       } else if (activeTab === 'artists') {
+        // con eje, también el top sin él, con los mismos parámetros que la vista sin filtros
+        // (así suele salir de su cache). Si falla, las filas se quedan sin diferencia
+        const plain = hasArtistAxis(axis)
+          ? api.topArtists(range, TOP_PAGE_LIMIT, metric, dates, lb, signal).catch(() => null)
+          : null;
+        if (!silent) plainArtists = null;
         topArtists = await api.topArtists(range, TOP_PAGE_LIMIT, metric, dates, lb, signal, axis);
+        if (plain) {
+          const rows = await plain;
+          if (!signal.aborted) plainArtists = rows;
+        }
       } else {
         topAlbums = await api.topAlbums(range, TOP_PAGE_LIMIT, metric, dates, lb, signal);
       }
@@ -242,6 +268,48 @@
     setQueryParams({ startDate: s, endDate: e });
   }
 
+  function setMetric(m: RankingMetric) {
+    metric = m;
+    setRankingMetric(m);
+  }
+
+  function setLookback(l: RankChangeLookback) {
+    lookback = l;
+    setRankChangeLookback(l);
+  }
+
+  // una sola escritura en la url: dos setQueryParams seguidos leerían la misma url de partida
+  function resetFilters() {
+    const toRange = range === 'custom' ? DEFAULT_RANGE : range;
+    range = toRange;
+    startDate = '';
+    endDate = '';
+    asOf = '';
+    axis = DEFAULT_ARTIST_AXIS;
+    setQueryParams({ range: toRange, startDate: null, endDate: null, asOf: null, ...AXIS_PARAMS_OFF });
+  }
+
+  // una ficha por filtro activo, en el orden del panel; las del eje sólo donde cuentan
+  let filterChips = $derived.by<FilterChip[]>(() => {
+    const chips: FilterChip[] = [];
+    if (range === 'custom' && startDate && endDate) {
+      chips.push({ key: 'dates', label: `${formatCalendarDate(startDate)} – ${formatCalendarDate(endDate)}`, onremove: () => setRange(DEFAULT_RANGE) });
+    } else if (asOf) {
+      chips.push({ key: 'asOf', label: `As of ${formatCalendarDate(asOf)}`, onremove: () => setAsOf('') });
+    }
+    if (activeTab === 'artists') {
+      if (axis.primaryOnly) chips.push({ key: 'primary', label: 'Main artist only', onremove: () => setAxis({ ...axis, primaryOnly: false }) });
+      if (axis.groups) chips.push({ key: 'groups', label: 'Grouped', onremove: () => setAxis({ ...axis, groups: false }) });
+    }
+    return chips;
+  });
+
+  // Custom necesita sus fechas, que viven en el panel
+  function pickRange(r: string) {
+    setRange(r);
+    if (r === 'custom') filtersOpen = true;
+  }
+
   function setTab(t: 'tracks' | 'artists' | 'albums') {
     activeTab = t;
     setQueryParams({ tab: t, range });
@@ -262,7 +330,7 @@
   // sincroniza el estado local con los query params; se llama al montar y en cada
   // navegación posterior (los links a /top?focus=... no remontan el componente)
   function syncFromUrl() {
-    const newRange = getQueryParam('range', 'month');
+    const newRange = getQueryParam('range', DEFAULT_RANGE);
     const newStartDate = getQueryParam('startDate', '');
     const newEndDate = getQueryParam('endDate', '');
     const newAsOf = getQueryParam('asOf', '');
@@ -431,6 +499,7 @@
     void activeTab;
     void range;
     void metric;
+    void lookback;
     void startDate;
     void endDate;
     void asOf;
@@ -494,52 +563,86 @@
 
 <EntityTypePicker value={toSingular(activeTab)} onchange={(t) => setTab(toPlural(t))} />
 
-<div class="range-row">
-  <TimeRangeSelector value={range} onchange={setRange} {startDate} {endDate} ondatechange={setCustomDates} {asOf} onasofchange={setAsOf} />
-  {#if !loading}
-    {#if createdPlaylistId}
-      <a href="/playlists/{createdPlaylistId}" class="range-btn range-btn--playlist range-btn--ok">
-        <IconCheckSmall />
-        Created
-      </a>
-    {:else}
-      <button
-        class="range-btn range-btn--playlist"
-        class:range-btn--busy={creatingPlaylist}
-        onclick={createTopPlaylist}
-        disabled={creatingPlaylist}
-        title="Create Spotify playlist from current top"
-      >
-        {#if creatingPlaylist}
-          <span class="btn-spinner"></span>
-          Creating…
-        {:else}
-          <IconPlus />
-          Playlist
-        {/if}
-      </button>
+<FilterBar chips={filterChips} bind:open={filtersOpen} onreset={resetFilters}>
+  {#snippet controls()}
+    <TimeRangeSelector variant="bar" value={range} onchange={pickRange} />
+  {/snippet}
+  {#snippet panel()}
+    <section class="filter-section">
+      <span class="filter-section-title">Period</span>
+      <PeriodFields {range} {startDate} {endDate} ondatechange={setCustomDates} {asOf} onasofchange={setAsOf} />
+      <p class="filter-hint">
+        {range === 'custom' ? 'Exact days, both included.' : 'The ranking as it stood at the end of that day. Pick Custom for exact dates.'}
+      </p>
+    </section>
+    {#if activeTab === 'artists'}
+      <section class="filter-section">
+        <span class="filter-section-title">Artists</span>
+        <button class="filter-check" aria-pressed={axis.primaryOnly} onclick={() => setAxis({ ...axis, primaryOnly: !axis.primaryOnly })}>
+          <span class="filter-check-box"></span>
+          <span class="filter-check-text">
+            Main artist only
+            <span class="filter-hint">Only tracks where the artist is the main credit, without features or collaborations.</span>
+          </span>
+        </button>
+        <button class="filter-check" aria-pressed={axis.groups} onclick={() => setAxis({ ...axis, groups: !axis.groups })}>
+          <span class="filter-check-box"></span>
+          <span class="filter-check-text">
+            Group related
+            <span class="filter-hint">Related artists, and the artists related to those, rank as one row.</span>
+          </span>
+        </button>
+      </section>
     {/if}
-  {/if}
-</div>
-
-{#if activeTab === 'artists'}
-  <div class="range-options">
-    <button
-      class="range-btn"
-      class:active={axis.primaryOnly}
-      aria-pressed={axis.primaryOnly}
-      onclick={() => setAxis({ ...axis, primaryOnly: !axis.primaryOnly })}
-      title="Count only the tracks where the artist is the main credit, without features or collaborations"
-    >Main artist only</button>
-    <button
-      class="range-btn"
-      class:active={axis.groups}
-      aria-pressed={axis.groups}
-      onclick={() => setAxis({ ...axis, groups: !axis.groups })}
-      title="Rank each artist together with their related artists, and the artists related to those, as one row"
-    >Group related</button>
-  </div>
-{/if}
+    <section class="filter-section">
+      <span class="filter-section-title">Sort by</span>
+      <div class="range-options">
+        <button class="range-btn" class:active={metric === 'time'} aria-pressed={metric === 'time'} onclick={() => setMetric('time')}>Time</button>
+        <button class="range-btn" class:active={metric === 'plays'} aria-pressed={metric === 'plays'} onclick={() => setMetric('plays')}>Plays</button>
+      </div>
+    </section>
+    <section class="filter-section">
+      <span class="filter-section-title">Rank change</span>
+      <div class="range-options">
+        {#each LOOKBACK_OPTIONS as opt (opt.value)}
+          <button class="range-btn" class:active={lookback === opt.value} aria-pressed={lookback === opt.value} onclick={() => setLookback(opt.value)}>{opt.label}</button>
+        {/each}
+      </div>
+      <p class="filter-hint">
+        {axisActive
+          ? 'While an artist filter is on, the arrows compare with the ranking without filters.'
+          : 'Compared with the ranking that many days earlier, on 3M ranges and longer.'}
+      </p>
+    </section>
+  {/snippet}
+  {#snippet actions()}
+    {#if !loading}
+      {#if createdPlaylistId}
+        <a href="/playlists/{createdPlaylistId}" class="range-btn range-btn--playlist range-btn--ok" title="Open the created playlist">
+          <IconCheckSmall />
+          <span class="bar-action-label">Created</span>
+        </a>
+      {:else}
+        <button
+          class="range-btn range-btn--playlist"
+          class:range-btn--busy={creatingPlaylist}
+          onclick={createTopPlaylist}
+          disabled={creatingPlaylist}
+          title="Create Spotify playlist from current top"
+          aria-label="Create Spotify playlist from current top"
+        >
+          {#if creatingPlaylist}
+            <span class="btn-spinner"></span>
+            <span class="bar-action-label">Creating…</span>
+          {:else}
+            <IconPlus />
+            <span class="bar-action-label">Playlist</span>
+          {/if}
+        </button>
+      {/if}
+    {/if}
+  {/snippet}
+</FilterBar>
 
 {#if loading}
   <div class="loading">
@@ -547,20 +650,21 @@
   </div>
 {:else}
   <div class="card chart-card">
-    <div class="chart-controls">
+    <div class="chart-header">
       <select
         class="chart-count-select"
         value={chartCount}
         onchange={(e) => setChartCount(+(e.currentTarget as HTMLSelectElement).value)}
         title="Number of entities shown"
+        aria-label="Number of entities shown"
       >
         {#each CHART_COUNT_OPTIONS as n}
           <option value={n}>Top {n}</option>
         {/each}
       </select>
-      <div class="chart-mode-toggle">
-        <button class:active={chartMode === 'bar'} onclick={() => chartMode = 'bar'}>Bar</button>
-        <button class:active={chartMode === 'velocity'} onclick={() => chartMode = 'velocity'}>Velocity</button>
+      <div class="view-toggle" role="group" aria-label="View as">
+        <button class="show-all-btn" class:active={chartMode === 'bar'} aria-pressed={chartMode === 'bar'} onclick={() => chartMode = 'bar'}>Bar</button>
+        <button class="show-all-btn" class:active={chartMode === 'velocity'} aria-pressed={chartMode === 'velocity'} onclick={() => chartMode = 'velocity'}>Velocity</button>
       </div>
     </div>
     <RankingChart
@@ -586,6 +690,8 @@
           {@const live = memberIds.some(id => nowPlayingStore.isLive('artist', id))}
           {@const flashing = memberIds.some(id => statFlashStore.isFlashing(id))}
           {@const others = groupOthers(item)}
+          <!-- con un filtro de artistas, el puesto contra el top sin él (nada hasta que llega) -->
+          {@const fr = baseline ? filterRankChange(item, i + 1, baseline) : null}
           <a
             href="/artist/{item.artistId}"
             class="track-item"
@@ -597,8 +703,9 @@
             <RankCell
               rank={i + 1}
               id={item.artistId}
-              rankChange={showRankChanges ? item.rankChange : undefined}
-              isNew={showRankChanges && item.isNew}
+              rankChange={axisActive ? fr?.change : showRankChanges ? item.rankChange : undefined}
+              isNew={axisActive ? !!fr?.outside : showRankChanges && item.isNew}
+              tone={axisActive ? 'filter' : 'period'}
             />
             {#if item.artist.imageUrl}
               <span class="track-art-link">
@@ -682,20 +789,19 @@
 {/if}
 
 <style>
-  /* el selector ocupa lo que deja el botón de playlist (crece desde cero, así el botón no
-     salta de línea) y él va al final, a la altura de su último renglón */
-  .range-row {
+  /* los controles de la gráfica van en su propia cabecera: superpuestos, en móvil tapaban
+     la primera barra */
+  .chart-card {
     display: flex;
-    align-items: flex-end;
-    gap: 0.25rem;
-  }
-  .range-row :global(.time-range-selector) {
-    flex: 1 1 0;
-    min-width: 0;
+    flex-direction: column;
+    gap: 0.5rem;
   }
 
-  .chart-card {
-    position: relative;
+  .chart-header {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 0.5rem;
   }
 
   /* el spinner de la página siguiente, centrado */
@@ -704,24 +810,17 @@
     justify-content: center;
   }
 
-  .chart-controls {
-    position: absolute;
-    top: 0.5rem;
-    right: 0.5rem;
-    z-index: 1;
-    display: flex;
-    gap: 0.35rem;
-    align-items: center;
-  }
-
+  /* mismo aspecto que los botones de vista de al lado (.show-all-btn) */
   .chart-count-select {
-    background: var(--bg);
-    color: var(--text-muted);
+    background: none;
+    color: var(--text-secondary);
     border: 1px solid var(--border);
     border-radius: var(--radius);
-    padding: 0.2rem 0.4rem;
-    font-size: var(--fs-xs);
-    font-family: inherit;
+    padding: 0.25rem 0.5rem;
+    font-family: var(--font-mono);
+    font-size: var(--fs-sm);
+    text-transform: uppercase;
+    letter-spacing: var(--track-tight);
     cursor: pointer;
   }
   /* esta clase gana al anti-zoom de base.css: en táctil, el suelo sin zoom de ios */
@@ -730,31 +829,15 @@
   }
 
   .chart-count-select:hover {
-    color: var(--text);
+    color: var(--text-primary);
+    border-color: var(--text-secondary);
   }
 
-  .chart-mode-toggle {
-    display: flex;
-    gap: 0.15rem;
-    background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 0.15rem;
-  }
-
-  .chart-mode-toggle button {
-    padding: 0.15rem 0.5rem;
-    border-radius: calc(var(--radius) - 2px);
-    border: none;
-    background: transparent;
-    color: var(--text-muted);
-    cursor: pointer;
-    font-size: var(--fs-xs);
-  }
-
-  .chart-mode-toggle button.active {
-    background: var(--accent);
-    color: var(--on-accent);
+  /* en móvil las acciones de la barra se quedan en su icono: el rango se lleva el ancho */
+  @media (max-width: 768px) {
+    .bar-action-label {
+      display: none;
+    }
   }
 
   /* subtítulo de un grupo: las caras de los demás miembros, montadas unas sobre otras

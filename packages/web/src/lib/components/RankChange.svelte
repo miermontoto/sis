@@ -10,12 +10,28 @@
     // el lookback: misma flecha, parpadeando, y sin NEW/RE — que hablan del
     // periodo, no de lo que acaba de pasar
     live?: boolean;
+    // filter: la diferencia con el ranking sin los filtros de artistas de /top, no
+    // con el periodo anterior. Va en azul en las dos direcciones (no es ni buena ni
+    // mala: es otra forma de contar) e isNew significa que sin filtros no llegaba
+    tone?: 'period' | 'filter';
   }
 
-  let { rankChange, isNew, isReentry = false, live = false }: Props = $props();
+  let { rankChange, isNew, isReentry = false, live = false, tone = 'period' }: Props = $props();
+
+  const places = (n: number) => `${n} ${n === 1 ? 'place' : 'places'}`;
 </script>
 
-{#if isNew && !live}
+{#if tone === 'filter' && !live}
+  {#if isNew}
+    <span class="rank-change filter" title="Outside the ranking without filters"><IconRankUp /></span>
+  {:else if rankChange !== null && rankChange > 0}
+    <span class="rank-change filter" title="{places(rankChange)} higher than without filters"><IconRankUp />{rankChange}</span>
+  {:else if rankChange !== null && rankChange < 0}
+    <span class="rank-change filter" title="{places(-rankChange)} lower than without filters"><IconRankDown />{-rankChange}</span>
+  {:else if rankChange === 0}
+    <span class="rank-change same filter" title="Same place as without filters">=</span>
+  {/if}
+{:else if isNew && !live}
   <span class="rank-change new">NEW</span>
 {:else if isReentry && !live}
   <span class="rank-change re">RE</span>
@@ -56,6 +72,9 @@
     color: var(--gold);
     font-size: var(--fs-2xs);
     letter-spacing: var(--track-tight);
+  }
+  .rank-change.filter {
+    color: var(--info);
   }
   .rank-change.re {
     color: var(--info);

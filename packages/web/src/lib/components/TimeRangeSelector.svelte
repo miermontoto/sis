@@ -1,6 +1,5 @@
 <script lang="ts">
-  import DatePicker from './DatePicker.svelte';
-  import { todayKey } from '$lib/utils/calendar';
+  import PeriodFields from './PeriodFields.svelte';
 
   interface Props {
     value: string;
@@ -14,9 +13,12 @@
     // estaba. Sólo se pinta con onasofchange y nunca con custom, que ya trae su fin
     asOf?: string;
     onasofchange?: (day: string) => void;
+    // bar: una sola línea que se desplaza de lado, sin fechas ni "as of": los pinta
+    // quien aloja la barra (el panel de filtros de /top, con PeriodFields)
+    variant?: 'inline' | 'bar';
   }
 
-  let { value, onchange, startDate = '', endDate = '', ondatechange, custom = true, asOf = '', onasofchange }: Props = $props();
+  let { value, onchange, startDate = '', endDate = '', ondatechange, custom = true, asOf = '', onasofchange, variant = 'inline' }: Props = $props();
 
   const ranges = [
     { key: 'week', label: '7D' },
@@ -28,18 +30,58 @@
     { key: 'all', label: 'All' },
   ];
 
-  const today = todayKey();
+  // en la barra: qué lado tiene más botones fuera (se difumina) y el activo siempre a la vista
+  let scroller = $state<HTMLElement | null>(null);
+  let fadeStart = $state(false);
+  let fadeEnd = $state(false);
+  const SCROLL_SLACK_PX = 1;
+  // ancho del difuminado de los lados (también en el css, vía --range-fade)
+  const RANGE_FADE_PX = 24;
 
-  function handleDate(which: 'start' | 'end', val: string) {
-    const s = which === 'start' ? val : startDate;
-    const en = which === 'end' ? val : endDate;
-    if (s && en && s <= en) ondatechange?.(s, en);
+  function measure() {
+    if (!scroller) return;
+    const { scrollLeft, scrollWidth, clientWidth } = scroller;
+    fadeStart = scrollLeft > SCROLL_SLACK_PX;
+    fadeEnd = scrollLeft + clientWidth < scrollWidth - SCROLL_SLACK_PX;
   }
+
+  // el activo, fuera del difuminado. Sólo el desplazamiento lateral: scrollIntoView
+  // también movería la página
+  function revealActive() {
+    const btn = scroller?.querySelector<HTMLElement>('.range-btn.active');
+    if (scroller && btn) {
+      const b = btn.getBoundingClientRect();
+      const box = scroller.getBoundingClientRect();
+      if (b.right > box.right - RANGE_FADE_PX) scroller.scrollLeft += b.right - box.right + RANGE_FADE_PX;
+      else if (b.left < box.left + RANGE_FADE_PX) scroller.scrollLeft -= box.left - b.left + RANGE_FADE_PX;
+    }
+    measure();
+  }
+
+  // también al cambiar el ancho: la barra se asienta después del primer pintado
+  $effect(() => {
+    if (variant !== 'bar' || !scroller) return;
+    const ro = new ResizeObserver(revealActive);
+    ro.observe(scroller);
+    return () => ro.disconnect();
+  });
+
+  $effect(() => {
+    void value;
+    if (variant === 'bar') revealActive();
+  });
 </script>
 
 <!-- grupos: los rangos y sus extras (fechas de custom, as of); el hueco entre grupos es mayor que entre botones -->
-<div class="time-range-selector">
-  <div class="range-options">
+<div class="time-range-selector" class:time-range-selector--bar={variant === 'bar'}>
+  <div
+    class="range-options"
+    class:fade-start={fadeStart}
+    class:fade-end={fadeEnd}
+    style:--range-fade="{RANGE_FADE_PX}px"
+    bind:this={scroller}
+    onscroll={variant === 'bar' ? measure : undefined}
+  >
     {#each ranges as r}
       <button
         class="range-btn"
@@ -59,46 +101,38 @@
       </button>
     {/if}
   </div>
-  {#if custom}
-    {#if value === 'custom'}
-      <div class="custom-dates">
-        <DatePicker value={startDate} label="Start date" placeholder="Start" max={endDate || today} onchange={(v) => handleDate('start', v)} />
-        <span class="date-sep">—</span>
-        <DatePicker value={endDate} label="End date" placeholder="End" min={startDate} max={today} onchange={(v) => handleDate('end', v)} />
-      </div>
-    {/if}
-  {/if}
-  {#if onasofchange && value !== 'custom'}
-    <div class="as-of">
-      <span class="as-of-label">As of</span>
-      <DatePicker value={asOf} label="As of" placeholder="Today" max={today} clearable onchange={onasofchange} />
-    </div>
+  {#if variant === 'inline'}
+    <PeriodFields range={value} {startDate} {endDate} ondatechange={custom ? ondatechange : undefined} {asOf} {onasofchange} />
   {/if}
 </div>
 
 <style>
-  .custom-dates {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
+  /* una línea: lo que no cabe se desplaza de lado, sin barra visible (táctil y rueda) */
+  .time-range-selector--bar {
+    flex-wrap: nowrap;
+    min-width: 0;
   }
-
-  .date-sep {
-    color: var(--text-muted);
-    font-size: var(--fs-md);
+  .time-range-selector--bar .range-options {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    min-width: 0;
   }
-
-  .as-of {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
+  /* el lado con botones fuera se difumina: dice que la fila sigue */
+  .fade-end {
+    mask-image: linear-gradient(to right, #000 calc(100% - var(--range-fade)), transparent);
   }
-
-  .as-of-label {
-    color: var(--text-muted);
-    font-family: var(--font-mono);
-    font-size: var(--fs-2xs);
-    letter-spacing: var(--track-wide);
-    text-transform: uppercase;
+  .fade-start {
+    mask-image: linear-gradient(to left, #000 calc(100% - var(--range-fade)), transparent);
+  }
+  .fade-start.fade-end {
+    mask-image: linear-gradient(to right, transparent, #000 var(--range-fade), #000 calc(100% - var(--range-fade)), transparent);
+  }
+  .time-range-selector--bar .range-options::-webkit-scrollbar {
+    display: none;
+  }
+  .time-range-selector--bar .range-btn {
+    flex-shrink: 0;
+    white-space: nowrap;
   }
 </style>

@@ -15,9 +15,11 @@
     rankChange?: number | null;
     isNew?: boolean;
     isReentry?: boolean;
+    // ver RankChange: filter = contra el ranking sin filtros, no contra el periodo anterior
+    tone?: 'period' | 'filter';
   }
 
-  let { rank, id = null, rankChange, isNew = false, isReentry = false }: Props = $props();
+  let { rank, id = null, rankChange, isNew = false, isReentry = false, tone = 'period' }: Props = $props();
 
   // el movimiento en vivo tiene prioridad mientras dura: es lo que acaba de
   // pasar delante del usuario, y el delta del lookback vuelve al retirarse
@@ -30,7 +32,7 @@
     {#if move !== null}
       <RankChange rankChange={move} isNew={false} live />
     {:else}
-      <RankChange rankChange={rankChange ?? null} {isNew} {isReentry} />
+      <RankChange rankChange={rankChange ?? null} {isNew} {isReentry} {tone} />
     {/if}
   </div>
 {:else}
