@@ -261,3 +261,4 @@ Production: `fa:~/dev/sis` → Docker container on port 3004 → nginx reverse p
 - Spotify deprecated audio_features endpoint (Nov 2024) — no audio features data available
 - Artist images require separate `/v1/artists` API call (not included in track/recently-played responses); handled by `enrichArtistMetadata()` on startup + 24h interval (see Artwork history)
 - better-sqlite3 requires node-gyp on Node 24 (no prebuilt binaries)
+- `createPlatformApp` caps every `/api/*` body at 1 MiB (413) before the session gate. Routes that take more (cover uploads, `/api/import`) are in `bodyLimit.exempt` and set their own `bodyLimit` after the gate, so an anonymous request never gets its body read (`body-limit.test.ts`); never raise the global cap per route. `/1/*` (listenbrainz) is outside `/api` and not covered

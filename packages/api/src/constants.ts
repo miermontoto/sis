@@ -8,7 +8,7 @@ export const MOBILE_SCHEME = 'info.mier.sis';
 // origen público de la instancia (utils/public-origin.ts)
 export const DEFAULT_SPOTIFY_REDIRECT_URI = 'http://localhost:3000/auth/callback';
 
-import { TOP_PAGE_LIMIT } from '@sis/shared';
+import { TOP_PAGE_LIMIT, UPLOAD_MAX_BYTES } from '@sis/shared';
 
 // re-exportar desde shared (single source of truth)
 export { MIN_PLAY_MS, TIME_RANGES, CHART_SIZE, RECORDS_LIMIT, SHARE_TOKEN_BYTES, COMPARE_TOP_LIMIT, PROFILE_TOP_LIMIT, FEED_RECENT_DAYS, FEED_PLAYS_LIMIT, SOCIAL_OVERLAP_WEIGHT_DECAY, OVERLAP_TYPE_WEIGHTS, DEFAULT_TIME_RANGE, isTimeRange, MILESTONE_THRESHOLDS } from '@sis/shared';
@@ -517,3 +517,19 @@ export const REPORT_CACHE_MAX_PER_USER = 24;
 
 // largo máximo de un nombre de tema o álbum renombrado; los de spotify no pasan de ~200
 export const ENTITY_NAME_MAX_LENGTH = 300;
+
+// --- rutas exentas del MiB de /api de createPlatformApp: cada una pone su tope tras el gate de sesión ---
+
+export const PAYLOAD_TOO_LARGE = 413;
+// subidas multipart de portadas y fotos de artista. la exención es por ruta, así que los PUT json de las dos de
+// artista comparten el tope
+export const COVER_UPLOAD_PATHS = ['/api/covers/:albumId', '/api/covers/artist/:artistId', '/api/covers/artist/:artistId/background'];
+// sobre multipart de una subida (boundary y cabeceras del campo) por encima de la imagen
+const UPLOAD_MULTIPART_SLACK_BYTES = 64 * 1024;
+export const UPLOAD_BODY_MAX_BYTES = UPLOAD_MAX_BYTES + UPLOAD_MULTIPART_SLACK_BYTES;
+// import del historial de spotify: todos los json del export en una petición, al tope que ya cortaban nginx y
+// cloudflare
+export const IMPORT_PATH = '/api/import';
+const IMPORT_MAX_MB = 100;
+export const IMPORT_MAX_BYTES = IMPORT_MAX_MB * 1024 * 1024;
+export const IMPORT_TOO_LARGE_ERROR = `el export pasa de ${IMPORT_MAX_MB} MB`;
