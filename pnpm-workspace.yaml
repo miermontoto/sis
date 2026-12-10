@@ -22,3 +22,6 @@ overrides:
   '@capacitor/network': ^8.0.0
   '@capacitor/status-bar': ^8.0.0
   '@capawesome/capacitor-android-edge-to-edge-support': ^8.0.0
+  # kit 2 pide cookie ^0.6.0 y el arreglo de ghsa-pxg6-pf52-xh8x llegó en 0.7.0, con la misma api (parse/serialize):
+  # quítalo cuando kit suba su rango
+  '@sveltejs/kit>cookie': ^0.7.2
