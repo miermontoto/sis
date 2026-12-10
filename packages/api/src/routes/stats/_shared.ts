@@ -3,8 +3,8 @@ import { HTTPException } from 'hono/http-exception';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import type { AppVariables } from '../../app.js';
 import { dbReadCancellable, RequestAbortedError, type QueryName, type QueryArgs, type QueryResult } from '../../db/read-pool.js';
-import type { WeekStartOption, EntityType, RankingMetric, PeriodCalendar } from '@sis/shared';
-import { resolveTimeZone, parseSpan, releaseBounds } from '@sis/shared';
+import type { WeekStartOption, EntityType, RankingMetric, PeriodCalendar, ArtistAxis } from '@sis/shared';
+import { resolveTimeZone, parseSpan, releaseBounds, parseArtistAxis } from '@sis/shared';
 import { getDb } from '../../db/connection.js';
 import { storedTimeZone } from '../../services/user-settings.js';
 import type { TimeRange } from '../../constants.js';
@@ -103,6 +103,9 @@ export function parseParams(c: any) {
   const { rangeStart, rangeEnd } = namedRangeWindow(range, asOf);
   return { range, limit, rangeStart, rangeEnd, sort, customDays: undefined as number | undefined, released, asOf };
 }
+
+// ArtistAxis de la query (`?primary=1&groups=1`): sólo lo leen top-artists y series-batch
+export const parseArtistAxisQuery = (c: Context): ArtistAxis => parseArtistAxis(name => c.req.query(name));
 
 // helper: calcular rank changes entre periodo actual y anterior
 export function buildRankChangeMap(prevRows: { entity_id: string }[]) {

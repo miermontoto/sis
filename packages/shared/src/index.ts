@@ -2,7 +2,8 @@
 export type { TrackInfo, FormattedArtist, FormattedAlbum } from './entities.js';
 
 // top-* items
-export type { TopTrackItem, TopArtistItem, TopAlbumItem } from './top.js';
+export type { TopTrackItem, TopArtistItem, TopAlbumItem, TopArtistGroup, TopArtistGroupMember, ArtistAxis } from './top.js';
+export { DEFAULT_ARTIST_AXIS, ARTIST_AXIS_QUERY, artistAxisQuery, parseArtistAxis, hasArtistAxis } from './top.js';
 
 // estadísticas
 export type { ListeningTimeItem, HeatmapItem, StreaksData, GenreItem, DiscoveryItem, MonthlyDistributionItem } from './stats.js';
@@ -75,7 +76,8 @@ export type { CollectionMember, CollectionMemberType, AlbumCollectionSummary, Co
 export { COLLECTION_ID_PREFIX, collectionKey, isCollectionKey, parseCollectionKey, COLLECTION_NAME_MAX_CHARS, COLLECTION_NOTES_MAX_CHARS, COLLECTION_CANDIDATES_LIMIT } from './collections.js';
 
 // relaciones soft entre artistas
-export type { RelatedArtist, ArtistRelationRule, EntityRelation, RelationKind } from './relations.js';
+export type { RelatedArtist, ArtistRelationRule, EntityRelation, RelationKind, ArtistGroups } from './relations.js';
+export { ARTIST_GROUP_PREFIX, isArtistGroupKey, artistGroupsFromPairs } from './relations.js';
 
 // atribuciones corregidas por el usuario (artistas de un tema o un álbum)
 export type { CreditSubjectType, CreditArtist, EntityCredits, CreditsInput } from './credits.js';

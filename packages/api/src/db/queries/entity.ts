@@ -1,10 +1,11 @@
 import { sql } from 'drizzle-orm';
-import type { Db, EntityType, Sort, StatsRow, AggregateRow, SeriesRow, RecentPlayRow, SqlChunk } from './helpers.js';
+import type { Db, EntityType, Sort, StatsRow, AggregateRow, SeriesRow, RecentPlayRow, SqlChunk, ArtistCounting } from './helpers.js';
 import { entityGroupCol, entityWhereCol, rangeWhere, orderByCol, getDateTrunc, getDateTruncForDays, resolvedEntityId, userFilter, tracksWithArtistIn, albumPlaysPredicate, releasedPlaysPredicate, resolvedPlayJoins, albumNullFilter, hiddenFilter, albumAxisJoins, axisAlbum, axisMergedAlbum, axisAlbumTracks, playDuration, trackArtistPairs, localPlayedAt } from './helpers.js';
 import type { TimeRange } from '../../constants.js';
 import { resolveEntityIds } from './merge.js';
 import { getCollectionSeries } from './collections.js';
-import { parseCollectionKey, UTC_TIME_ZONE, type HistorySource, type ReleaseBounds } from '@sis/shared';
+import { artistCounting, getArtistGroups } from './relations.js';
+import { parseCollectionKey, isArtistGroupKey, UTC_TIME_ZONE, type HistorySource, type ReleaseBounds, type ArtistAxis, type ArtistGroups } from '@sis/shared';
 
 /** Stats agregados para cualquier entidad. Para álbumes y artistas, pasar IDs pre-resueltos. */
 export function getEntityStats(db: Db, entityType: EntityType, entityId: string, rangeStart: string | null, rangeEnd: string | null | undefined, entityIds: string[] | undefined, userId: number): StatsRow {
@@ -49,8 +50,9 @@ export function getTrackPlayCounts(db: Db, trackIds: string[], userId: number): 
  *  al set dedupeado de (track, artista resuelto). Equivale al DISTINCT (artista, play) sobre el
  *  producto lh × track_artists — que un mismo play cuente una sola vez por artista aunque dos
  *  créditos del track resuelvan al mismo target — pero sin materializar ese producto (~3x menos
- *  coste en rangos largos). */
-function topArtistsAggregate(db: Db, playsWhere: SqlChunk, ob: SqlChunk, limit: number, userId: number): AggregateRow[] {
+ *  coste en rangos largos). `counting` cambia qué cuenta como artista (ver ArtistCounting) y
+ *  `only` acota las filas a esos ids. */
+function topArtistsAggregate(db: Db, playsWhere: SqlChunk, ob: SqlChunk, limit: number, userId: number, counting?: ArtistCounting, only?: string[]): AggregateRow[] {
   return db.all(sql`
     WITH pt AS MATERIALIZED (
       SELECT lh.track_id, count(*) as cnt, sum(${playDuration()}) as ms
@@ -61,7 +63,8 @@ function topArtistsAggregate(db: Db, playsWhere: SqlChunk, ob: SqlChunk, limit: 
     )
     SELECT am.eid as entity_id, sum(cnt) as play_count, sum(ms) as total_ms
     FROM pt
-    JOIN ${trackArtistPairs(userId, sql`SELECT track_id FROM pt`)} am ON am.track_id = pt.track_id
+    JOIN ${trackArtistPairs(userId, sql`SELECT track_id FROM pt`, counting)} am ON am.track_id = pt.track_id
+    ${only ? sql`WHERE am.eid IN (${sql.join(only.map(id => sql`${id}`), sql`, `)})` : sql``}
     GROUP BY am.eid
     HAVING 1=1 ${hiddenFilter('artist', userId, sql`am.eid`)}
     ORDER BY ${ob} DESC
@@ -69,9 +72,40 @@ function topArtistsAggregate(db: Db, playsWhere: SqlChunk, ob: SqlChunk, limit: 
   `) as AggregateRow[];
 }
 
+/** Cuelga de cada grupo del top sus miembros visibles con sus propias cifras en los mismos
+ *  plays, por la métrica (los que no sonaron, con 0): ordenan el grupo y deciden quién lo
+ *  encabeza. Una pasada sólo sobre los temas de esos miembros y sus alias, por
+ *  idx_lh_user_track. Las cifras de un miembro son las de su fila sin grupos */
+function withGroupMembers(db: Db, rows: AggregateRow[], playsWhere: SqlChunk, sort: Sort, userId: number, counting: ArtistCounting, groups: ArtistGroups): AggregateRow[] {
+  const members = rows.flatMap(r => groups.members.get(r.entity_id) ?? []);
+  if (members.length === 0) return rows;
+
+  const aliases = db.all(sql`
+    SELECT source_id FROM merge_rules
+    WHERE user_id = ${userId} AND entity_type = 'artist' AND target_id IN (${sql.join(members.map(id => sql`${id}`), sql`, `)})
+  `) as { source_id: string }[];
+  const credited = [...members, ...aliases.map(a => a.source_id)];
+  const memberCounting = { ...counting, groupOf: null };
+  const scores = new Map(topArtistsAggregate(
+    db, sql`${playsWhere} AND ${tracksWithArtistIn(credited, userId, counting.primaryOnly)}`,
+    orderByCol(sort), members.length, userId, memberCounting, members,
+  ).map(r => [r.entity_id, r]));
+
+  const metric = (r: AggregateRow) => sort === 'plays' ? r.play_count : r.total_ms;
+  return rows.map(row => {
+    const ids = groups.members.get(row.entity_id);
+    if (!ids) return row;
+    const ranked = ids
+      .map(id => scores.get(id) ?? { entity_id: id, play_count: 0, total_ms: 0 })
+      .sort((a, b) => metric(b) - metric(a));
+    return { ...row, members: ranked };
+  });
+}
+
 /** Top entidades con agregados de reproducciones. `released` acota además a la música
- *  publicada en un periodo (generador Favourites), independiente del rango de escucha. */
-export function getTopEntities(db: Db, entityType: EntityType, rangeStart: string | null, sort: Sort, limit: number, rangeEnd: string | null | undefined, userId: number, released: ReleaseBounds | null = null): AggregateRow[] {
+ *  publicada en un periodo (generador Favourites), independiente del rango de escucha.
+ *  `axis` cambia cómo cuenta el eje artista (/top: sólo principal, grupos de relaciones). */
+export function getTopEntities(db: Db, entityType: EntityType, rangeStart: string | null, sort: Sort, limit: number, rangeEnd: string | null | undefined, userId: number, released: ReleaseBounds | null = null, axis: ArtistAxis | null = null): AggregateRow[] {
   const groupCol = entityGroupCol(entityType);
   const ob = orderByCol(sort);
   const uf = userFilter(userId);
@@ -79,7 +113,10 @@ export function getTopEntities(db: Db, entityType: EntityType, rangeStart: strin
   const wr = sql`${rangeWhere(rangeStart, rangeEnd)} ${released ? releasedPlaysPredicate(released, userId) : sql``}`;
 
   if (entityType === 'artist') {
-    return topArtistsAggregate(db, sql`lh.user_id = ${userId} ${wr}`, ob, limit, userId);
+    const playsWhere = sql`lh.user_id = ${userId} ${wr}`;
+    const { counting, groups } = artistCounting(db, userId, axis);
+    const rows = topArtistsAggregate(db, playsWhere, ob, limit, userId, counting);
+    return groups ? withGroupMembers(db, rows, playsWhere, sort, userId, counting, groups) : rows;
   }
 
   return db.all(sql`
@@ -95,13 +132,15 @@ export function getTopEntities(db: Db, entityType: EntityType, rangeStart: strin
 }
 
 /** Top entidades del periodo anterior */
-export function getPrevPeriodEntities(db: Db, entityType: EntityType, prevStart: string, prevEnd: string, sort: Sort, userId: number): AggregateRow[] {
+// con `axis`, los grupos se comparan por su clave: es la misma en los dos periodos aunque
+// los encabece otro miembro
+export function getPrevPeriodEntities(db: Db, entityType: EntityType, prevStart: string, prevEnd: string, sort: Sort, userId: number, axis: ArtistAxis | null = null): AggregateRow[] {
   const groupCol = entityGroupCol(entityType);
   const ob = orderByCol(sort);
   const uf = userFilter(userId);
 
   if (entityType === 'artist') {
-    return topArtistsAggregate(db, sql`lh.played_at >= ${prevStart} AND lh.played_at < ${prevEnd} AND lh.user_id = ${userId}`, ob, 200, userId);
+    return topArtistsAggregate(db, sql`lh.played_at >= ${prevStart} AND lh.played_at < ${prevEnd} AND lh.user_id = ${userId}`, ob, 200, userId, artistCounting(db, userId, axis).counting);
   }
 
   // album ó track
@@ -117,8 +156,9 @@ export function getPrevPeriodEntities(db: Db, entityType: EntityType, prevStart:
   `) as AggregateRow[];
 }
 
-/** Serie temporal. Para álbumes y artistas, pasar IDs pre-resueltos. */
-export function getEntitySeries(db: Db, entityType: EntityType, entityId: string, rangeStart: string | null, range: TimeRange, entityIds: string[] | undefined, rangeEnd: string | null | undefined, customDays: number | undefined, userId: number): SeriesRow[] {
+/** Serie temporal. Para álbumes y artistas, pasar IDs pre-resueltos. `primaryOnly` (artista):
+ *  sólo los temas en que alguno de ellos es el principal, como el top con esa opción. */
+export function getEntitySeries(db: Db, entityType: EntityType, entityId: string, rangeStart: string | null, range: TimeRange, entityIds: string[] | undefined, rangeEnd: string | null | undefined, customDays: number | undefined, userId: number, primaryOnly = false): SeriesRow[] {
   const wr = rangeWhere(rangeStart, rangeEnd);
   const dateTrunc = customDays != null ? getDateTruncForDays(customDays) : getDateTrunc(range);
   const uf = userFilter(userId);
@@ -129,7 +169,7 @@ export function getEntitySeries(db: Db, entityType: EntityType, entityId: string
       SELECT ${dateTrunc} as period, count(*) as play_count, sum(${playDuration()}) as total_ms
       FROM listening_history lh
       JOIN tracks t ON t.spotify_id = lh.track_id
-      WHERE ${tracksWithArtistIn(ids, userId)} ${wr} ${uf}
+      WHERE ${tracksWithArtistIn(ids, userId, primaryOnly)} ${wr} ${uf}
       GROUP BY period
       ORDER BY period ASC
     `) as SeriesRow[];
@@ -156,12 +196,23 @@ export function getEntitySeries(db: Db, entityType: EntityType, entityId: string
  * lógico (`collection:N`) no tiene temas propios: su serie es la de sus miembros, la
  * misma que pinta su página (sin esto su línea salía vacía en los top albums del artista)
  */
-export function getEntitySeriesBatch(db: Db, entityType: EntityType, ids: string[], rangeStart: string | null, range: TimeRange, rangeEnd: string | null | undefined, customDays: number | undefined, userId: number): Record<string, SeriesRow[]> {
+// un grupo de artistas (`artist-group:…`, top con `groups`) es la serie de los temas de
+// cualquiera de sus miembros, alias incluidos y ocultos también, que cuentan para el grupo:
+// un play de dos miembros, una vez. `axis.primaryOnly` vale para artistas y grupos
+export function getEntitySeriesBatch(db: Db, entityType: EntityType, ids: string[], rangeStart: string | null, range: TimeRange, rangeEnd: string | null | undefined, customDays: number | undefined, userId: number, axis: ArtistAxis | null = null): Record<string, SeriesRow[]> {
+  const primaryOnly = entityType === 'artist' && !!axis?.primaryOnly;
+  const groupMembers = entityType === 'artist' && ids.some(isArtistGroupKey) ? [...getArtistGroups(db, userId).groupOf] : [];
+  const credited = (id: string) => isArtistGroupKey(id)
+    ? groupMembers.filter(([, key]) => key === id).flatMap(([member]) => resolveEntityIds(db, 'artist', member, userId))
+    : resolveEntityIds(db, entityType, id, userId);
+
   return Object.fromEntries(ids.map((id) => {
     const collectionId = entityType === 'album' ? parseCollectionKey(id) : null;
-    return [id, collectionId !== null
-      ? getCollectionSeries(db, collectionId, rangeStart, range, rangeEnd, customDays, userId)
-      : getEntitySeries(db, entityType, id, rangeStart, range, resolveEntityIds(db, entityType, id, userId), rangeEnd, customDays, userId)];
+    if (collectionId !== null) return [id, getCollectionSeries(db, collectionId, rangeStart, range, rangeEnd, customDays, userId)];
+    const entityIds = credited(id);
+    return [id, entityIds.length > 0
+      ? getEntitySeries(db, entityType, id, rangeStart, range, entityIds, rangeEnd, customDays, userId, primaryOnly)
+      : []];
   }));
 }
 

@@ -51,3 +51,53 @@ export interface ArtistRelationRule {
   b_image: string | null;
   created_at: string;
 }
+
+// --- grupos de artistas (top por grupos, ver ArtistAxis) ---
+
+export const ARTIST_GROUP_PREFIX = 'artist-group:';
+
+export const isArtistGroupKey = (id: string): boolean => id.startsWith(ARTIST_GROUP_PREFIX);
+
+export interface ArtistGroups {
+  // miembro (id canónico de merge) → clave de su grupo. Incluye a los ocultos: sus plays
+  // siguen contando para el grupo
+  groupOf: Map<string, string>;
+  // clave → miembros visibles, por id
+  members: Map<string, string[]>;
+}
+
+/** Grupos de artistas: las componentes conexas de las relaciones soft, así que A–B y B–C
+ *  ponen a A, B y C en el mismo. Los pares llegan ya resueltos al canónico de merge (un par
+ *  que cae dentro de un mismo grupo de merge no une nada). La clave es `artist-group:` + el
+ *  menor id de la componente: la misma en cualquier periodo, que es lo que permite medir el
+ *  cambio de puesto. Una componente con todos sus miembros ocultos no forma grupo: quedan
+ *  como artistas sueltos, y el filtro de ocultos ya los saca del ranking */
+export function artistGroupsFromPairs(pairs: readonly (readonly [string, string])[], hidden: ReadonlySet<string> = new Set()): ArtistGroups {
+  const parent = new Map<string, string>();
+  const find = (x: string): string => {
+    const p = parent.get(x) ?? x;
+    if (p === x) return x;
+    const root = find(p);
+    parent.set(x, root);
+    return root;
+  };
+  // la raíz de cada componente es su menor id (al unir, la mayor cuelga de la menor),
+  // así que también es la clave
+  pairs.filter(([a, b]) => a !== b).forEach(([a, b]) => {
+    [a, b].forEach(v => { if (!parent.has(v)) parent.set(v, v); });
+    const [ra, rb] = [find(a), find(b)].sort();
+    if (ra !== rb) parent.set(rb, ra);
+  });
+
+  // sin Map.groupBy: es ES2024 y el bundle corre también en webviews viejos
+  const components = [...parent.keys()].reduce((acc, id) => {
+    const root = find(id);
+    acc.set(root, [...(acc.get(root) ?? []), id]);
+    return acc;
+  }, new Map<string, string[]>());
+  const kept = [...components].filter(([, ids]) => ids.some(id => !hidden.has(id)));
+  return {
+    groupOf: new Map(kept.flatMap(([root, ids]) => ids.map(id => [id, `${ARTIST_GROUP_PREFIX}${root}`] as const))),
+    members: new Map(kept.map(([root, ids]) => [`${ARTIST_GROUP_PREFIX}${root}`, ids.filter(id => !hidden.has(id)).sort()])),
+  };
+}

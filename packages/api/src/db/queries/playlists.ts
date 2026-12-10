@@ -285,6 +285,9 @@ export function strategyRediscovery(db: Db, userId: number, params: RediscoveryP
 
 export interface TopParams extends PlaylistStrategyParams, RangeParams {
   entityType: 'track' | 'album' | 'artist';
+  // el eje artista con el que se veía el top (ArtistAxis); las playlists de antes no lo traen
+  primaryOnly?: boolean;
+  groups?: boolean;
 }
 
 /** Top entities → tracks playlist, preservando el orden de ranking */
@@ -308,8 +311,11 @@ export function strategyTop(db: Db, userId: number, params: TopParams): string[]
     return rows.map(r => r.entity_id);
   }
 
-  const rows = getTopEntities(db, params.entityType, rangeStart, params.sort, limit, rangeEnd, userId);
-  const entityIds = rows.map(r => r.entity_id);
+  const axis = { primaryOnly: !!params.primaryOnly, groups: !!params.groups };
+  const rows = getTopEntities(db, params.entityType, rangeStart, params.sort, limit, rangeEnd, userId, null, axis);
+  // un grupo pone los temas de quien lo encabeza, que es como se pinta su fila; los del
+  // artista ya son sólo aquellos en que es el principal
+  const entityIds = rows.map(r => r.members?.[0]?.entity_id ?? r.entity_id);
   return resolveEntitiesToTracks(db, userId, params.entityType, entityIds, 3);
 }
 

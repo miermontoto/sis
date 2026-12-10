@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import type { Db } from './helpers.js';
+import type { Db, AggregateRow } from './helpers.js';
 import type { FormattedArtist, FormattedAlbum } from '@sis/shared';
 import { artists, albums } from '../schema.js';
 import { enrichTracksBatch } from './track.js';
@@ -40,13 +40,24 @@ export function formatTopTrackRows(db: Db, rows: { entity_id: string; play_count
   });
 }
 
-/** Formatear fila de top-artists */
-export function formatTopArtistRow(db: Db, row: { entity_id: string; play_count: number; total_ms: number }) {
+/** Formatear fila de top-artists. Un grupo (top con `groups`) se pinta como quien lo
+ *  encabeza, su primer miembro, y lleva la clave y los miembros en `group` */
+export function formatTopArtistRow(db: Db, row: AggregateRow) {
+  const lead = row.members?.[0]?.entity_id ?? row.entity_id;
   return {
-    artistId: row.entity_id,
+    artistId: lead,
     playCount: row.play_count,
     totalMs: row.total_ms,
-    artist: lookupArtist(db, row.entity_id),
+    artist: lookupArtist(db, lead),
+    ...(row.members && {
+      group: {
+        id: row.entity_id,
+        members: row.members.map(m => {
+          const artist = lookupArtist(db, m.entity_id);
+          return { id: m.entity_id, name: artist?.name ?? m.entity_id, imageUrl: artist?.imageUrl ?? null, playCount: m.play_count, totalMs: m.total_ms };
+        }),
+      },
+    }),
   };
 }
 

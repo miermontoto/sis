@@ -24,6 +24,9 @@ export interface AggregateRow {
   entity_id: string;
   play_count: number;
   total_ms: number;
+  // sólo en un grupo de artistas (top con `groups`): sus miembros visibles con sus propias
+  // cifras, por la métrica; el primero lo encabeza
+  members?: AggregateRow[];
 }
 
 export interface SeriesRow {
@@ -323,15 +326,43 @@ export function trackArtistsFor(userId: number | null): SqlChunk {
 // expandía entera (los 69k créditos + DISTINCT + índice automático) en cada query, aunque
 // el rango tuviese diez temas — top artists de una semana 160-270ms → 4-11ms, mismas
 // filas. Pásalo siempre que los plays estén acotados (rango, ventana).
-export function trackArtistPairs(userId: number, tracksIn?: SqlChunk): SqlChunk {
-  const credits = tracksIn
-    ? trackArtistsWhere(userId, col => sql`${col('track_id')} IN (${tracksIn})`)
+export function trackArtistPairs(userId: number, tracksIn?: SqlChunk, counting: ArtistCounting = PLAIN_ARTIST_COUNTING): SqlChunk {
+  const filters = [
+    tracksIn && ((col: CreditColAccessor) => sql`${col('track_id')} IN (${tracksIn})`),
+    counting.primaryOnly && ((col: CreditColAccessor) => sql`${col('position')} = 0`),
+  ].filter((f): f is (col: CreditColAccessor) => SqlChunk => !!f);
+  const credits = filters.length > 0
+    ? trackArtistsWhere(userId, col => sql.join(filters.map(f => f(col)), sql` AND `))
     : trackArtistsFor(userId);
+  const eid = counting.groupOf ? artistGroupOf(resolvedEntityId('artist'), counting.groupOf) : resolvedEntityId('artist');
   return sql`(
-      SELECT DISTINCT ta.track_id, ${resolvedEntityId('artist')} as eid
+      SELECT DISTINCT ta.track_id, ${eid} as eid
       FROM ${credits} ta
       ${entityMergeJoin('artist', userId)}
     )`;
+}
+
+/** Cómo cuenta el eje artista de un top (ArtistAxis de shared, ya cargado): `primaryOnly`
+ *  deja sólo los créditos en posición 0; `groupOf` (miembro canónico → clave, ver
+ *  artistGroupsFromPairs) pliega cada grupo de relaciones soft en una fila. El DISTINCT de
+ *  los pares va DESPUÉS de plegar, así que un tema de dos miembros cuenta una vez para el
+ *  grupo. Lo construye artistCounting (relations.ts) */
+export interface ArtistCounting {
+  primaryOnly: boolean;
+  groupOf: ReadonlyMap<string, string> | null;
+}
+
+export const PLAIN_ARTIST_COUNTING: ArtistCounting = { primaryOnly: false, groupOf: null };
+
+/** Clave del grupo de artistas de `expr`, o `expr` si no está en ninguno. CASE literal: los
+ *  miembros son decenas (54 en prod) y el IN de fuera, que sqlite resuelve con un árbol
+ *  efímero, deja a todos los demás pares en una búsqueda. Medido en el top all-time de
+ *  prod: 441 → 461ms, lo mismo que un JOIN contra un CTE de VALUES */
+export function artistGroupOf(expr: SqlChunk, groupOf: ReadonlyMap<string, string>): SqlChunk {
+  if (groupOf.size === 0) return expr;
+  const members = [...groupOf.keys()];
+  const branches = sql.join(members.map(m => sql`WHEN ${m} THEN ${groupOf.get(m)}`), sql` `);
+  return sql`CASE WHEN ${expr} ${idCmp(members)} THEN CASE ${expr} ${branches} END ELSE ${expr} END`;
 }
 
 /** Scores por artista resuelto agregando primero por track (ver trackArtistPairs). Cada
@@ -363,6 +394,7 @@ export function artistPerTrackScores(userId: number, cols: Record<string, SqlChu
 }
 
 type CreditCol = 'track_id' | 'artist_id' | 'position';
+type CreditColAccessor = (c: CreditCol) => SqlChunk;
 
 /** trackArtistsFor con el filtro metido DENTRO de cada brazo del UNION: la forma para
  *  las subconsultas correladas (`EXISTS (… WHERE ta.track_id = lh.track_id)`), donde el
@@ -370,7 +402,7 @@ type CreditCol = 'track_id' | 'artist_id' | 'position';
  *  fila rematerializa la tabla entera. `where` recibe un accesor de columna porque los
  *  dos brazos no se llaman igual (`subject_id` es el `track_id` de la corrección). Sin
  *  correcciones es una subconsulta simple sobre la tabla, que SQLite aplana. */
-export function trackArtistsWhere(userId: number | null, where: (col: (c: CreditCol) => SqlChunk) => SqlChunk): SqlChunk {
+export function trackArtistsWhere(userId: number | null, where: (col: CreditColAccessor) => SqlChunk): SqlChunk {
   const catalog = sql`SELECT ta_w.track_id, ta_w.artist_id, ta_w.position FROM track_artists ta_w
     WHERE ${where(c => sql.raw(`ta_w.${c}`))}`;
   if (userId === null || !hasCreditOverrides(userId, 'track')) return sql`(${catalog})`;
@@ -534,7 +566,11 @@ function idCmp(ids: string[]): SqlChunk {
  *  Filtra sobre lh.track_id (no t.spotify_id) para que el planner ataque listening_history
  *  por idx_lh_user_track en vez de escanearla; con el JOIN t.spotify_id = lh.track_id de los
  *  call sites ambas formas son equivalentes. */
-export function tracksWithArtistIn(ids: string[], userId: number): SqlChunk {
+// `primaryOnly`: sólo los temas en que alguno de `ids` es el principal (ArtistCounting)
+export function tracksWithArtistIn(ids: string[], userId: number, primaryOnly = false): SqlChunk {
+  if (primaryOnly) {
+    return sql`lh.track_id IN (SELECT DISTINCT ta_sub.track_id FROM ${trackArtistsWhere(userId, col => sql`${col('artist_id')} ${idCmp(ids)} AND ${col('position')} = 0`)} ta_sub)`;
+  }
   return sql`lh.track_id IN (SELECT DISTINCT ta_sub.track_id FROM ${trackArtistsFor(userId)} ta_sub WHERE ta_sub.artist_id ${idCmp(ids)})`;
 }
 

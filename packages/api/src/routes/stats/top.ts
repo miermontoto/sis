@@ -4,7 +4,7 @@ import { getLookbackPreviousPeriodRange } from '../../db/queries/index.js';
 import type { AggregateRow } from '../../db/queries/index.js';
 import type { TimeRange } from '../../constants.js';
 import type { EntityType } from '@sis/shared';
-import { statsRouter, parseParams, buildRankChangeMap, rankChangeFields } from './_shared.js';
+import { statsRouter, parseParams, parseArtistAxisQuery, buildRankChangeMap, rankChangeFields } from './_shared.js';
 
 const top = statsRouter();
 
@@ -20,8 +20,11 @@ type FormatTopRows = (rows: AggregateRow[], userId: number) => Promise<object[]>
 async function handleTopEntities(c: Context, entityType: EntityType, format: FormatTopRows) {
   const { range, limit, rangeStart, rangeEnd, sort, released, asOf } = parseParams(c);
   const userId = c.get('userId');
+  // cómo cuenta el eje artista (sólo principal, grupos de relaciones): el periodo anterior
+  // se mide igual, o el delta compararía dos rankings distintos
+  const axis = entityType === 'artist' ? parseArtistAxisQuery(c) : null;
 
-  const rows = await dbRead('getTopEntities', entityType, rangeStart, sort, limit, rangeEnd, userId, released);
+  const rows = await dbRead('getTopEntities', entityType, rangeStart, sort, limit, rangeEnd, userId, released, axis);
 
   const lookbackParam = c.req.query('lookback');
   const lookbackDays = lookbackParam === '7d' ? 7 : lookbackParam === '30d' ? 30 : null;
@@ -32,7 +35,7 @@ async function handleTopEntities(c: Context, entityType: EntityType, format: For
     ? getLookbackPreviousPeriodRange(range as TimeRange, lookbackDays, asOf ?? undefined)
     : null;
   const prevRankMap = prev
-    ? buildRankChangeMap(await dbRead('getPrevPeriodEntities', entityType, prev.prevStart, prev.prevEnd, sort, userId))
+    ? buildRankChangeMap(await dbRead('getPrevPeriodEntities', entityType, prev.prevStart, prev.prevEnd, sort, userId, axis))
     : new Map<string, number>();
 
   const formatted = await format(rows, userId);
