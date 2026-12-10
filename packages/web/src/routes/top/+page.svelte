@@ -13,20 +13,18 @@
   import { nextFrame, waitForElement } from '$lib/utils/dom';
   import { isAbortError } from '$lib/utils/errors';
   import { onMount, onDestroy, tick, untrack } from 'svelte';
-  import { TOP_PAGE_LIMIT } from '@sis/shared';
-  import { goto, afterNavigate } from '$app/navigation';
+  import { TOP_PAGE_LIMIT, DEFAULT_ARTIST_AXIS, ARTIST_AXIS_QUERY, artistAxisQuery, parseArtistAxis, type ArtistAxis, type TopArtistGroupMember } from '@sis/shared';
+  import { afterNavigate } from '$app/navigation';
   import { api, invalidateCache, createFetchController, getRankingMetric, getRankChangeLookback, type TopTrackItem, type TopArtistItem, type TopAlbumItem, type RankingMetric, type RankChangeLookback, type DateRangeParams, type AsOfParams } from '$lib/api';
-  import { formatDuration, formatNumber, formatShortDate } from '$lib/utils/format';
+  import { formatDuration } from '$lib/utils/format';
   import { getQueryParam, setQueryParams } from '$lib/utils/query-state';
   import { todayKey } from '$lib/utils/calendar';
   import TrackList from '$lib/components/TrackList.svelte';
   import CollectionBadge from '$lib/components/CollectionBadge.svelte';
   import { attributionVersion } from '$lib/stores/attribution';
+  import { relateModal } from '$lib/stores/relate-modal.svelte';
   import TimeRangeSelector from '$lib/components/TimeRangeSelector.svelte';
-  import BaseChart from '$lib/components/charts/BaseChart.svelte';
-  import { resolveEntityColor, readableTextOn } from '$lib/utils/color';
-  import { canvasColors } from '$lib/stores/theme.svelte';
-  import { GRID, TOOLTIP_BASE, SPLIT_LINE, AXIS_LINE, AXIS_LABEL, SANS_STACK, zoomX, tooltipPoint, tooltipTuplePoints, measureTextWidth, truncateToWidth, niceAxisMax, MONO_STACK, type TooltipParams, type ChartClickEvent } from '$lib/utils/chart';
+  import RankingChart, { type RankingChartItem, type RankingChartMode } from '$lib/components/charts/RankingChart.svelte';
   import { nowPlayingStore } from '$lib/stores/now-playing.svelte';
   import { playUpdatesStore, targetIdsFor, type PlayUpdate } from '$lib/stores/play-updates.svelte';
   import { statFlashStore } from '$lib/stores/stat-flash.svelte';
@@ -38,7 +36,6 @@
   import IconCheckSmall from '$lib/icons/IconCheckSmall.svelte';
   import EntityTypePicker, { toPlural, toSingular } from '$lib/components/EntityTypePicker.svelte';
   import { shortcutStore } from '$lib/stores/keyboard-shortcuts.svelte';
-  import type { EChartsOption } from 'echarts';
 
   let activeTab = $state<'tracks' | 'artists' | 'albums'>('tracks');
   let range = $state('month');
@@ -48,6 +45,10 @@
   let asOf = $state('');
   let metric = $state<RankingMetric>('time');
   let lookback = $state<RankChangeLookback>('disabled');
+  // cómo cuenta la pestaña de artistas (sólo el principal, grupos de relaciones soft). Va
+  // en la url como el rango y no se recuerda (decisión de Juan): una visita nueva la abre
+  // apagada. raw: se sustituye entero, y la carga lo lee como dependencia
+  let axis = $state.raw<ArtistAxis>(DEFAULT_ARTIST_AXIS);
 
   const LOOKBACK_QUALIFYING_RANGES = new Set(['3months', '6months', 'year', 'thisYear', 'all']);
   let showRankChanges = $derived(lookback !== 'disabled' && LOOKBACK_QUALIFYING_RANGES.has(range));
@@ -56,11 +57,14 @@
   let topArtists = $state<TopArtistItem[]>([]);
   let topAlbums = $state<TopAlbumItem[]>([]);
   let loading = $state(true);
-  let barColors = $state<[number, number, number][]>([]);
-  let chartMode = $state<'bar' | 'velocity'>('bar');
+  let chartMode = $state<RankingChartMode>('bar');
   const CHART_COUNT_OPTIONS = [5, 10, 20, 30, 50] as const;
   const DEFAULT_CHART_COUNT = 10;
   const CHART_COUNT_KEY = 'sis:topChartCount';
+  // suelo de alto de la gráfica: con pocas filas no se queda en una tira
+  const CHART_MIN_HEIGHT = 360;
+  // caras de los demás miembros en el subtítulo de un grupo; el resto, sólo por nombre
+  const GROUP_AVATARS = 3;
   let chartCount = $state(DEFAULT_CHART_COUNT);
   const fetchCtrl = createFetchController();
 
@@ -75,500 +79,40 @@
     if (typeof localStorage !== 'undefined') localStorage.setItem(CHART_COUNT_KEY, String(n));
   }
 
-  // --- bar chart ---
-  // color de cada fila: para álbumes (y tracks, a través del suyo) el pick manual del
-  // álbum manda sobre el extraído de la portada; los artistas solo tienen foto
-  async function extractBarColors(tab: string, tracks: TopTrackItem[], artistsList: TopArtistItem[], albumsList: TopAlbumItem[], count: number) {
-    if (tab === 'artists') {
-      return Promise.all(artistsList.slice(0, count).map(a => resolveEntityColor(null, a.artist?.imageUrl)));
-    }
-    const albumsOf = tab === 'tracks'
-      ? tracks.slice(0, count).map(t => t.track?.album ?? null)
-      : albumsList.slice(0, count).map(a => a.album ?? null);
-    return Promise.all(albumsOf.map(al => resolveEntityColor(al?.color, al?.imageUrl)));
+  // los demás miembros de un grupo que sonaron en el rango, por la métrica (el primero de
+  // `members` es quien encabeza la fila: su nombre y su foto ya son los de la fila)
+  function groupOthers(item: TopArtistItem): TopArtistGroupMember[] {
+    return item.group?.members.slice(1).filter(m => m.playCount > 0) ?? [];
   }
 
-  function metricValue(item: { playCount: number; totalMs: number }): number {
-    return metric === 'plays' ? item.playCount : item.totalMs / 60_000;
+  function memberBreakdown(members: TopArtistGroupMember[]): string {
+    return members.map(m => `${m.name}: ${metric === 'plays' ? `${m.playCount} plays` : formatDuration(m.totalMs)}`).join('\n');
   }
 
-  function formatChartValue(ms: number): string {
-    if (metric === 'plays') return String(ms);
-    const h = Math.floor(ms / 60);
-    const m = Math.round(ms % 60);
-    return h > 0 ? `${h}h ${m}m` : `${m}m`;
-  }
-
-  let chartEntityIds = $derived.by(() => {
-    if (activeTab === 'tracks') return topTracks.slice(0, chartCount).map(t => t.trackId).reverse();
-    if (activeTab === 'artists') return topArtists.slice(0, chartCount).map(a => a.artistId).reverse();
-    return topAlbums.slice(0, chartCount).map(a => a.albumId).reverse();
-  });
-
-  // filas del bar chart en orden de ranking (posición 0 = nº1). El chart las
-  // invierte para pintar de arriba abajo
-  interface ChartRow { name: string; value: number; image: string | null }
-
-  let chartRows = $derived.by<ChartRow[]>(() => {
+  // --- gráfica (RankingChart: barras o velocity) ---
+  // filas en orden de ranking. Un grupo se pinta como quien lo encabeza, con "+N" por los
+  // demás que suman, y se pide por su clave, que es la que tiene serie
+  let chartItems = $derived.by<RankingChartItem[]>(() => {
     if (activeTab === 'tracks') {
-      return topTracks.slice(0, chartCount).map(t => ({ name: t.track?.name ?? 'Unknown', value: metricValue(t), image: t.track?.album?.imageUrl ?? null }));
+      return topTracks.slice(0, chartCount).flatMap(t => t.track ? [{
+        id: t.trackId, name: t.track.name, imageUrl: t.track.album?.imageUrl ?? null, color: t.track.album?.color,
+        playCount: t.playCount, totalMs: t.totalMs, href: `/track/${t.trackId}`,
+      }] : []);
     }
     if (activeTab === 'artists') {
-      return topArtists.slice(0, chartCount).map(a => ({ name: a.artist?.name ?? 'Unknown', value: metricValue(a), image: a.artist?.imageUrl ?? null }));
-    }
-    return topAlbums.slice(0, chartCount).map(a => ({ name: a.album?.name ?? 'Unknown', value: metricValue(a), image: a.album?.imageUrl ?? null }));
-  });
-
-  // --- geometría de las etiquetas del bar chart ---
-  // el nombre va DENTRO de la barra cuando cabe y fuera, delante de su cifra,
-  // cuando no. "Caber" es una pregunta en píxeles, así que el eje se fija a un
-  // techo propio (niceAxisMax) en vez de dejar que echarts elija el suyo, que no
-  // es consultable hasta después de pintar: con el techo fijado, cada barra mide
-  // exactamente valor/techo del ancho útil del grid
-  const COVER_SIZE = 26;
-  const COVER_GAP = 8;
-  const GRID_LEFT = COVER_SIZE + COVER_GAP * 2;
-  const GRID_RIGHT = 55;
-  const BAR_WIDTH = 28;
-  const NAME_FONT_SIZE = 12;
-  // aire entre el borde de la barra y el texto, dentro y fuera
-  const LABEL_DISTANCE = 6;
-  // aire que debe sobrar dentro de la barra detrás del nombre para que se
-  // considere que cabe: pegado al borde derecho se lee como desbordado
-  const NAME_TAIL = 6;
-  // separación entre el nombre que ha salido fuera y la cifra que lo sigue
-  const NAME_STAT_GAP = 8;
-  const STAT_FONT_SIZE = 11;
-  // el nombre que sale fuera puede pintarse sobre el margen que el grid reserva
-  // a la derecha: su límite real es el borde del canvas, no el del grid
-  const CANVAS_RIGHT_MARGIN = 4;
-  // extremos de opacidad del degradado de cada barra, de su izquierda a su derecha
-  const FILL_HEAD_ALPHA = 0.9;
-  const FILL_TAIL_ALPHA = 0.3;
-  const DEFAULT_RGB: [number, number, number] = [29, 185, 84];
-
-  let chartHostWidth = $state(0);
-
-  let barAxisMax = $derived(niceAxisMax(Math.max(0, ...chartRows.map(r => r.value))));
-
-  // filas tal y como se pintan: invertidas (echarts numera las categorías de
-  // abajo arriba) y con la decisión de colocación ya tomada, que el nombre y el
-  // desplazamiento de la cifra tienen que compartir para no pisarse
-  let barRows = $derived.by(() => {
-    const plotWidth = Math.max(0, chartHostWidth - GRID_LEFT - GRID_RIGHT);
-    const nameFont = `${NAME_FONT_SIZE}px ${SANS_STACK}`;
-    const statFont = `${STAT_FONT_SIZE}px ${MONO_STACK}`;
-    const rightLimit = chartHostWidth - CANVAS_RIGHT_MARGIN;
-
-    return chartRows.map((row, i) => {
-      const barWidth = (row.value / barAxisMax) * plotWidth;
-      const statWidth = measureTextWidth(formatChartValue(row.value), statFont);
-      const fullWidth = measureTextWidth(row.name, nameFont);
-
-      // hueco a cada lado: dentro es lo que queda de barra descontando el aire de
-      // sus dos bordes; fuera, lo que va del final de la barra hasta su cifra
-      const insideRoom = barWidth - LABEL_DISTANCE - NAME_TAIL;
-      const outsideRoom = rightLimit - (GRID_LEFT + barWidth + LABEL_DISTANCE) - NAME_STAT_GAP - statWidth;
-
-      // dentro si cabe entero; si no, fuera si cabe entero ahí. Recortar es el
-      // último recurso y se hace contra el mayor de los dos huecos, no contra un
-      // tope de caracteres: un nombre que cabe no debe perder ni un carácter
-      const inside = fullWidth <= insideRoom || (fullWidth > outsideRoom && insideRoom >= outsideRoom);
-      const room = inside ? insideRoom : outsideRoom;
-      const name = fullWidth <= room ? row.name : truncateToWidth(row.name, nameFont, room);
-      const nameWidth = measureTextWidth(name, nameFont);
-      const rgb = barColors[i] ?? DEFAULT_RGB;
-
-      // el degradado se apaga hacia la derecha, así que un nombre que ocupa casi
-      // toda una barra corta se lee sobre un relleno mucho más flojo que el de
-      // una larga: el contraste se decide en el punto medio del propio texto
-      const midpoint = barWidth > 0 ? Math.min(1, (LABEL_DISTANCE + nameWidth / 2) / barWidth) : 0;
-      const alpha = FILL_HEAD_ALPHA + (FILL_TAIL_ALPHA - FILL_HEAD_ALPHA) * midpoint;
-
-      return {
-        ...row,
-        name,
-        fullName: row.name,
-        nameWidth,
-        inside,
-        rgb,
-        nameColor: inside ? readableTextOn(rgb, alpha) : canvasColors().text,
-      };
-    }).reverse();
-  });
-
-  let barChartOption = $derived.by<EChartsOption>(() => {
-    const rich: Record<string, any> = {};
-    barRows.forEach((row, i) => {
-      rich[`img${i}`] = {
-        backgroundColor: row.image ? { image: row.image } : canvasColors().placeholder,
-        width: COVER_SIZE,
-        height: COVER_SIZE,
-        borderRadius: activeTab === 'artists' ? COVER_SIZE / 2 : 2,
-        align: 'left',
-      };
-    });
-
-    return {
-      grid: { top: 10, bottom: 5, right: GRID_RIGHT, containLabel: false, left: GRID_LEFT },
-      tooltip: {
-        ...TOOLTIP_BASE,
-        axisPointer: { type: 'shadow' },
-        formatter: (params: TooltipParams) => {
-          const p = tooltipPoint(params);
-          // el nombre en sans (es texto, no cifra); el valor se queda en el mono del
-          // tooltip. Se enseña entero aunque su etiqueta haya tenido que recortarse
-          const name = barRows[p.dataIndex]?.fullName ?? p.name;
-          return `<span style="font-family: var(--font-sans)">${name}</span><br/>${metric === 'plays' ? `${p.value} plays` : formatChartValue(p.value)}`;
-        },
-      },
-      xAxis: {
-        type: 'value',
-        min: 0,
-        max: barAxisMax,
-        splitLine: { ...SPLIT_LINE },
-        axisLabel: { ...AXIS_LABEL, formatter: (v: number) => metric === 'plays' ? String(v) : formatChartValue(v) },
-      },
-      yAxis: {
-        type: 'category',
-        data: barRows.map(r => r.name),
-        axisLine: { ...AXIS_LINE },
-        axisTick: { show: false },
-        // el eje ya solo lleva la portada: el nombre vive ahora sobre la barra
-        axisLabel: {
-          rich,
-          align: 'left',
-          margin: COVER_SIZE + COVER_GAP,
-          formatter: (_name: string, index: number) => `{img${index}|}`,
-        },
-        triggerEvent: true,
-      },
-      series: [{
-        type: 'bar',
-        barWidth: BAR_WIDTH,
-        data: barRows.map((row) => {
-          const [r, g, b] = row.rgb;
-          return {
-            value: row.value,
-            itemStyle: {
-              color: {
-                type: 'linear' as const,
-                x: 0, y: 0, x2: 1, y2: 0,
-                colorStops: [
-                  { offset: 0, color: `rgba(${r},${g},${b},${FILL_HEAD_ALPHA})` },
-                  { offset: 1, color: `rgba(${r},${g},${b},${FILL_TAIL_ALPHA})` },
-                ],
-              },
-              borderRadius: [0, 2, 2, 0],
-            },
-            // cuando el nombre no cabe dentro sale delante de la cifra, así que la
-            // cifra se aparta justo lo que ocupa. El offset se escribe SIEMPRE: al
-            // remerger la opción, una clave ausente no borra la del render anterior
-            label: { offset: row.inside ? [0, 0] : [row.nameWidth + NAME_STAT_GAP, 0] },
-          };
-        }),
-        cursor: 'pointer',
-        label: {
-          show: true,
-          position: 'right',
-          distance: LABEL_DISTANCE,
-          color: canvasColors().muted,
-          fontSize: STAT_FONT_SIZE,
-          formatter: (params: TooltipParams) => { const p = tooltipPoint(params); return formatChartValue(p.value); },
-        },
-      }, {
-        // una serie de barras solo admite UNA etiqueta por dato, y aquí hacen falta
-        // dos anclajes distintos (nombre y cifra): esta serie calca la geometría de
-        // la anterior (barGap -100% la superpone), no pinta nada y solo existe para
-        // colgar de ella la etiqueta del nombre, que al dibujarse después queda
-        // por encima de las barras
-        type: 'bar',
-        barWidth: BAR_WIDTH,
-        barGap: '-100%',
-        silent: true,
-        tooltip: { show: false },
-        itemStyle: { color: 'transparent' },
-        emphasis: { disabled: true },
-        data: barRows.map(row => ({
-          value: row.value,
-          label: { position: row.inside ? 'insideLeft' : 'right', color: row.nameColor },
-        })),
-        label: {
-          show: true,
-          distance: LABEL_DISTANCE,
-          fontSize: NAME_FONT_SIZE,
-          fontFamily: SANS_STACK,
-          formatter: '{b}',
-        },
-      }],
-    };
-  });
-
-  function handleBarChartClick(params: ChartClickEvent) {
-    let dataIdx: number;
-    if (params.componentType === 'yAxis') {
-      // el eje se construye siempre como uno solo (categoryAxis), pero el tipo de
-      // EChartsOption['yAxis'] es "uno o varios" y `data` sólo existe en la rama de
-      // categorías: se estrecha a la forma que de verdad se lee
-      const yAxis = barChartOption.yAxis;
-      const axis = (Array.isArray(yAxis) ? yAxis[0] : yAxis) as { data?: string[] } | undefined;
-      const names = axis?.data;
-      dataIdx = names ? names.indexOf(String(params.value)) : -1;
-    } else {
-      dataIdx = params.dataIndex;
-    }
-    if (dataIdx == null || dataIdx < 0 || dataIdx >= chartEntityIds.length) return;
-    const id = chartEntityIds[dataIdx];
-    const prefix = activeTab === 'tracks' ? 'track' : activeTab === 'artists' ? 'artist' : 'album';
-    goto(`/${prefix}/${id}`);
-  }
-
-  // --- velocity chart (auto top 10) ---
-  // fallback cuando aún no hay color extraído de la portada
-  const DEFAULT_VEL_RGB: [number, number, number] = [29, 185, 84];
-  type VelEntry = { id: string; name: string; points: [string, number][] };
-  let velSeries = $state<VelEntry[]>([]);
-  let velLoading = $state(false);
-  let velHiddenIds = $state<Set<string>>(new Set());
-
-  // mapa id -> { imageUrl, color } reusando los colores extraídos del bar chart.
-  // barColors está indexado por posición en topX.slice(0, chartCount), igual que las portadas.
-  let velMeta = $derived.by(() => {
-    type Meta = { imageUrl: string | null; rgb: [number, number, number] };
-    const meta = new Map<string, Meta>();
-    if (activeTab === 'tracks') {
-      topTracks.slice(0, chartCount).forEach((t, i) => {
-        meta.set(t.trackId, {
-          imageUrl: t.track?.album?.imageUrl ?? null,
-          rgb: barColors[i] ?? DEFAULT_VEL_RGB,
-        });
-      });
-    } else if (activeTab === 'artists') {
-      topArtists.slice(0, chartCount).forEach((a, i) => {
-        meta.set(a.artistId, {
-          imageUrl: a.artist?.imageUrl ?? null,
-          rgb: barColors[i] ?? DEFAULT_VEL_RGB,
-        });
-      });
-    } else {
-      topAlbums.slice(0, chartCount).forEach((a, i) => {
-        meta.set(a.albumId, {
-          imageUrl: a.album?.imageUrl ?? null,
-          rgb: barColors[i] ?? DEFAULT_VEL_RGB,
-        });
+      return topArtists.slice(0, chartCount).flatMap(a => {
+        if (!a.artist) return [];
+        const others = groupOthers(a).length;
+        return [{
+          id: a.group?.id ?? a.artistId, name: others > 0 ? `${a.artist.name} +${others}` : a.artist.name, imageUrl: a.artist.imageUrl,
+          playCount: a.playCount, totalMs: a.totalMs, href: `/artist/${a.artistId}`,
+        }];
       });
     }
-    return meta;
-  });
-
-  function rgbToCss([r, g, b]: [number, number, number]): string {
-    return `rgb(${r},${g},${b})`;
-  }
-
-  function velMetricValue(s: { play_count: number; total_ms: number }): number {
-    return metric === 'plays' ? s.play_count : s.total_ms / 60_000;
-  }
-
-  function velFormatValue(v: number): string {
-    if (metric === 'plays') return formatNumber(Math.round(v));
-    const h = Math.floor(v / 60);
-    const m = Math.round(v % 60);
-    return h > 0 ? `${h}h ${m}m` : `${m}m`;
-  }
-
-  function velFormatMetric(v: number): string {
-    return metric === 'plays' ? `${formatNumber(Math.round(v))} plays` : velFormatValue(v);
-  }
-
-  function seriesToCumulative(raw: { period: string; play_count: number; total_ms: number }[], id: string, name: string): VelEntry | null {
-    const sorted = [...raw].sort((a, b) => a.period.localeCompare(b.period));
-    let acc = 0;
-    const points: [string, number][] = sorted.map((s) => {
-      acc += velMetricValue(s);
-      return [s.period, acc];
-    });
-    return points.length > 0 ? { id, name, points } : null;
-  }
-
-  async function loadVelocity(tab: typeof activeTab, entries: { id: string; name: string }[], r: string) {
-    if (entries.length === 0) { velSeries = []; return; }
-    velLoading = true;
-    // con rango personalizado o anclado la ventana va en las fechas, no sólo en el nombre
-    const dates = rangeWindow();
-    try {
-      const results = await Promise.all(entries.map(async ({ id, name }) => {
-        try {
-          let series: { period: string; play_count: number; total_ms: number }[];
-          if (tab === 'tracks') {
-            series = (await api.trackDetail(id, r, undefined, dates)).series;
-          } else if (tab === 'artists') {
-            series = (await api.artistDetail(id, r, { dates })).series;
-          } else {
-            series = (await api.albumDetail(id, r, undefined, undefined, dates)).series;
-          }
-          return seriesToCumulative(series, id, name);
-        } catch { return null; }
-      }));
-      velSeries = results.filter((s): s is VelEntry => s !== null);
-    } finally {
-      velLoading = false;
-    }
-  }
-
-  let velTopEntries = $derived.by(() => {
-    if (activeTab === 'tracks') return topTracks.slice(0, chartCount).filter(t => t.track).map(t => ({ id: t.trackId, name: t.track!.name }));
-    if (activeTab === 'artists') return topArtists.slice(0, chartCount).filter(a => a.artist).map(a => ({ id: a.artistId, name: a.artist!.name }));
-    return topAlbums.slice(0, chartCount).filter(a => a.album).map(a => ({ id: a.albumId, name: a.album!.name }));
-  });
-
-  // sólo con la vista velocity delante: cada carga son N detalles completos, y cargarla
-  // con la gráfica en barras era el 74% de todas las peticiones de detalle en prod. la
-  // clave es lo que cambia la serie (ids, rango, fechas, métrica) y no el array: un play
-  // optimista recrea las listas con los mismos ids y no debe recargar nada
-  let velKey = $derived(
-    chartMode === 'velocity' && !loading && velTopEntries.length > 0
-      ? [activeTab, range, startDate, endDate, asOf, metric, velTopEntries.map(e => e.id).join(',')].join('|')
-      : '',
-  );
-  let velLoadedKey = '';
-  $effect(() => {
-    const key = velKey;
-    if (!key || key === velLoadedKey) return;
-    velLoadedKey = key;
-    untrack(() => loadVelocity(activeTab, velTopEntries, range));
-  });
-
-  let velChartOption = $derived.by<EChartsOption>(() => {
-    if (velSeries.length === 0) return {} as EChartsOption;
-
-    const isArtists = activeTab === 'artists';
-    const COVER = 18;
-
-    const series = velSeries
-      .filter((s) => !velHiddenIds.has(s.id))
-      .map((s) => {
-        const meta = velMeta.get(s.id);
-        const color = rgbToCss(meta?.rgb ?? DEFAULT_VEL_RGB);
-        const imageUrl = meta?.imageUrl ?? null;
-        const richKey = `img_${s.id.replace(/[^a-zA-Z0-9]/g, '')}`;
-        const MAX_NAME = 16;
-        const displayName = s.name.length > MAX_NAME ? s.name.slice(0, MAX_NAME - 1) + '…' : s.name;
-        const rich: Record<string, any> = {
-          name: { color, fontWeight: 700, fontSize: 11, padding: [0, 0, 0, 6], verticalAlign: 'middle' },
-        };
-        if (imageUrl) {
-          rich[richKey] = {
-            backgroundColor: { image: imageUrl },
-            width: COVER,
-            height: COVER,
-            borderRadius: isArtists ? COVER / 2 : 2,
-          };
-        } else {
-          rich[richKey] = {
-            backgroundColor: canvasColors().placeholder,
-            width: COVER,
-            height: COVER,
-            borderRadius: isArtists ? COVER / 2 : 2,
-          };
-        }
-        return {
-          id: s.id,
-          name: s.name,
-          type: 'line' as const,
-          showSymbol: false,
-          smooth: false,
-          cursor: 'pointer',
-          data: s.points,
-          lineStyle: { width: 2, color },
-          itemStyle: { color },
-          emphasis: { lineStyle: { width: 3 } },
-          labelLayout: { moveOverlap: 'shiftY' as const },
-          endLabel: {
-            show: true,
-            formatter: `{${richKey}|} {name|${displayName}}`,
-            rich,
-            padding: [2, 0, 0, 0],
-          },
-        };
-      });
-
-    return {
-      grid: { ...GRID, right: 150, bottom: 52 },
-      dataZoom: zoomX(),
-      tooltip: {
-        ...TOOLTIP_BASE,
-        formatter: (params: TooltipParams) => {
-          const list = tooltipTuplePoints(params);
-          if (list.length === 0) return '';
-          const header = formatShortDate(String(list[0].value[0]));
-          const rows = list
-            .sort((a, b) => b.value[1] - a.value[1])
-            .map(p => `<span style="color:${p.color}">●</span> ${p.seriesName}: <b>${velFormatMetric(p.value[1])}</b>`)
-            .join('<br/>');
-          return `<b>${header}</b><br/>${rows}`;
-        },
-      },
-      xAxis: {
-        type: 'time',
-        axisLine: { ...AXIS_LINE },
-        axisLabel: { ...AXIS_LABEL },
-        splitLine: { show: false },
-      },
-      yAxis: {
-        type: 'value',
-        axisLine: { ...AXIS_LINE },
-        axisLabel: { ...AXIS_LABEL, formatter: (v: number) => velFormatValue(v) },
-        splitLine: { ...SPLIT_LINE },
-      },
-      series,
-    };
-  });
-
-  function handleVelocityClick(params: ChartClickEvent) {
-    const id = params?.seriesId as string | undefined;
-    if (!id) return;
-    const next = new Set(velHiddenIds);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    velHiddenIds = next;
-  }
-
-  function showVelocityEntity(id: string) {
-    if (!velHiddenIds.has(id)) return;
-    const next = new Set(velHiddenIds);
-    next.delete(id);
-    velHiddenIds = next;
-  }
-
-  // limpiar items ocultos cuando cambia el dataset mostrado
-  $effect(() => {
-    void activeTab;
-    void range;
-    void metric;
-    void startDate;
-    void endDate;
-    void asOf;
-    void chartCount;
-    velHiddenIds = new Set();
-  });
-
-  // re-extraer colores cuando cambia chartCount (sin recargar datos). sólo depende de
-  // chartCount: el resto va en untrack porque leía barColors y lo escribía, y con menos
-  // filas que el top N (`barColors.length` nunca llega a `count`) se reejecutaba sin fin
-  // — pestaña congelada con 0 filas, ~70% de CPU con pocas. la carga y el play optimista
-  // ya extraen los colores ellos mismos
-  $effect(() => {
-    const count = chartCount;
-    untrack(() => {
-      if (loading) return;
-      const available = activeTab === 'tracks' ? topTracks.length : activeTab === 'artists' ? topArtists.length : topAlbums.length;
-      if (barColors.length === Math.min(count, available)) return;
-      const signal = fetchCtrl.signal;
-      (async () => {
-        const colors = await extractBarColors(activeTab, topTracks, topArtists, topAlbums, count);
-        if (!signal?.aborted) barColors = colors;
-      })();
-    });
+    return topAlbums.slice(0, chartCount).flatMap(a => a.album ? [{
+      id: a.albumId, name: a.album.name, imageUrl: a.album.imageUrl, color: a.album.color,
+      playCount: a.playCount, totalMs: a.totalMs, href: `/album/${a.albumId}`,
+    }] : []);
   });
 
   // ventana explícita: las fechas de custom o, en un rango con nombre, el día en que acaba
@@ -576,6 +120,8 @@
     if (range === 'custom') return startDate && endDate ? { startDate, endDate } : undefined;
     return asOf ? { asOf } : undefined;
   }
+
+  let chartDates = $derived(rangeWindow());
 
   const PAGE_SIZE = 50;
   let visibleCount = $state(PAGE_SIZE);
@@ -613,12 +159,9 @@
       if (activeTab === 'tracks') {
         topTracks = await api.topTracks(range, TOP_PAGE_LIMIT, metric, dates, lb, signal);
       } else if (activeTab === 'artists') {
-        topArtists = await api.topArtists(range, TOP_PAGE_LIMIT, metric, dates, lb, signal);
+        topArtists = await api.topArtists(range, TOP_PAGE_LIMIT, metric, dates, lb, signal, axis);
       } else {
         topAlbums = await api.topAlbums(range, TOP_PAGE_LIMIT, metric, dates, lb, signal);
-      }
-      if (!signal.aborted) {
-        barColors = await extractBarColors(activeTab, topTracks, topArtists, topAlbums, chartCount);
       }
     } catch (e) {
       if (isAbortError(e)) return;
@@ -633,19 +176,22 @@
     }
   }
 
+  // un artista que va dentro de un grupo se encuentra en la fila del grupo
   function findIndex(id: string): number {
     if (activeTab === 'tracks') return topTracks.findIndex(t => t.trackId === id);
-    if (activeTab === 'artists') return topArtists.findIndex(a => a.artistId === id);
+    if (activeTab === 'artists') return topArtists.findIndex(a => a.artistId === id || !!a.group?.members.some(m => m.id === id));
     return topAlbums.findIndex(a => a.albumId === id);
   }
 
   async function focusEntity(id: string) {
     const idx = findIndex(id);
     if (idx < 0) return;
+    // el id de la fila, que en un grupo no es el que se pidió
+    const rowId = orderedIds()[idx];
     if (idx >= visibleCount) visibleCount = Math.min(idx + 1, totalItems());
-    focusedId = id;
+    focusedId = rowId;
     await tick();
-    const el = await waitForElement(`[data-focus-id="${CSS.escape(id)}"]`);
+    const el = await waitForElement(`[data-focus-id="${CSS.escape(rowId)}"]`);
     if (!el) return;
     // dejar que el navegador termine cualquier scroll pendiente (p.ej. el reset
     // de SvelteKit tras la navegación) antes de posicionar el item
@@ -654,7 +200,7 @@
     el.scrollIntoView({ behavior: 'smooth', block: 'center' });
     // limpiar el parámetro de URL después de que el scroll haya tenido tiempo de ejecutarse
     setTimeout(() => setQueryParams({ focus: null }), 1000);
-    setTimeout(() => { if (focusedId === id) focusedId = null; }, 2000);
+    setTimeout(() => { if (focusedId === rowId) focusedId = null; }, 2000);
   }
 
   function totalItems(): number {
@@ -701,6 +247,16 @@
     setQueryParams({ tab: t, range });
   }
 
+  // las opciones apagadas salen de la url y las encendidas entran
+  const AXIS_PARAMS_OFF: Record<string, null> = Object.fromEntries(Object.values(ARTIST_AXIS_QUERY).map(q => [q, null]));
+
+  function setAxis(next: ArtistAxis) {
+    axis = next;
+    setQueryParams({ ...AXIS_PARAMS_OFF, ...artistAxisQuery(next) });
+  }
+
+  const sameAxis = (a: ArtistAxis, b: ArtistAxis) => a.primaryOnly === b.primaryOnly && a.groups === b.groups;
+
   let initialized = false;
 
   // sincroniza el estado local con los query params; se llama al montar y en cada
@@ -711,13 +267,16 @@
     const newEndDate = getQueryParam('endDate', '');
     const newAsOf = getQueryParam('asOf', '');
     const newTab = getQueryParam('tab', 'tracks') as 'tracks' | 'artists' | 'albums';
+    const newAxis = parseArtistAxis(name => getQueryParam(name, ''));
     const changed = newRange !== range || newStartDate !== startDate
-      || newEndDate !== endDate || newAsOf !== asOf || newTab !== activeTab;
+      || newEndDate !== endDate || newAsOf !== asOf || newTab !== activeTab || !sameAxis(newAxis, axis);
     range = newRange;
     startDate = newStartDate;
     endDate = newEndDate;
     asOf = newAsOf;
     activeTab = newTab;
+    // un objeto nuevo relanzaría la carga aunque diga lo mismo
+    if (!sameAxis(newAxis, axis)) axis = newAxis;
     const focus = getQueryParam('focus', '') || null;
     if (!focus) return;
     // si va a haber recarga de datos (o ya hay una en curso), loadData consume
@@ -796,17 +355,24 @@
     return !!endDate && endDate >= new Date().toISOString().slice(0, 10);
   }
 
-  function headIds(): string {
-    if (activeTab === 'tracks') return topTracks.slice(0, chartCount).map(t => t.trackId).join(',');
-    if (activeTab === 'artists') return topArtists.slice(0, chartCount).map(a => a.artistId).join(',');
-    return topAlbums.slice(0, chartCount).map(a => a.albumId).join(',');
-  }
-
   // ids de la pestaña activa en su orden actual, para diffear el reordenamiento
   function orderedIds(): string[] {
     if (activeTab === 'tracks') return topTracks.map(t => t.trackId);
     if (activeTab === 'artists') return topArtists.map(a => a.artistId);
     return topAlbums.map(a => a.albumId);
+  }
+
+  // miembro → fila de su grupo (la de quien lo encabeza)
+  let groupRowOf = $derived(new Map(topArtists.flatMap(a => (a.group?.members ?? []).map(m => [m.id, a.artistId] as const))));
+
+  // filas a las que suma un play. En artistas, con `primaryOnly` sólo su principal (el
+  // primero de los créditos que pinta la tarjeta) y, con grupos, la fila del grupo de cada
+  // miembro, una sola vez aunque el tema sea de dos
+  function rowTargets(update: PlayUpdate): string[] {
+    const ids = targetIdsFor(update, activeTab);
+    if (activeTab !== 'artists') return ids;
+    const counted = axis.primaryOnly ? ids.slice(0, 1) : ids;
+    return [...new Set(counted.map(id => groupRowOf.get(id) ?? id))];
   }
 
   function applyOptimisticPlay(update: PlayUpdate) {
@@ -815,8 +381,7 @@
     // trae el play)
     if (loading || !rangeIncludesNow()) return;
 
-    const ids = targetIdsFor(update, activeTab);
-    const before = headIds();
+    const ids = rowTargets(update);
     const orderBefore = orderedIds();
     if (activeTab === 'tracks') {
       topTracks = applyPlayToTopRows(topTracks, t => t.trackId, ids, update.playedMs, metric);
@@ -827,16 +392,6 @@
     }
     // flecha en cada fila que ha cambiado de puesto, no sólo en la que sumó
     statFlashStore.move(rankMoves(orderBefore, orderedIds()));
-
-    // los colores de las barras van por posición, así que si el reordenamiento
-    // toca la cabeza hay que reextraerlos o la barra i se quedaría con el color
-    // de quien ocupaba antes ese puesto (las imágenes ya están en la cache del
-    // navegador: no hay descarga nueva)
-    if (headIds() !== before) {
-      extractBarColors(activeTab, topTracks, topArtists, topAlbums, chartCount)
-        .then(colors => { barColors = colors; })
-        .catch(() => {});
-    }
   }
 
   $effect(() => {
@@ -879,9 +434,12 @@
     void startDate;
     void endDate;
     void asOf;
+    void axis;
     // un merge, una colección o unos créditos corregidos cambian a qué entidad cuenta
     // cada play (ver attributionVersion): hay que releer cuando alguien toca uno
     void attributionVersion();
+    // con grupos, una relación soft que se crea o se borra cambia las filas
+    if (axis.groups) void relateModal.changeVersion;
     if (initialized) loadData();
   });
 
@@ -896,6 +454,7 @@
     void startDate;
     void endDate;
     void asOf;
+    void axis;
     createdPlaylistId = null;
   });
 
@@ -920,6 +479,11 @@
         params.endDate = endDate;
       } else if (asOf) {
         params.asOf = asOf;
+      }
+      // la playlist sale del mismo top que se ve: un grupo pone los temas de quien lo encabeza
+      if (activeTab === 'artists') {
+        params.primaryOnly = axis.primaryOnly;
+        params.groups = axis.groups;
       }
       const result = await api.generatePlaylist({ strategy: 'top', params });
       if ('id' in result) createdPlaylistId = result.libraryPlaylistId ?? result.id;
@@ -958,6 +522,25 @@
   {/if}
 </div>
 
+{#if activeTab === 'artists'}
+  <div class="range-options">
+    <button
+      class="range-btn"
+      class:active={axis.primaryOnly}
+      aria-pressed={axis.primaryOnly}
+      onclick={() => setAxis({ ...axis, primaryOnly: !axis.primaryOnly })}
+      title="Count only the tracks where the artist is the main credit, without features or collaborations"
+    >Main artist only</button>
+    <button
+      class="range-btn"
+      class:active={axis.groups}
+      aria-pressed={axis.groups}
+      onclick={() => setAxis({ ...axis, groups: !axis.groups })}
+      title="Rank each artist together with their related artists, and the artists related to those, as one row"
+    >Group related</button>
+  </div>
+{/if}
+
 {#if loading}
   <div class="loading">
     <div class="spinner"></div>
@@ -980,51 +563,16 @@
         <button class:active={chartMode === 'velocity'} onclick={() => chartMode = 'velocity'}>Velocity</button>
       </div>
     </div>
-    {#if chartMode === 'bar'}
-      <!-- el ancho del host es lo que decide si cada nombre cabe dentro de su barra:
-           hasta medirlo no se monta el chart, para no pintar un primer frame con
-           todos los nombres fuera y corregirlo después -->
-      <div bind:clientWidth={chartHostWidth}>
-        {#if chartHostWidth > 0}
-          <BaseChart option={barChartOption} height="{Math.max(chartCount * 44 + 30, 360)}px" onclick={handleBarChartClick} />
-        {/if}
-      </div>
-    {:else if velLoading}
-      <div class="vel-loading" style:height="{Math.max(chartCount * 22 + 180, 380)}px"><div class="spinner"></div></div>
-    {:else if velSeries.length > 0}
-      <BaseChart option={velChartOption} height="{Math.max(chartCount * 22 + 180, 380)}px" replaceMerge={['series']} onclick={handleVelocityClick} />
-      {#if velHiddenIds.size > 0}
-        <div class="vel-hidden-row">
-          <span class="vel-hidden-label">Hidden:</span>
-          {#each velSeries as s (s.id)}
-            {#if velHiddenIds.has(s.id)}
-              {@const meta = velMeta.get(s.id)}
-              <button
-                class="vel-hidden-chip"
-                onclick={() => showVelocityEntity(s.id)}
-                title="Show {s.name}"
-                style:border-left-color={meta ? rgbToCss(meta.rgb) : undefined}
-              >
-                {#if meta?.imageUrl}
-                  <img
-                    class="vel-hidden-cover"
-                    class:vel-hidden-cover--round={activeTab === 'artists'}
-                    src={meta.imageUrl}
-                    alt=""
-                  />
-                {:else}
-                  <span
-                    class="vel-hidden-cover vel-hidden-cover--placeholder"
-                    class:vel-hidden-cover--round={activeTab === 'artists'}
-                  ></span>
-                {/if}
-                {s.name}
-              </button>
-            {/if}
-          {/each}
-        </div>
-      {/if}
-    {/if}
+    <RankingChart
+      items={chartItems}
+      entityType={toSingular(activeTab)}
+      {metric}
+      mode={chartMode}
+      {range}
+      dates={chartDates}
+      axis={activeTab === 'artists' ? axis : undefined}
+      minHeight={CHART_MIN_HEIGHT}
+    />
   </div>
 
   {#if activeTab === 'tracks'}
@@ -1033,7 +581,11 @@
     <div class="track-list">
       {#each topArtists.slice(0, visibleCount) as item, i}
         {#if item.artist}
-          {@const live = nowPlayingStore.isLive('artist', item.artistId)}
+          <!-- un grupo suena, y parpadea, con cualquiera de sus miembros -->
+          {@const memberIds = item.group?.members.map(m => m.id) ?? [item.artistId]}
+          {@const live = memberIds.some(id => nowPlayingStore.isLive('artist', id))}
+          {@const flashing = memberIds.some(id => statFlashStore.isFlashing(id))}
+          {@const others = groupOthers(item)}
           <a
             href="/artist/{item.artistId}"
             class="track-item"
@@ -1058,10 +610,24 @@
             {/if}
             <div class="track-info">
               <div class="track-name">{item.artist.name}</div>
+              {#if others.length > 0}
+                <div class="track-artist group-members" title={memberBreakdown(others)}>
+                  <span class="member-stack" aria-hidden="true">
+                    {#each others.slice(0, GROUP_AVATARS) as m (m.id)}
+                      {#if m.imageUrl}
+                        <img class="member-avatar" src={m.imageUrl} alt="" />
+                      {:else}
+                        <span class="member-avatar"></span>
+                      {/if}
+                    {/each}
+                  </span>
+                  <span class="member-names">+ {others.map(m => m.name).join(', ')}</span>
+                </div>
+              {/if}
             </div>
             <div class="track-meta">
-              <div class="track-plays" class:stat-flash={statFlashStore.isFlashing(item.artistId)}>{metric === 'plays' ? `${item.playCount} plays` : formatDuration(item.totalMs)}</div>
-              <div class="track-time" class:stat-flash={statFlashStore.isFlashing(item.artistId)}>{metric === 'time' ? `${item.playCount} plays` : formatDuration(item.totalMs)}</div>
+              <div class="track-plays" class:stat-flash={flashing}>{metric === 'plays' ? `${item.playCount} plays` : formatDuration(item.totalMs)}</div>
+              <div class="track-time" class:stat-flash={flashing}>{metric === 'time' ? `${item.playCount} plays` : formatDuration(item.totalMs)}</div>
             </div>
           </a>
         {/if}
@@ -1191,61 +757,37 @@
     color: var(--on-accent);
   }
 
-  .vel-loading {
+  /* subtítulo de un grupo: las caras de los demás miembros, montadas unas sobre otras
+     (columnas más estrechas que la foto, sin márgenes negativos) y después sus nombres */
+  .group-members {
+    --member-avatar: 1.1em;
+    --member-overlap: 0.7em;
     display: flex;
-    justify-content: center;
     align-items: center;
-    min-height: 380px;
+    gap: 0.4em;
   }
 
-  .vel-hidden-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.35rem;
-    padding: 0.5rem 0.75rem 0.25rem;
-    font-size: var(--fs-sm);
-  }
-
-  .vel-hidden-label {
-    color: var(--text-muted);
-  }
-
-  .vel-hidden-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    padding: 0.15rem 0.5rem 0.15rem 0.3rem;
-    border-radius: var(--radius);
-    border: 1px solid var(--border);
-    border-left-width: 3px;
-    background: transparent;
-    color: var(--text-muted);
-    cursor: pointer;
-    font-size: var(--fs-sm);
-    font-family: inherit;
-    transition: color 0.05s, border-color 0.05s, background 0.05s;
-  }
-
-  .vel-hidden-chip:hover {
-    color: var(--text);
-    background: var(--fg-a03);
-  }
-
-  .vel-hidden-cover {
-    width: 18px;
-    height: 18px;
-    border-radius: 2px;
-    object-fit: cover;
+  .member-stack {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: var(--member-overlap);
+    /* la última cara sobresale de su columna: su sitio lo pone el propio montón */
+    padding-right: calc(var(--member-avatar) - var(--member-overlap));
     flex-shrink: 0;
   }
 
-  .vel-hidden-cover--round {
+  .member-avatar {
+    width: var(--member-avatar);
+    height: var(--member-avatar);
     border-radius: 50%;
+    object-fit: cover;
+    background: var(--bg-placeholder);
+    box-shadow: 0 0 0 1px var(--bg-card);
   }
 
-  .vel-hidden-cover--placeholder {
-    background: var(--bg-placeholder);
-    display: inline-block;
+  .member-names {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 </style>

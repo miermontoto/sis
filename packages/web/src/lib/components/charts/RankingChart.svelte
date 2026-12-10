@@ -24,7 +24,8 @@
   import { goto } from '$app/navigation';
   import { untrack } from 'svelte';
   import type { EChartsOption } from 'echarts';
-  import { api, createFetchController, type EntityType, type RankingMetric, type DateRangeParams } from '$lib/api';
+  import { api, createFetchController, rangeParams, type EntityType, type RankingMetric, type DateRangeParams, type AsOfParams } from '$lib/api';
+  import { artistAxisQuery, type ArtistAxis } from '@sis/shared';
   import { isAbortError } from '$lib/utils/errors';
   import { formatNumber, formatShortDate } from '$lib/utils/format';
   import { periodLabel } from '$lib/utils/periods';
@@ -44,6 +45,7 @@
     mode,
     range = 'all',
     dates,
+    axis,
     minHeight = 0,
   }: {
     items: RankingChartItem[];
@@ -53,7 +55,11 @@
     metric: RankingMetric;
     mode: RankingChartMode;
     range?: string;
-    dates?: DateRangeParams;
+    // fechas de custom o el día en que acaba un rango con nombre (as of)
+    dates?: DateRangeParams | AsOfParams;
+    // artistas de /top: las series cuentan como sus filas (sólo principal, grupos con su
+    // clave `artist-group:…` como id)
+    axis?: ArtistAxis;
     // suelo de alto en px: la altura natural es proporcional al nº de filas y
     // en una card ancha pocas filas quedan perdidas
     minHeight?: number;
@@ -332,22 +338,26 @@
   $effect(() => {
     if (mode !== 'velocity') return;
     const ids = items.map(i => i.id);
-    const key = [entityType, range, dates?.startDate ?? '', dates?.endDate ?? '', ...ids].join('|');
+    const query = { ...rangeParams(range, dates), ...(axis ? artistAxisQuery(axis) : {}) };
+    const key = [entityType, ...Object.entries(query).flat(), ...ids].join('|');
     if (ids.length === 0 || key === loadedKey) return;
     loadedKey = key;
     const signal = seriesCtrl.reset();
     velLoading = true;
-    api.seriesBatch(entityType, ids, range, dates, signal)
+    api.seriesBatch(entityType, ids, range, dates, signal, axis)
       .then((res) => { if (!signal.aborted) series = res; })
       // un fallo no deja la clave marcada: la siguiente entrada en velocity reintenta
       .catch((e) => { if (!isAbortError(e)) loadedKey = ''; })
       .finally(() => { if (!signal.aborted) velLoading = false; });
   });
 
-  // lo oculto a mano se olvida cuando cambia lo que se pinta
+  // lo oculto a mano se olvida cuando cambia lo que se pinta: QUÉ entidades y con qué
+  // métrica, no la identidad de la lista, que un play optimista recrea (y reordena) en /top
+  let hiddenKey = '';
   $effect(() => {
-    void items;
-    void metric;
+    const key = [metric, ...items.map(i => i.id).sort()].join('|');
+    if (key === hiddenKey) return;
+    hiddenKey = key;
     velHidden = new Set();
   });
 

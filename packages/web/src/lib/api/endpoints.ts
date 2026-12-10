@@ -22,7 +22,7 @@ import type {
   HiddenEntity,
   TrackMove,
 } from '@sis/shared';
-import { UPLOAD_MAX_BYTES, UPLOAD_TOO_LARGE_ERROR } from '@sis/shared';
+import { UPLOAD_MAX_BYTES, UPLOAD_TOO_LARGE_ERROR, artistAxisQuery, type ArtistAxis } from '@sis/shared';
 import { apiFetch, apiFetchStream, apiMutate, publicFetch, rangeParams, applyMutationInvalidation, apiBase } from './client.js';
 import { getTimeZone } from './settings.js';
 
@@ -51,8 +51,9 @@ export const api = {
   topTracks: (range = 'month', limit = 50, sort: RankingMetric = 'time', dates?: DateRangeParams | AsOfParams, lookback?: string, signal?: AbortSignal) =>
     apiFetch<TopTrackItem[]>('/stats/top-tracks', { ...rangeParams(range, dates), limit: String(limit), sort, ...(lookback && lookback !== 'disabled' ? { lookback } : {}) }, signal),
 
-  topArtists: (range = 'month', limit = 50, sort: RankingMetric = 'time', dates?: DateRangeParams | AsOfParams, lookback?: string, signal?: AbortSignal) =>
-    apiFetch<TopArtistItem[]>('/stats/top-artists', { ...rangeParams(range, dates), limit: String(limit), sort, ...(lookback && lookback !== 'disabled' ? { lookback } : {}) }, signal),
+  // `axis`: cómo cuenta el eje artista (sólo principal, grupos de relaciones; /top)
+  topArtists: (range = 'month', limit = 50, sort: RankingMetric = 'time', dates?: DateRangeParams | AsOfParams, lookback?: string, signal?: AbortSignal, axis?: ArtistAxis) =>
+    apiFetch<TopArtistItem[]>('/stats/top-artists', { ...rangeParams(range, dates), limit: String(limit), sort, ...(lookback && lookback !== 'disabled' ? { lookback } : {}), ...(axis ? artistAxisQuery(axis) : {}) }, signal),
 
   topAlbums: (range = 'month', limit = 50, sort: RankingMetric = 'time', dates?: DateRangeParams | AsOfParams, lookback?: string, signal?: AbortSignal) =>
     apiFetch<TopAlbumItem[]>('/stats/top-albums', { ...rangeParams(range, dates), limit: String(limit), sort, ...(lookback && lookback !== 'disabled' ? { lookback } : {}) }, signal),
@@ -294,8 +295,10 @@ export const api = {
     apiFetch<Record<string, ArtistScopedRank>>(`/stats/rankings/${type}/${encodeURIComponent(id)}/artists`, { ids: artistIds.join(','), sort }, signal),
 
   // series temporales de un lote de ids del mismo tipo (velocity chart de las listas top): id → serie
-  seriesBatch: (type: EntityType, ids: string[], range = 'all', dates?: DateRangeParams, signal?: AbortSignal) =>
-    apiFetch<Record<string, { period: string; play_count: number; total_ms: number }[]>>('/stats/series-batch', { type, ids: ids.join(','), ...rangeParams(range, dates) }, signal),
+  // con `axis` (artistas de /top), las series cuentan como su fila: sólo principal, y un id
+  // `artist-group:…` es el grupo entero
+  seriesBatch: (type: EntityType, ids: string[], range = 'all', dates?: DateRangeParams | AsOfParams, signal?: AbortSignal, axis?: ArtistAxis) =>
+    apiFetch<Record<string, { period: string; play_count: number; total_ms: number }[]>>('/stats/series-batch', { type, ids: ids.join(','), ...rangeParams(range, dates), ...(axis ? artistAxisQuery(axis) : {}) }, signal),
 
   // posiciones + historial con cruces en una sola petición: el servidor saca los dos del
   // mismo escaneo (RankingBadges pedía rankings y rankingHistory, dos escaneos completos)
