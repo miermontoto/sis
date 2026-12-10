@@ -1,14 +1,19 @@
 import { readFileSync } from 'fs';
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { importHistory, type ImportResult } from '../services/history-import.js';
 import { invalidateReportCacheForUser } from '../services/report-cache.js';
 import type { AppVariables } from '../app.js';
 import { createLogger } from '../services/logger.js';
+import { IMPORT_MAX_BYTES, IMPORT_TOO_LARGE_ERROR, PAYLOAD_TOO_LARGE } from '../constants.js';
 
 const log = createLogger('import');
 const importRoute = new Hono<{ Variables: AppVariables }>();
 
-importRoute.post('/', async (c) => {
+// el tope lo pone la ruta (createPlatformApp la deja exenta de su MiB), tras el gate de sesión
+const importLimit = bodyLimit({ maxSize: IMPORT_MAX_BYTES, onError: (c) => c.json({ error: IMPORT_TOO_LARGE_ERROR }, PAYLOAD_TOO_LARGE) });
+
+importRoute.post('/', importLimit, async (c) => {
   const userId = c.get('userId');
   const body = await c.req.parseBody({ all: true });
   const files = body['files'];

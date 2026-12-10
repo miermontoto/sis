@@ -1,6 +1,7 @@
 // composición de la api de sis sobre el hono base de @platform/core-api:
 // gate de sesión spotify, rutas de dominio, portadas, og html y spa estática.
 import { getCookie, deleteCookie } from 'hono/cookie';
+import { bodyLimit } from 'hono/body-limit';
 import { createPlatformApp, mountSpa, sessionGate } from '@platform/core-api';
 import fs from 'fs';
 import path from 'path';
@@ -36,7 +37,7 @@ import { getUserById, getAllUsers, hardDeleteUser } from './services/user-manage
 import { getLastfmAccount } from './services/lastfm-sync.js';
 import { triggerDeferredStartup } from './services/deferred-startup.js';
 import { sql } from 'drizzle-orm';
-import { VERSION, ALBUM_COLOR_RE } from './constants.js';
+import { VERSION, ALBUM_COLOR_RE, COVER_UPLOAD_PATHS, IMPORT_PATH, PAYLOAD_TOO_LARGE, UPLOAD_BODY_MAX_BYTES } from './constants.js';
 import { UPLOAD_MAX_BYTES, UPLOAD_TOO_LARGE_ERROR } from '@sis/shared';
 
 export type AppVariables = {
@@ -58,6 +59,8 @@ const app = createPlatformApp<SisEnv>({
       return token ? validateSession(token)?.userId : undefined;
     },
   },
+  // las subidas de portadas y fotos y el import del historial pasan del MiB de /api: ponen su tope tras el gate
+  bodyLimit: { exempt: [...COVER_UPLOAD_PATHS, IMPORT_PATH] },
 });
 
 // servir portadas descargadas desde data/covers/. va ANTES del gate: son assets
@@ -159,6 +162,13 @@ async function storeUploadedImage(file: string | File | undefined, entityId: str
 
   return { imageUrl: `/api/covers/${filename}` };
 }
+
+// tope de las subidas, tras el gate: sin sesión no se lee el body
+const coverUploadLimit = bodyLimit({
+  maxSize: UPLOAD_BODY_MAX_BYTES,
+  onError: (c) => c.json({ error: UPLOAD_TOO_LARGE_ERROR }, PAYLOAD_TOO_LARGE),
+});
+COVER_UPLOAD_PATHS.forEach((route) => app.use(route, coverUploadLimit));
 
 // seleccionar portada activa
 app.put('/api/covers/album/:albumId', async (c) => {

@@ -261,7 +261,7 @@ importers:
   platform/packages/core-api:
     dependencies:
       '@hono/node-server':
-        specifier: ^1.14.0
+        specifier: ^1.19.19
         version: 1.19.19(hono@4.13.24)
       '@platform/observability':
         specifier: workspace:*
@@ -270,7 +270,7 @@ importers:
         specifier: ^16.4.0
         version: 16.6.1
       hono:
-        specifier: ^4.12.0
+        specifier: ^4.12.16
         version: 4.13.24
     devDependencies:
       '@opentelemetry/api':
