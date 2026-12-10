@@ -185,26 +185,26 @@ importers:
         specifier: workspace:*
         version: link:../../platform/packages/mobile
       '@sveltejs/adapter-static':
-        specifier: ^3.0.0
-        version: 3.0.10(@sveltejs/kit@2.53.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@5.1.1(svelte@5.53.9)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0)))(svelte@5.53.9)(typescript@5.9.3)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0)))
+        specifier: ^3.0.11
+        version: 3.0.11(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@5.1.1(svelte@5.60.2)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0)))(svelte@5.60.2)(typescript@5.9.3)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0)))
       '@sveltejs/kit':
-        specifier: ^2.16.0
-        version: 2.53.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@5.1.1(svelte@5.53.9)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0)))(svelte@5.53.9)(typescript@5.9.3)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0))
+        specifier: ^2.70.4
+        version: 2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@5.1.1(svelte@5.60.2)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0)))(svelte@5.60.2)(typescript@5.9.3)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0))
       '@sveltejs/vite-plugin-svelte':
         specifier: ^5.0.0
-        version: 5.1.1(svelte@5.53.9)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0))
+        version: 5.1.1(svelte@5.60.2)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0))
       '@types/d3-hierarchy':
         specifier: ^3.1.7
         version: 3.1.7
       '@vite-pwa/sveltekit':
         specifier: ^1.1.0
-        version: 1.1.0(@sveltejs/kit@2.53.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@5.1.1(svelte@5.53.9)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0)))(svelte@5.53.9)(typescript@5.9.3)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0)))(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0))(workbox-build@7.4.1)(workbox-window@7.4.1)
+        version: 1.1.0(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@5.1.1(svelte@5.60.2)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0)))(svelte@5.60.2)(typescript@5.9.3)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0)))(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0))(workbox-build@7.4.1)(workbox-window@7.4.1)
       svelte:
-        specifier: ^5.0.0
-        version: 5.53.9
+        specifier: ^5.60.2
+        version: 5.60.2
       svelte-check:
         specifier: ^4.7.4
-        version: 4.7.4(picomatch@4.0.3)(svelte@5.53.9)(typescript@5.9.3)
+        version: 4.7.4(picomatch@4.0.3)(svelte@5.60.2)(typescript@5.9.3)
       typescript:
         specifier: ^5.7.0
         version: 5.9.3
@@ -249,10 +249,10 @@ importers:
         version: 2.20.1(typescript@5.9.3)
       '@sveltejs/kit':
         specifier: ^2.16.0
-        version: 2.53.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@5.1.1(svelte@5.53.9)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0)))(svelte@5.53.9)(typescript@5.9.3)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0))
+        version: 2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@5.1.1(svelte@5.60.2)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0)))(svelte@5.60.2)(typescript@5.9.3)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0))
       '@vite-pwa/sveltekit':
         specifier: '>=0.6.0'
-        version: 1.1.0(@sveltejs/kit@2.53.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@5.1.1(svelte@5.53.9)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0)))(svelte@5.53.9)(typescript@5.9.3)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0)))(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0))(workbox-build@7.4.1)(workbox-window@7.4.1)
+        version: 1.1.0(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@5.1.1(svelte@5.60.2)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0)))(svelte@5.60.2)(typescript@5.9.3)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0)))(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0))(workbox-build@7.4.1)(workbox-window@7.4.1)
       vite:
         specifier: '>=5'
         version: 6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0)
@@ -410,7 +410,7 @@ importers:
     dependencies:
       svelte:
         specifier: ^5.0.0
-        version: 5.53.9
+        version: 5.60.2
     devDependencies:
       '@platform/config':
         specifier: workspace:*
@@ -1731,8 +1731,8 @@ packages:
   '@jridgewell/source-map@0.3.11':
     resolution: {integrity: sha512-ZMp1V8ZFcPG5dIWnQLr3NSI1MiCU7UETdS/A0G8V/XWHvJv3ZsFqutJn1Y5RPmAPX6F3BiE397OqveU/9NCuIA==}
 
-  '@jridgewell/sourcemap-codec@1.5.5':
-    resolution: {integrity: sha512-cYQ9310grqxueWbl+WuIUIaiUaDcj7WOq5fVhEljNVgRfOUhY9fy2zTvfoqWsnebh8Sl70VScFbICvJnLKB0Og==}
+  '@jridgewell/sourcemap-codec@1.6.0':
+    resolution: {integrity: sha512-T7jf+5zgsZHwNJ4lvQ7/aezbyk0nNX+zJVWpmHA7VYsEx7a7qr5Rg5IbtJFqkgze5Y2sruq1RUY8Q837Od7iFw==}
 
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
@@ -2208,25 +2208,25 @@ packages:
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
 
-  '@sveltejs/acorn-typescript@1.0.9':
-    resolution: {integrity: sha512-lVJX6qEgs/4DOcRTpo56tmKzVPtoWAaVbL4hfO7t7NVwl9AAXzQR6cihesW1BmNMPl+bK6dreu2sOKBP2Q9CIA==}
+  '@sveltejs/acorn-typescript@1.0.13':
+    resolution: {integrity: sha512-wgKggnhZVL9Bfx1OaKKTrYY9BFRk6C8UAkQNUcIv1+llzYrIqy+RZm5HPKzn0NpEBvTVhTqB4kQyllZywsRBRQ==}
     peerDependencies:
       acorn: ^8.9.0
 
-  '@sveltejs/adapter-static@3.0.10':
-    resolution: {integrity: sha512-7D9lYFWJmB7zxZyTE/qxjksvMqzMuYrrsyh1f4AlZqeZeACPRySjbC3aFiY55wb1tWUaKOQG9PVbm74JcN2Iew==}
+  '@sveltejs/adapter-static@3.0.11':
+    resolution: {integrity: sha512-DyX1bWx9uiPxzq7Mr+jnxqY+w3UhE3pYy5D1LcfdS++2KZTHSZBD60BoP44LjVgtGILfeOQCF8ESqzmLVrz4Ng==}
     peerDependencies:
       '@sveltejs/kit': ^2.0.0
 
-  '@sveltejs/kit@2.53.4':
-    resolution: {integrity: sha512-iAIPEahFgDJJyvz8g0jP08KvqnM6JvdW8YfsygZ+pMeMvyM2zssWMltcsotETvjSZ82G3VlitgDtBIvpQSZrTA==}
+  '@sveltejs/kit@2.70.4':
+    resolution: {integrity: sha512-IDfRnmSXgtlmv5Q+KyvP1HGr2XUvZooo0yBwzTnJA7CBbczy+sSMHXubfbcI9gz4EKksRSyYx44y/eCcf/B+rg==}
     engines: {node: '>=18.13'}
     hasBin: true
     peerDependencies:
       '@opentelemetry/api': ^1.0.0
       '@sveltejs/vite-plugin-svelte': ^3.0.0 || ^4.0.0-next.1 || ^5.0.0 || ^6.0.0-next.0 || ^7.0.0
       svelte: ^4.0.0 || ^5.0.0-next.0
-      typescript: ^5.3.3
+      typescript: ^5.3.3 || ^6.0.0
       vite: ^5.0.3 || ^6.0.0 || ^7.0.0-beta.0 || ^8.0.0
     peerDependenciesMeta:
       '@opentelemetry/api':
@@ -2278,6 +2278,9 @@ packages:
 
   '@types/deep-eql@4.0.2':
     resolution: {integrity: sha512-c9h9dVVMigMPc4bwTvC5dxqtqJZwQPePsWjPlpSOnojbor6pGqdk541lfA7AqFQr5pB1BRdq0juY9db81BwyFw==}
+
+  '@types/estree@1.0.11':
+    resolution: {integrity: sha512-YBdNe5JcjYR0sPhJW1QIeRCmI11YhYvaRuGCs9+WCeTTb+Yhb2BE2XMe5/wAqF10FK5g3+q1PDhQABfT7aX0gg==}
 
   '@types/estree@1.0.8':
     resolution: {integrity: sha512-dWHzHa2WqEXI/O1E9OjrocMTKJl2mSrEolh1Iomrv6U+JuNwaHXsXx9bLu5gG7BUWFIN0skIQJQ/L1rIex4X6w==}
@@ -2363,8 +2366,8 @@ packages:
     resolution: {integrity: sha512-h8lQ8tacZYnR3vNQTgibj+tODHI5/+l06Au2Pcriv/Gmet0eaj4TwWH41sO9wnHDiQsEj19q0drzdWdeAHtweg==}
     engines: {node: '>=6.5'}
 
-  acorn@8.16.0:
-    resolution: {integrity: sha512-UVJyE9MttOsBQIDKw1skb9nAwQuR5wuGD3+82K6JgJlm/Y+KI92oNsMNGZCYdDsVtRHSak0pcV5Dno5+4jh9sw==}
+  acorn@8.19.0:
+    resolution: {integrity: sha512-oJlA3XiRm7Cyk6qFD2Jn8ak9B7jSy0qy00ADO3+8dpT0LSjFihQYv4C02LFCSYJV3Q37xYwwRy5m+IpIiUzqWw==}
     engines: {node: '>=0.4.0'}
     hasBin: true
 
@@ -2712,8 +2715,12 @@ packages:
     resolution: {integrity: sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==}
     engines: {node: '>=8'}
 
-  devalue@5.6.3:
-    resolution: {integrity: sha512-nc7XjUU/2Lb+SvEFVGcWLiKkzfw8+qHI7zn8WYXKkLMgfGSHbgCEaR6bJpev8Cm6Rmrb19Gfd/tZvGqx9is3wg==}
+  devalue@5.9.4:
+    resolution: {integrity: sha512-sPAT4pztbu6586/hrhOnMKS17IJrvg12mXiSPSS3W5qDeN2RGgvZ0diZCm31dBbnevfVmujNO3IM2wrS4Y2Rhg==}
+
+  devalue@6.0.4:
+    resolution: {integrity: sha512-8L3d5HaKt6/wnWKRtwmJu7qrLM6YiGb6mxktIFfgjQzQzIAR5vAZdHioZv/252Pp4SN/xu47oxe7RlwoZzWTTA==}
+    engines: {node: '>=18'}
 
   dotenv@16.6.1:
     resolution: {integrity: sha512-uBq4egWHTcTt33a72vpSG0z3HnPuIl6NqYcTrKEg2azoEyl2hpW0zqlxysq2pK9HlDIHyHyakeYaYnSAwd8bow==}
@@ -2907,8 +2914,13 @@ packages:
     engines: {node: '>=4'}
     hasBin: true
 
-  esrap@2.2.3:
-    resolution: {integrity: sha512-8fOS+GIGCQZl/ZIlhl59htOlms6U8NvX6ZYgYHpRU/b6tVSh3uHkOHZikl3D4cMbYM0JlpBe+p/BkZEi8J9XIQ==}
+  esrap@2.4.2:
+    resolution: {integrity: sha512-WpVZsWnSheHBy+fGrO/0duwnbe6ODZH1QyBbjupreSCJGojaBWRncrq+HVeIJ8eHQjEwSJg9hC4yPJyNVOrpqg==}
+    peerDependencies:
+      '@typescript-eslint/types': ^8.2.0
+    peerDependenciesMeta:
+      '@typescript-eslint/types':
+        optional: true
 
   estree-walker@2.0.2:
     resolution: {integrity: sha512-Rfkk/Mp/DL7JVje3u18FxFujQlTNR2q6QfMSMB7AvCBx91NGj/ba3kCfza0f6dVDbw7YlRf/nDrn7pQrCCyQ/w==}
@@ -4050,8 +4062,8 @@ packages:
       svelte: ^4.0.0 || ^5.0.0-next.0
       typescript: ^5.0.0 || ^6.0.0
 
-  svelte@5.53.9:
-    resolution: {integrity: sha512-MwDfWsN8qZzeP0jlQsWF4k/4B3csb3IbzCRggF+L/QqY7T8bbKvnChEo1cPZztF51HJQhilDbevWYl2LvXbquA==}
+  svelte@5.60.2:
+    resolution: {integrity: sha512-AlsscDbX17QNh1MV4ZO/7a8XpjDrWTDX8Wv3QjHzFATvC7NL+z/PRvu0poBAkVZe8dvpvieGBqcJio7aopkh0A==}
     engines: {node: '>=18'}
 
   tar-fs@2.1.4:
@@ -5822,7 +5834,7 @@ snapshots:
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:
-      '@jridgewell/sourcemap-codec': 1.5.5
+      '@jridgewell/sourcemap-codec': 1.6.0
       '@jridgewell/trace-mapping': 0.3.31
 
   '@jridgewell/remapping@2.3.5':
@@ -5837,12 +5849,12 @@ snapshots:
       '@jridgewell/gen-mapping': 0.3.13
       '@jridgewell/trace-mapping': 0.3.31
 
-  '@jridgewell/sourcemap-codec@1.5.5': {}
+  '@jridgewell/sourcemap-codec@1.6.0': {}
 
   '@jridgewell/trace-mapping@0.3.31':
     dependencies:
       '@jridgewell/resolve-uri': 3.1.2
-      '@jridgewell/sourcemap-codec': 1.5.5
+      '@jridgewell/sourcemap-codec': 1.6.0
 
   '@js-sdsl/ordered-map@4.4.2':
     optional: true
@@ -6103,7 +6115,7 @@ snapshots:
 
   '@rollup/pluginutils@5.3.0(rollup@4.59.0)':
     dependencies:
-      '@types/estree': 1.0.8
+      '@types/estree': 1.0.11
       estree-walker: 2.0.2
       picomatch: 4.0.3
     optionalDependencies:
@@ -6190,30 +6202,30 @@ snapshots:
 
   '@standard-schema/spec@1.1.0': {}
 
-  '@sveltejs/acorn-typescript@1.0.9(acorn@8.16.0)':
+  '@sveltejs/acorn-typescript@1.0.13(acorn@8.19.0)':
     dependencies:
-      acorn: 8.16.0
+      acorn: 8.19.0
 
-  '@sveltejs/adapter-static@3.0.10(@sveltejs/kit@2.53.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@5.1.1(svelte@5.53.9)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0)))(svelte@5.53.9)(typescript@5.9.3)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0)))':
+  '@sveltejs/adapter-static@3.0.11(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@5.1.1(svelte@5.60.2)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0)))(svelte@5.60.2)(typescript@5.9.3)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0)))':
     dependencies:
-      '@sveltejs/kit': 2.53.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@5.1.1(svelte@5.53.9)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0)))(svelte@5.53.9)(typescript@5.9.3)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0))
+      '@sveltejs/kit': 2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@5.1.1(svelte@5.60.2)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0)))(svelte@5.60.2)(typescript@5.9.3)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0))
 
-  '@sveltejs/kit@2.53.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@5.1.1(svelte@5.53.9)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0)))(svelte@5.53.9)(typescript@5.9.3)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0))':
+  '@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@5.1.1(svelte@5.60.2)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0)))(svelte@5.60.2)(typescript@5.9.3)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0))':
     dependencies:
       '@standard-schema/spec': 1.1.0
-      '@sveltejs/acorn-typescript': 1.0.9(acorn@8.16.0)
-      '@sveltejs/vite-plugin-svelte': 5.1.1(svelte@5.53.9)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0))
+      '@sveltejs/acorn-typescript': 1.0.13(acorn@8.19.0)
+      '@sveltejs/vite-plugin-svelte': 5.1.1(svelte@5.60.2)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0))
       '@types/cookie': 0.6.0
-      acorn: 8.16.0
+      acorn: 8.19.0
       cookie: 0.6.0
-      devalue: 5.6.3
+      devalue: 5.9.4
       esm-env: 1.2.2
       kleur: 4.1.5
       magic-string: 0.30.21
       mrmime: 2.0.1
       set-cookie-parser: 3.0.1
       sirv: 3.0.2
-      svelte: 5.53.9
+      svelte: 5.60.2
       vite: 6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0)
     optionalDependencies:
       '@opentelemetry/api': 1.9.1
@@ -6221,23 +6233,23 @@ snapshots:
 
   '@sveltejs/load-config@0.2.1': {}
 
-  '@sveltejs/vite-plugin-svelte-inspector@4.0.1(@sveltejs/vite-plugin-svelte@5.1.1(svelte@5.53.9)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0)))(svelte@5.53.9)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0))':
+  '@sveltejs/vite-plugin-svelte-inspector@4.0.1(@sveltejs/vite-plugin-svelte@5.1.1(svelte@5.60.2)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0)))(svelte@5.60.2)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0))':
     dependencies:
-      '@sveltejs/vite-plugin-svelte': 5.1.1(svelte@5.53.9)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0))
+      '@sveltejs/vite-plugin-svelte': 5.1.1(svelte@5.60.2)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0))
       debug: 4.4.3
-      svelte: 5.53.9
+      svelte: 5.60.2
       vite: 6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0)
     transitivePeerDependencies:
       - supports-color
 
-  '@sveltejs/vite-plugin-svelte@5.1.1(svelte@5.53.9)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0))':
+  '@sveltejs/vite-plugin-svelte@5.1.1(svelte@5.60.2)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0))':
     dependencies:
-      '@sveltejs/vite-plugin-svelte-inspector': 4.0.1(@sveltejs/vite-plugin-svelte@5.1.1(svelte@5.53.9)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0)))(svelte@5.53.9)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0))
+      '@sveltejs/vite-plugin-svelte-inspector': 4.0.1(@sveltejs/vite-plugin-svelte@5.1.1(svelte@5.60.2)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0)))(svelte@5.60.2)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0))
       debug: 4.4.3
       deepmerge: 4.3.1
       kleur: 4.1.5
       magic-string: 0.30.21
-      svelte: 5.53.9
+      svelte: 5.60.2
       vite: 6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0)
       vitefu: 1.1.2(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0))
     transitivePeerDependencies:
@@ -6270,6 +6282,8 @@ snapshots:
   '@types/d3-hierarchy@3.1.7': {}
 
   '@types/deep-eql@4.0.2': {}
+
+  '@types/estree@1.0.11': {}
 
   '@types/estree@1.0.8': {}
 
@@ -6312,9 +6326,9 @@ snapshots:
     dependencies:
       '@types/node': 22.19.15
 
-  '@vite-pwa/sveltekit@1.1.0(@sveltejs/kit@2.53.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@5.1.1(svelte@5.53.9)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0)))(svelte@5.53.9)(typescript@5.9.3)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0)))(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0))(workbox-build@7.4.1)(workbox-window@7.4.1)':
+  '@vite-pwa/sveltekit@1.1.0(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@5.1.1(svelte@5.60.2)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0)))(svelte@5.60.2)(typescript@5.9.3)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0)))(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0))(workbox-build@7.4.1)(workbox-window@7.4.1)':
     dependencies:
-      '@sveltejs/kit': 2.53.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@5.1.1(svelte@5.53.9)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0)))(svelte@5.53.9)(typescript@5.9.3)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0))
+      '@sveltejs/kit': 2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@5.1.1(svelte@5.60.2)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0)))(svelte@5.60.2)(typescript@5.9.3)(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0))
       kolorist: 1.8.0
       tinyglobby: 0.2.15
       vite-plugin-pwa: 1.3.0(vite@6.4.1(@types/node@22.19.15)(terser@5.47.1)(tsx@4.21.0))(workbox-build@7.4.1)(workbox-window@7.4.1)
@@ -6372,7 +6386,7 @@ snapshots:
       event-target-shim: 5.0.1
     optional: true
 
-  acorn@8.16.0: {}
+  acorn@8.19.0: {}
 
   agent-base@6.0.2:
     dependencies:
@@ -6694,7 +6708,9 @@ snapshots:
 
   detect-libc@2.1.2: {}
 
-  devalue@5.6.3: {}
+  devalue@5.9.4: {}
+
+  devalue@6.0.4: {}
 
   dotenv@16.6.1: {}
 
@@ -6922,15 +6938,15 @@ snapshots:
 
   esprima@4.0.1: {}
 
-  esrap@2.2.3:
+  esrap@2.4.2:
     dependencies:
-      '@jridgewell/sourcemap-codec': 1.5.5
+      '@jridgewell/sourcemap-codec': 1.6.0
 
   estree-walker@2.0.2: {}
 
   estree-walker@3.0.3:
     dependencies:
-      '@types/estree': 1.0.8
+      '@types/estree': 1.0.11
 
   esutils@2.0.3: {}
 
@@ -7376,7 +7392,7 @@ snapshots:
 
   is-reference@3.0.3:
     dependencies:
-      '@types/estree': 1.0.8
+      '@types/estree': 1.0.11
 
   is-regex@1.2.1:
     dependencies:
@@ -7567,7 +7583,7 @@ snapshots:
 
   magic-string@0.30.21:
     dependencies:
-      '@jridgewell/sourcemap-codec': 1.5.5
+      '@jridgewell/sourcemap-codec': 1.6.0
 
   math-intrinsics@1.1.0: {}
 
@@ -7606,7 +7622,7 @@ snapshots:
 
   mlly@1.8.1:
     dependencies:
-      acorn: 8.16.0
+      acorn: 8.19.0
       pathe: 2.0.3
       pkg-types: 1.3.1
       ufo: 1.6.3
@@ -8234,7 +8250,7 @@ snapshots:
 
   supports-preserve-symlinks-flag@1.0.0: {}
 
-  svelte-check@4.7.4(picomatch@4.0.3)(svelte@5.53.9)(typescript@5.9.3):
+  svelte-check@4.7.4(picomatch@4.0.3)(svelte@5.60.2)(typescript@5.9.3):
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
       '@sveltejs/load-config': 0.2.1
@@ -8242,29 +8258,30 @@ snapshots:
       fdir: 6.5.0(picomatch@4.0.3)
       picocolors: 1.1.1
       sade: 1.8.1
-      svelte: 5.53.9
+      svelte: 5.60.2
       typescript: 5.9.3
     transitivePeerDependencies:
       - picomatch
 
-  svelte@5.53.9:
+  svelte@5.60.2:
     dependencies:
       '@jridgewell/remapping': 2.3.5
-      '@jridgewell/sourcemap-codec': 1.5.5
-      '@sveltejs/acorn-typescript': 1.0.9(acorn@8.16.0)
-      '@types/estree': 1.0.8
-      '@types/trusted-types': 2.0.7
-      acorn: 8.16.0
+      '@jridgewell/sourcemap-codec': 1.6.0
+      '@sveltejs/acorn-typescript': 1.0.13(acorn@8.19.0)
+      '@types/estree': 1.0.11
+      acorn: 8.19.0
       aria-query: 5.3.1
       axobject-query: 4.1.0
       clsx: 2.1.1
-      devalue: 5.6.3
+      devalue: 6.0.4
       esm-env: 1.2.2
-      esrap: 2.2.3
+      esrap: 2.4.2
       is-reference: 3.0.3
       locate-character: 3.0.0
       magic-string: 0.30.21
       zimmerframe: 1.1.4
+    transitivePeerDependencies:
+      - '@typescript-eslint/types'
 
   tar-fs@2.1.4:
     dependencies:
@@ -8313,7 +8330,7 @@ snapshots:
   terser@5.47.1:
     dependencies:
       '@jridgewell/source-map': 0.3.11
-      acorn: 8.16.0
+      acorn: 8.19.0
       commander: 2.20.3
       source-map-support: 0.5.21
 
@@ -8466,7 +8483,7 @@ snapshots:
   unplugin@2.3.11:
     dependencies:
       '@jridgewell/remapping': 2.3.5
-      acorn: 8.16.0
+      acorn: 8.19.0
       picomatch: 4.0.3
       webpack-virtual-modules: 0.6.2
 
