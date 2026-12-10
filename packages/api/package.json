@@ -10,7 +10,7 @@
     "start": "node dist/index.js"
   },
   "dependencies": {
-    "@hono/node-server": "^1.14.0",
+    "@hono/node-server": "^1.19.19",
     "@opentelemetry/api": "^1.9.1",
     "@opentelemetry/api-logs": "^0.222.0",
     "@opentelemetry/exporter-logs-otlp-proto": "^0.222.0",
@@ -30,7 +30,7 @@
     "drizzle-orm": "^0.45.4",
     "fflate": "^0.8.3",
     "firebase-admin": "^13.0.0",
-    "hono": "^4.7.0",
+    "hono": "^4.13.24",
     "sharp": "^0.34.5",
     "web-push": "^3.6.7"
   },
@@ -42,6 +42,6 @@
     "tsup": "^8.4.0",
     "tsx": "^4.19.0",
     "typescript": "^5.7.0",
-    "vitest": "^4.1.10"
+    "vitest": "^4.1.12"
   }
 }
