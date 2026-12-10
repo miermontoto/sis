@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import sharp from 'sharp';
+import sharp, { type OverlayOptions } from 'sharp';
 import { WORDMARK, wordmarkHeight, wordmarkSvg } from '@sis/shared';
 import { dbRead } from '../db/read-pool.js';
 import { getRangeStart } from '../db/queries/index.js';
@@ -134,7 +134,7 @@ export async function generateOgImage(token: string, user: User, range: TimeRang
     ${wordmarkSvg(WORDMARK, OG_IMAGE_WIDTH - pad - brandWidth, footerY - wordmarkHeight(WORDMARK, brandWidth), brandWidth, TEXT_COLOR, ACCENT_COLOR)}
   </svg>`;
 
-  const composites: sharp.OverlayOptions[] = [];
+  const composites: OverlayOptions[] = [];
 
   // avatar circular arriba a la izquierda
   const avatarBuf = await loadImage(user.imageUrl);
