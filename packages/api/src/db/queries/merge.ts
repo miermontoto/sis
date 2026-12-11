@@ -103,15 +103,22 @@ export function getMergeSuggestions(db: Db, type: EntityType, userId: number, pa
 
   // los CROSS JOIN fijan el orden candidatos → tracks → plays: con JOIN a secas el planner
   // arranca por listening_history filtrando sólo por user_id (8.6s en vez de 31ms).
-  // de los créditos de álbum entran sólo los corregidos, por índice: artistCreditedAlbums
-  // recorre el json de los 28k álbumes y pasaba el pool de 10ms a 180ms
+  // el crédito de álbum en cualquier posición (`artist_ids`) entra por su cuenta: una banda
+  // sonora acreditada sólo al estudio no lidera ningún tema, y sus singles lo acreditan
+  // detrás del intérprete ("JHAYCO, Grand Theft Auto VI"), así que con los temas de
+  // posición 0 el modal del álbum salía vacío. Se busca el id entre comillas en el json
+  // (elemento exacto: los ids no llevan comillas), un recorrido de los 29k álbumes de ~3ms,
+  // la mitad que json_each; artistCreditedAlbums entero pasaba el pool de 10ms a 180ms
   if (type === 'album') {
+    const albumCredited = sql.join(artistIds.map(id => sql`instr(a.artist_ids, ${JSON.stringify(id)}) > 0`), sql` OR `);
     return db.all(sql`
       WITH cand AS (
         SELECT t.album_id
         FROM ${trackArtistsWhere(userId, col => sql`${col('artist_id')} ${artistIn} AND ${col('position')} = 0`)} ta
         JOIN tracks t ON t.spotify_id = ta.track_id
         WHERE t.album_id IS NOT NULL
+        UNION
+        SELECT a.spotify_id FROM albums a WHERE ${albumCredited}
         UNION
         SELECT subject_id FROM credit_overrides
         WHERE user_id = ${userId} AND subject_type = 'album' AND artist_id ${artistIn}
