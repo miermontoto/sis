@@ -378,8 +378,10 @@
     justify-content: flex-start;
   }
 
+  /* entre el título y History, los dos mono: la cifra va en su misma voz */
   .session-sheet-header .session-count {
     flex: 1;
+    font-family: var(--font-mono);
   }
 
   .session-sheet-history {

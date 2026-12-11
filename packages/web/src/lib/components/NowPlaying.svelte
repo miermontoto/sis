@@ -475,10 +475,11 @@
     width: 100%;
   }
 
+  /* cifras: mono como las del resto de la app (y ya de ancho fijo, sin baile) */
   .np-time {
+    font-family: var(--font-mono);
     font-size: var(--fs-2xs);
     color: var(--text-muted);
-    font-variant-numeric: tabular-nums;
     flex-shrink: 0;
   }
 
@@ -716,8 +717,10 @@
     animation: none;
   }
 
+  /* la voz de las etiquetas (mono, mayúsculas), la misma que el aviso que ocupa su sitio */
   .np-next-label {
     flex-shrink: 0;
+    font-family: var(--font-mono);
     font-size: var(--fs-2xs);
     text-transform: uppercase;
     letter-spacing: var(--track);
