@@ -110,7 +110,7 @@ interface CompletedPlay {
 const completedPlays = new Map<number, CompletedPlay[]>();
 const COMPLETED_PLAY_TTL_MS = 10 * 60_000;
 
-function finishActiveTrack(userId: number, state: ActiveTrackState, nextProgressMs = 0) {
+function finishActiveTrack(userId: number, state: ActiveTrackState, nextProgressMs: number | null) {
   // última muestra + tiempo transcurrido, capado a la duración del track. si en la
   // última lectura estaba pausado no se extrapola (el reloj no avanzaba)
   const now = Date.now();
@@ -126,13 +126,15 @@ function finishActiveTrack(userId: number, state: ActiveTrackState, nextProgress
   }
 
   // Para suplir un replay ausente no basta con extrapolar: vimos avanzar el reloj
-  // desde el principio y el cambio llegó justo al final previsto, sin un skip.
+  // desde el principio y el cambio llegó justo al final previsto. Un 204 no
+  // prueba un reinicio: el dispositivo puede volver y terminar la misma escucha.
   const expectedEnd = state.lastSeenAt + state.durationMs - state.lastProgressMs;
   const margin = CURRENTLY_PLAYING_BUFFER_MS + REPLAY_TOLERANCE_MS;
   const naturalEnd = state.continuousStart !== null
     && state.lastSeenAt - state.firstSeenAt >= MIN_PLAY_MS
     && state.durationMs >= MIN_PLAY_MS
-    && now >= expectedEnd && now - expectedEnd <= margin && nextProgressMs <= margin;
+    && now >= expectedEnd && now - expectedEnd <= margin
+    && nextProgressMs !== null && nextProgressMs <= margin;
 
   if (!completedPlays.has(userId)) completedPlays.set(userId, []);
   const list = completedPlays.get(userId)!;
@@ -321,7 +323,7 @@ async function pollCurrentlyPlaying(userId: number, job?: JobContext): Promise<n
     if (!data || !data.item || data.currently_playing_type !== 'track') {
       const lastActive = userActiveTrack.get(userId);
       if (lastActive) {
-        finishActiveTrack(userId, lastActive);
+        finishActiveTrack(userId, lastActive, null);
         userActiveTrack.delete(userId);
       }
       const state = getPollingStateForUser(userId);
@@ -368,7 +370,7 @@ async function pollCurrentlyPlaying(userId: number, job?: JobContext): Promise<n
     const now = Date.now();
     const start = data.is_playing && data.progress_ms != null ? now - progressMs : null;
     if (trackChanged || loopDetected || !lastActive) {
-      if (lastActive) finishActiveTrack(userId, lastActive, progressMs);
+      if (lastActive) finishActiveTrack(userId, lastActive, data.progress_ms);
 
       if (trackChanged) {
         upsertTrack(data.item);

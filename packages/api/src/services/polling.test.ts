@@ -97,8 +97,20 @@ describe('repeticiones que Spotify omite de recently-played', () => {
     expect(history()).toEqual([play(FIRST_END), play(SECOND_END - 100)]);
   });
 
+  it('no duplica una escucha si el reproductor desaparece cerca del final y luego la reanuda', async () => {
+    const resumedEnd = SECOND_END + 117_000;
+    live = now => {
+      if (now < SECOND_END) return playing(now - RESTART);
+      if (now < SECOND_END + 90_000) return null;
+      return now < resumedEnd ? playing(DURATION - (resumedEnd - now)) : playing(0, track.id, false);
+    };
+    published.push(resumedEnd);
+    await until(resumedEnd + 120_000);
+    expect(history()).toEqual([play(FIRST_END), play(resumedEnd)]);
+  });
+
   it('el barrido conserva ambos finales aunque el primero llegase sin medición', async () => {
-    live = now => now < SECOND_END ? playing(now - RESTART) : null;
+    live = now => now < SECOND_END ? playing(now - RESTART) : playing(now - SECOND_END, 'next');
     await until(SECOND_END);
     db.run(sql`UPDATE listening_history SET duration_played_ms = NULL`);
     await until(SECOND_END + 120_000);
