@@ -224,7 +224,9 @@ export function planDuplicatePlays(db: Db): number[] {
 // inicio de la Extended (played_at − ms_played reproducidos) coincide (±15s) con el
 // played_at de la Basic. Usar la duración REALMENTE reproducida (no la del track) captura
 // también reproducciones parciales que el criterio antiguo (±duración del track) dejaba
-// fuera. Se recorre desde la Extended (b, con duración) y la Basic se busca por índice en
+// fuera. Dos filas de Spotify no son Basic/Extended: la primera puede haber llegado
+// sin medición y su final coincidir con el inicio de la repetición.
+// Se recorre desde la Extended (b, con duración) y la Basic se busca por índice en
 // la banda alrededor de su inicio (b.played_at − duración); el CROSS JOIN fija ese orden.
 // La condición exacta es la de siempre (3.7s → 1s sobre prod, mismas filas)
 export function planBasicExtendedDuplicates(db: Db): number[] {
@@ -238,6 +240,7 @@ export function planBasicExtendedDuplicates(db: Db): number[] {
       AND a.played_at <= ${playBandTo(sql`b.played_at`, startOffset(1))}
     WHERE a.duration_played_ms IS NULL
       AND b.duration_played_ms IS NOT NULL
+      AND (a.source IS NOT 'spotify' OR b.source IS NOT 'spotify')
       AND abs(
         strftime('%s', a.played_at)
         - (strftime('%s', b.played_at) - b.duration_played_ms / 1000.0)

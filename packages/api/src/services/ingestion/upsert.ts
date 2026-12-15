@@ -454,8 +454,8 @@ function findNearbyPlay(db: ReturnType<typeof getDb>, trackId: string, playedAt:
   `) as { id: number; duration_played_ms: number | null } | undefined;
 }
 
-// insertar reproducción de archivo local (llamado desde polling cuando el track cambia) o
-// un scrobble a mano ('manual'). las dos marcan el ARRANQUE del play (ver playWindow)
+// Inserción local sobre un tema conocido: archivos locales y scrobbles a mano
+// marcan el ARRANQUE, las repeticiones recuperadas de Spotify el FIN (ver playWindow).
 export function insertLocalPlay(trackId: string, playedAt: string, userId: number, durationMs?: number, source: 'spotify' | 'manual' = 'spotify'): boolean {
   const db = getDb();
 

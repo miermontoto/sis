@@ -16,6 +16,8 @@ import {
   CURRENTLY_PLAYING_IDLE_MS,
   CURRENTLY_PLAYING_TRIGGER_MS,
   HISTORY_FLUSH_DELAYS_MS,
+  HISTORY_FLUSH_GRACE_MS,
+  REPLAY_TOLERANCE_MS,
   RECENTLY_PLAYED_INTERVAL_MS,
   RECENTLY_PLAYED_LIMIT,
   METADATA_REFRESH_INTERVAL_MS,
@@ -82,7 +84,9 @@ const userTimers = new Map<number, UserTimers>();
 // estado del track activo por usuario (todos los tracks, no solo locales)
 interface ActiveTrackState {
   id: string;
-  startedAt: string;
+  firstSeenAt: number;
+  // inicio inferido del progreso; se pierde si el reloj deja de cuadrar (pausa, seek)
+  continuousStart: number | null;
   durationMs: number;
   lastProgressMs: number;
   // instante (epoch ms) de la lectura que fijó lastProgressMs y si en ella el track
@@ -95,31 +99,46 @@ interface ActiveTrackState {
 }
 const userActiveTrack = new Map<number, ActiveTrackState>();
 
-// progreso final estimado de un track que acaba de terminar: última muestra + tiempo
-// transcurrido desde que se tomó, capado a la duración del track. si en la última
-// lectura estaba pausado no se extrapola (el reloj no avanzaba)
-function finalProgressMs(state: ActiveTrackState): number {
-  const elapsed = state.isPlaying ? Math.max(0, Date.now() - state.lastSeenAt) : 0;
-  const estimated = state.lastProgressMs + elapsed;
-  return state.durationMs > 0 ? Math.min(estimated, state.durationMs) : estimated;
-}
-
 // buffer de reproducciones completadas detectadas por currently-playing,
 // pendientes de ser correlacionadas con recently-played
 interface CompletedPlay {
   trackId: string;
   progressMs: number;
   endedAt: number;
+  replayCandidate: boolean;
 }
 const completedPlays = new Map<number, CompletedPlay[]>();
 const COMPLETED_PLAY_TTL_MS = 10 * 60_000;
 
-function pushCompletedPlay(userId: number, play: CompletedPlay) {
+function finishActiveTrack(userId: number, state: ActiveTrackState, nextProgressMs = 0) {
+  // última muestra + tiempo transcurrido, capado a la duración del track. si en la
+  // última lectura estaba pausado no se extrapola (el reloj no avanzaba)
+  const now = Date.now();
+  const elapsed = state.isPlaying ? Math.max(0, now - state.lastSeenAt) : 0;
+  const estimated = state.lastProgressMs + elapsed;
+  const progressMs = state.durationMs > 0 ? Math.min(estimated, state.durationMs) : estimated;
+  if (state.isLocal) {
+    if (progressMs >= MIN_PLAY_MS) {
+      insertLocalPlay(state.id, new Date(state.firstSeenAt).toISOString(), userId, progressMs);
+      log.child(userId).info(`registrada reproducción local: ${state.id}`);
+    }
+    return;
+  }
+
+  // Para suplir un replay ausente no basta con extrapolar: vimos avanzar el reloj
+  // desde el principio y el cambio llegó justo al final previsto, sin un skip.
+  const expectedEnd = state.lastSeenAt + state.durationMs - state.lastProgressMs;
+  const margin = CURRENTLY_PLAYING_BUFFER_MS + REPLAY_TOLERANCE_MS;
+  const naturalEnd = state.continuousStart !== null
+    && state.lastSeenAt - state.firstSeenAt >= MIN_PLAY_MS
+    && state.durationMs >= MIN_PLAY_MS
+    && now >= expectedEnd && now - expectedEnd <= margin && nextProgressMs <= margin;
+
   if (!completedPlays.has(userId)) completedPlays.set(userId, []);
   const list = completedPlays.get(userId)!;
-  list.push(play);
+  list.push({ trackId: state.id, progressMs, endedAt: naturalEnd ? expectedEnd : now, replayCandidate: naturalEnd });
   // expirar entradas antiguas
-  const cutoff = Date.now() - COMPLETED_PLAY_TTL_MS;
+  const cutoff = now - COMPLETED_PLAY_TTL_MS;
   const firstValid = list.findIndex(p => p.endedAt >= cutoff);
   if (firstValid > 0) list.splice(0, firstValid);
   scheduleHistoryFlush(userId);
@@ -140,25 +159,57 @@ function scheduleHistoryFlush(userId: number, step = 0) {
     historyFlushTimers.delete(userId);
     const before = completedPlays.get(userId)?.length ?? 0;
     await pollRecentlyPlayed(userId, job);
-    const after = completedPlays.get(userId)?.length ?? 0;
-    // no se correlacionó nada: spotify aún no lo expone, reintentar más tarde.
-    // si se consumió algo, lo que quede son plays que spotify nunca registrará
-    // (demasiado cortos) y caducan solos por TTL
-    if (after > 0 && after === before) scheduleHistoryFlush(userId, step + 1);
+    if (historyFlushTimers.has(userId)) return; // otro final ya rearmó la escalera
+    const remaining = completedPlays.get(userId);
+    // aunque haya llegado otro play del lote, darle al final observado todos los reintentos
+    if (remaining?.length && (remaining.length === before || remaining.some(p => p.replayCandidate))) {
+      scheduleHistoryFlush(userId, step + 1);
+    }
   }, spotifyJob(userId)), HISTORY_FLUSH_DELAYS_MS[step]));
 }
 
-export function getCompletedPlayDuration(userId: number, trackId: string): number | null {
+function getCompletedPlayDuration(userId: number, trackId: string, playedAt: string): number | null {
   const list = completedPlays.get(userId);
   if (!list) return null;
-  // buscar la entrada más reciente para este track
-  for (let i = list.length - 1; i >= 0; i--) {
-    if (list[i].trackId === trackId) {
-      const play = list.splice(i, 1)[0];
-      return play.progressMs;
+  // Un play tardío no debe llevarse la medición de la siguiente vuelta. Un skip se
+  // detecta hasta un poll después del final real; en sentido contrario sólo hay deriva.
+  const end = Date.parse(playedAt);
+  let closest = -1;
+  let distance = CURRENTLY_PLAYING_MAX_MS + REPLAY_TOLERANCE_MS;
+  list.forEach((play, i) => {
+    const delta = play.endedAt - end;
+    if (play.trackId === trackId && delta >= -REPLAY_TOLERANCE_MS && Math.abs(delta) <= distance) {
+      closest = i;
+      distance = Math.abs(delta);
+    }
+  });
+  return closest < 0 ? null : list.splice(closest, 1)[0].progressMs;
+}
+
+// Spotify a veces omite la segunda vuelta tras pulsar «anterior». Sólo la
+// reconstruimos si el historial confirma el primer final justo antes del reinicio.
+function recoverReplays(userId: number) {
+  const list = completedPlays.get(userId);
+  if (!list?.length) return;
+  const now = Date.now();
+  for (const play of list) {
+    const age = now - play.endedAt;
+    if (!play.replayCandidate || age < HISTORY_FLUSH_GRACE_MS) continue;
+    play.replayCandidate = false;
+    if (age > COMPLETED_PLAY_TTL_MS) continue;
+    const playedAt = new Date(play.endedAt).toISOString();
+    const previous = getDb().get(sql`
+      SELECT track_id, played_at, source FROM listening_history
+      WHERE user_id = ${userId} AND played_at <= ${playedAt}
+      ORDER BY played_at DESC LIMIT 1
+    `) as { track_id: string; played_at: string; source: string | null } | undefined;
+    if (previous?.source !== 'spotify' || previous.track_id !== play.trackId) continue;
+    const gap = play.endedAt - play.progressMs - Date.parse(previous.played_at);
+    if (gap < -REPLAY_TOLERANCE_MS || gap >= MIN_PLAY_MS) continue;
+    if (insertLocalPlay(play.trackId, playedAt, userId, play.progressMs)) {
+      log.child(userId).info(`recuperada repetición ausente de recently-played: ${play.trackId}`);
     }
   }
-  return null;
 }
 
 // timers compartidos (catálogo global)
@@ -270,13 +321,7 @@ async function pollCurrentlyPlaying(userId: number, job?: JobContext): Promise<n
     if (!data || !data.item || data.currently_playing_type !== 'track') {
       const lastActive = userActiveTrack.get(userId);
       if (lastActive) {
-        const finalMs = finalProgressMs(lastActive);
-        if (lastActive.isLocal && finalMs >= MIN_PLAY_MS) {
-          insertLocalPlay(lastActive.id, lastActive.startedAt, userId, finalMs);
-          log.child(userId).info(`registrada reproducción local: ${lastActive.id}`);
-        } else if (!lastActive.isLocal) {
-          pushCompletedPlay(userId, { trackId: lastActive.id, progressMs: finalMs, endedAt: Date.now() });
-        }
+        finishActiveTrack(userId, lastActive);
         userActiveTrack.delete(userId);
       }
       const state = getPollingStateForUser(userId);
@@ -320,16 +365,10 @@ async function pollCurrentlyPlaying(userId: number, job?: JobContext): Promise<n
       && lastActive.id === data.item.id
       && progressMs < lastActive.lastProgressMs;
 
-    if (trackChanged || loopDetected) {
-      if (lastActive) {
-        const finalMs = finalProgressMs(lastActive);
-        if (lastActive.isLocal && finalMs >= MIN_PLAY_MS) {
-          insertLocalPlay(lastActive.id, lastActive.startedAt, userId, finalMs);
-          log.child(userId).info(`registrada reproducción local: ${lastActive.id}`);
-        } else if (!lastActive.isLocal) {
-          pushCompletedPlay(userId, { trackId: lastActive.id, progressMs: finalMs, endedAt: Date.now() });
-        }
-      }
+    const now = Date.now();
+    const start = data.is_playing && data.progress_ms != null ? now - progressMs : null;
+    if (trackChanged || loopDetected || !lastActive) {
+      if (lastActive) finishActiveTrack(userId, lastActive, progressMs);
 
       if (trackChanged) {
         upsertTrack(data.item);
@@ -337,10 +376,17 @@ async function pollCurrentlyPlaying(userId: number, job?: JobContext): Promise<n
         log.child(userId).info(`reproduciendo: ${data.item.artists[0]?.name} - ${data.item.name} (siguiente poll en ${Math.round(nextDelay / 1000)}s)`);
       }
 
-      userActiveTrack.set(userId, { id: data.item.id, startedAt: new Date().toISOString(), durationMs: data.item.duration_ms, lastProgressMs: progressMs, lastSeenAt: Date.now(), isPlaying: data.is_playing, isLocal: !!data.item.is_local });
-    } else if (lastActive) {
+      userActiveTrack.set(userId, {
+        id: data.item.id, firstSeenAt: now, durationMs: data.item.duration_ms,
+        continuousStart: progressMs <= CURRENTLY_PLAYING_MAX_MS + REPLAY_TOLERANCE_MS ? start : null,
+        lastProgressMs: progressMs, lastSeenAt: now, isPlaying: data.is_playing, isLocal: !!data.item.is_local,
+      });
+    } else {
+      if (start === null || (lastActive.continuousStart !== null && Math.abs(start - lastActive.continuousStart) > REPLAY_TOLERANCE_MS)) {
+        lastActive.continuousStart = null;
+      }
       lastActive.lastProgressMs = progressMs;
-      lastActive.lastSeenAt = Date.now();
+      lastActive.lastSeenAt = now;
       lastActive.isPlaying = data.is_playing;
     }
 
@@ -429,7 +475,7 @@ async function pollRecentlyPlayed(userId: number, job?: JobContext) {
       { userId, params },
     );
 
-    if (!data?.items?.length) return;
+    if (!data?.items) return;
 
     let inserted = 0;
     let discarded = 0;
@@ -443,7 +489,7 @@ async function pollRecentlyPlayed(userId: number, job?: JobContext) {
       // una escucha parcial contaba como completa. La llamada es idempotente, de modo
       // que la de upsertTrack más abajo no deshace nada
       resolveDuplicateTrackId(item.track);
-      const estimatedMs = getCompletedPlayDuration(userId, item.track.id);
+      const estimatedMs = getCompletedPlayDuration(userId, item.track.id, item.played_at);
       // solo se descarta con medición propia: sin correlacionar no sabemos cuánto
       // sonó y vale la regla de spotify (recently-played ya filtra por debajo de 30s)
       if (estimatedMs !== null && estimatedMs < MIN_PLAY_MS) {
@@ -453,8 +499,10 @@ async function pollRecentlyPlayed(userId: number, job?: JobContext) {
       if (insertPlay(item, userId, estimatedMs ?? undefined)) inserted++;
     }
 
-    // actualizar cursor para la siguiente poll
-    if (data.cursors?.after) {
+    recoverReplays(userId);
+
+    // sólo avanza por filas de Spotify, nunca por una repetición inferida
+    if (data.items.length && data.cursors?.after) {
       updatePollingStateForUser(userId, {
         lastRecentlyPlayedCursor: data.cursors.after,
         lastPollAt: new Date().toISOString(),
@@ -473,7 +521,7 @@ async function pollRecentlyPlayed(userId: number, job?: JobContext) {
   }
 }
 
-function startPollingForUser(userId: number) {
+export function startPollingForUser(userId: number) {
   if (userTimers.has(userId)) return; // ya activo
 
   const tokens = getStoredTokens(userId);
@@ -513,6 +561,7 @@ function stopPollingForUser(userId: number) {
   historyFlushTimers.delete(userId);
   userTimers.delete(userId);
   userActiveTrack.delete(userId);
+  completedPlays.delete(userId);
   pollGeneration.delete(userId);
 }
 
