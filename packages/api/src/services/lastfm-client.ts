@@ -3,7 +3,8 @@
 // credenciales (LASTFM_API_KEY/SECRET) el cliente informa como no configurado
 // y los flujos que dependen de él hacen no-op — mismo patrón que push.
 import { createHash } from 'crypto';
-import { LASTFM_API_BASE, LASTFM_PAGE_LIMIT, LASTFM_REQUEST_SPACING_MS } from '../constants.js';
+import { LASTFM_API_BASE, LASTFM_MAX_RETRY_WAIT_MS, LASTFM_PAGE_LIMIT, LASTFM_READ_ATTEMPTS, LASTFM_REQUEST_SPACING_MS, LASTFM_RETRY_BACKOFF_MS } from '../constants.js';
+import { isTransientStatus, retryWaitMs } from './http-retry.js';
 
 export function isLastfmConfigured(): boolean {
   return !!(process.env.LASTFM_API_KEY && process.env.LASTFM_API_SECRET);
@@ -28,9 +29,12 @@ function sign(params: Record<string, string>): string {
   return createHash('md5').update(base, 'utf8').digest('hex');
 }
 
-async function lastfmRequest<T>(method: string, params: Record<string, string> = {}, opts: { signed?: boolean } = {}): Promise<T> {
+// errores de la api que pueden cambiar en el siguiente intento: fallo del backend (8),
+// servicio caído (11, 16) y límite de peticiones (29)
+const TRANSIENT_API_ERRORS = new Set([8, 11, 16, 29]);
+
+async function lastfmRequest<T>(method: string, params: Record<string, string> = {}, opts: { signed?: boolean; attempts?: number } = {}): Promise<T> {
   if (!isLastfmConfigured()) throw new Error('last.fm no configurado (LASTFM_API_KEY/LASTFM_API_SECRET)');
-  await throttle();
 
   const all: Record<string, string> = { method, api_key: process.env.LASTFM_API_KEY!, ...params };
   if (opts.signed) all.api_sig = sign(all);
@@ -39,13 +43,29 @@ async function lastfmRequest<T>(method: string, params: Record<string, string> =
   const url = new URL(LASTFM_API_BASE);
   Object.entries(all).forEach(([k, v]) => url.searchParams.set(k, v));
 
-  const res = await fetch(url.toString());
-  // last.fm devuelve los errores como json { error, message } con varios status
-  const data = await res.json().catch(() => null) as (T & { error?: number; message?: string }) | null;
-  if (!data) throw new Error(`last.fm ${method}: respuesta no-JSON (http ${res.status})`);
-  if (data.error) throw new Error(`last.fm ${method} error ${data.error}: ${data.message}`);
-  if (!res.ok) throw new Error(`last.fm ${method}: http ${res.status}`);
-  return data;
+  const attempts = opts.attempts ?? 1;
+  for (let attempt = 1; ; attempt++) {
+    const last = attempt >= attempts;
+    await throttle();
+    const res = await fetch(url.toString()).catch((err) => {
+      if (last) throw err;
+      return null;
+    });
+    // last.fm devuelve los errores como json { error, message } con varios status
+    const data = await res?.json().catch(() => null) as (T & { error?: number; message?: string }) | null | undefined;
+    if (res?.ok && data && !data.error) return data;
+
+    const transient = !res || !data || isTransientStatus(res.status) || TRANSIENT_API_ERRORS.has(data.error ?? 0);
+    if (transient && !last) {
+      const backoff = LASTFM_RETRY_BACKOFF_MS * attempt;
+      const wait = res ? retryWaitMs(res, backoff, LASTFM_MAX_RETRY_WAIT_MS) : backoff;
+      await new Promise(r => setTimeout(r, wait));
+      continue;
+    }
+    if (!data) throw new Error(`last.fm ${method}: respuesta no-JSON (http ${res?.status})`);
+    if (data.error) throw new Error(`last.fm ${method} error ${data.error}: ${data.message}`);
+    throw new Error(`last.fm ${method}: http ${res?.status}`);
+  }
 }
 
 export interface LastfmSession {
@@ -134,7 +154,7 @@ export async function getRecentTracks(username: string, opts: { from?: number; t
       track?: LastfmRecentTrack | LastfmRecentTrack[];
       '@attr'?: { page: string; totalPages: string; total: string };
     };
-  }>('user.getRecentTracks', params);
+  }>('user.getRecentTracks', params, { attempts: LASTFM_READ_ATTEMPTS });
 
   // con un solo resultado last.fm devuelve el objeto suelto en vez de array
   const raw = data.recenttracks?.track ?? [];

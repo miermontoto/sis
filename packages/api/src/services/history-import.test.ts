@@ -1,0 +1,51 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import Database from 'better-sqlite3';
+import { drizzle, type BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
+import { sql } from 'drizzle-orm';
+import * as schema from '../db/schema.js';
+import { applyLegacyDdl } from '../db/legacy-ddl.js';
+import { importHistory } from './history-import.js';
+
+vi.hoisted(() => {
+  process.env.DATABASE_PATH = `${process.env.TMPDIR ?? '/tmp'}/sis-history-import-test/sis.db`;
+  process.env.LOG_LEVEL = 'silent';
+});
+
+let db: BetterSQLite3Database<typeof schema>;
+vi.mock('../db/connection.js', () => ({ getDb: () => db }));
+
+const USER = 1;
+const PLAYED_AT = '2026-01-01T12:00:00.000Z';
+// por encima de INDEX_BUILD_THRESHOLD el dedup va por el índice en memoria
+const MASSIVE = 250;
+const DAY_S = 86_400;
+
+const scrobble = (name: string, artist: string, uts: number) =>
+  ({ name, artist: { '#text': artist }, album: { '#text': '' }, date: { uts: String(uts) } });
+
+beforeEach(() => {
+  const sqlite = new Database(':memory:');
+  applyLegacyDdl(sqlite);
+  db = drizzle(sqlite, { schema });
+  db.run(sql`INSERT INTO users (id, spotify_id) VALUES (${USER}, 'listener')`);
+  db.run(sql`INSERT INTO artists (spotify_id, name, updated_at) VALUES ('artist1', 'ÁLVARO DÍAZ', ${PLAYED_AT})`);
+  db.run(sql`INSERT INTO tracks (spotify_id, name, duration_ms, updated_at) VALUES ('track1', 'CUIDAO POR AHÍ', 180000, ${PLAYED_AT})`);
+  db.run(sql`INSERT INTO track_artists (track_id, artist_id, position) VALUES ('track1', 'artist1', 0)`);
+  db.run(sql`INSERT INTO listening_history (track_id, played_at, user_id, source) VALUES ('track1', ${PLAYED_AT}, ${USER}, 'spotify')`);
+});
+
+describe('importHistory con mayúsculas acentuadas', () => {
+  it('un import masivo reconoce el play y el artista que ya estaban', () => {
+    const uts = Date.parse(PLAYED_AT) / 1000;
+    const filler = Array.from({ length: MASSIVE }, (_, i) => scrobble(`Song ${i}`, 'Artist', uts - (i + 2) * DAY_S));
+    const result = importHistory([
+      scrobble('CUIDAO POR AHÍ', 'ÁLVARO DÍAZ', uts - 180),
+      scrobble('CUIDAO POR AHÍ', 'ÁLVARO DÍAZ', uts - DAY_S),
+      ...filler,
+    ], USER, 'lastfm');
+
+    expect(result).toMatchObject({ duplicates: 1, imported: MASSIVE + 1 });
+    expect(db.all(sql`SELECT DISTINCT track_id FROM listening_history WHERE track_id NOT IN (SELECT track_id FROM track_artists WHERE artist_id != 'artist1')`)).toEqual([{ track_id: 'track1' }]);
+    expect(db.all(sql`SELECT spotify_id FROM artists WHERE name LIKE '%LVARO%'`)).toEqual([{ spotify_id: 'artist1' }]);
+  });
+});

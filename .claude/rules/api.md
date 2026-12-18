@@ -187,6 +187,8 @@ Desde el 2026-12-01 last.fm exige que el **dueño de la api key** tenga Pro para
 
 `getRecentTracks` pagina de nuevo a viejo y el cursor salta al máximo de lo importado, así que con más de `LASTFM_SYNC_MAX_PAGES` páginas se traen las **más antiguas** y el resto en los siguientes ticks; al revés, lo de detrás del tope se perdía. El cursor sólo avanza: un scrobble que llega a last.fm tarde con fecha anterior al cursor sólo entra con el backfill.
 
+El backfill pide miles de páginas: `getRecentTracks` reintenta lo transitorio (`LASTFM_READ_ATTEMPTS`; red, 5xx, 429 y los errores 8/11/16/29), y el resto de métodos no, que en una caída cada tema pendiente sumaría sus esperas. El `LOWER` de sqlite es sólo ascii y el `toLowerCase` de js no: comparar uno con otro hacía que "CUIDAO POR AHÍ" no casase consigo mismo (2040 duplicados en un backfill simulado sobre prod). Los dos lados de una comparación se bajan en el mismo sitio.
+
 ## History import
 
 `POST /api/import` — multipart/form-data with `.json` files from Spotify data export.

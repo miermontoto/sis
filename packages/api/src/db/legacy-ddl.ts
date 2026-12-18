@@ -155,6 +155,11 @@ export function applyLegacyDdl(sqlite: Database.Database): void {
   // entero volvería al scan
   try { sqlite.exec('CREATE INDEX IF NOT EXISTS idx_albums_lower_name ON albums(lower(name))'); } catch {}
   try { sqlite.exec('CREATE INDEX IF NOT EXISTS idx_albums_lower_original_name ON albums(lower(original_name))'); } catch {}
+  // lo mismo para la escalera de nombres de history-import: sin ellos cada título barría el
+  // catálogo (45ms) y un backfill de 365k scrobbles paraba el main thread ~20min (ahora ~8s)
+  try { sqlite.exec('CREATE INDEX IF NOT EXISTS idx_tracks_lower_name ON tracks(lower(name))'); } catch {}
+  try { sqlite.exec('CREATE INDEX IF NOT EXISTS idx_tracks_lower_original_name ON tracks(lower(original_name))'); } catch {}
+  try { sqlite.exec('CREATE INDEX IF NOT EXISTS idx_artists_lower_name ON artists(lower(name))'); } catch {}
 
   // multi-user: unique en user_id para auth_tokens y polling_state
   try { sqlite.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_auth_tokens_user_id ON auth_tokens(user_id)'); } catch {}

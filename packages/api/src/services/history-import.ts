@@ -17,9 +17,11 @@ function resolveArtistId(name: string): string {
   if (artistIdCache.has(key)) return artistIdCache.get(key)!;
 
   const db = getDb();
-  // preferir IDs reales de spotify sobre sintéticos (import:/local:)
+  // preferir IDs reales de spotify sobre sintéticos (import:/local:). el nombre lo baja
+  // sqlite en los dos lados: su LOWER es sólo ascii, y contra el toLowerCase de js un
+  // "ÁLVARO" no casaba consigo mismo y acuñaba otro artista
   const existing = db.get(
-    sql`SELECT spotify_id FROM artists WHERE LOWER(name) = ${key}
+    sql`SELECT spotify_id FROM artists WHERE LOWER(name) = LOWER(${name})
         ORDER BY CASE
           WHEN spotify_id LIKE 'local:%' THEN 2
           WHEN spotify_id LIKE 'import:%' THEN 1
@@ -117,7 +119,7 @@ function resolveTrackId(artistName: string, trackName: string, ids?: ExternalTra
         JOIN track_artists ta ON ta.track_id = t.spotify_id AND ta.position = 0
         JOIN artists a ON a.spotify_id = ta.artist_id
         WHERE ${sourceNameIs('t', trackName)}
-          AND LOWER(a.name) = ${artistName.toLowerCase()}
+          AND LOWER(a.name) = LOWER(${artistName})
         ORDER BY CASE
           WHEN t.spotify_id LIKE 'local:%' THEN 2
           WHEN t.spotify_id LIKE 'import:%' THEN 1
@@ -364,7 +366,7 @@ function normalizeEntries(data: unknown[]): NormalizedEntry[] {
 function buildPlayIndex(userId: number): Map<string, number[]> {
   const db = getDb();
   const rows = db.all(sql`
-    SELECT LOWER(COALESCE(t.original_name, t.name)) as name, strftime('%s', lh.played_at) as ts
+    SELECT COALESCE(t.original_name, t.name) as name, strftime('%s', lh.played_at) as ts
     FROM listening_history lh
     JOIN tracks t ON t.spotify_id = lh.track_id
     WHERE lh.user_id = ${userId}
@@ -372,10 +374,12 @@ function buildPlayIndex(userId: number): Map<string, number[]> {
 
   const index = new Map<string, number[]>();
   for (const row of rows) {
-    const arr = index.get(row.name);
+    // en js, como hasPlayInRange: el LOWER de sqlite deja "MÁS" en "mÁs" y el play entraba otra vez
+    const key = row.name.toLowerCase();
+    const arr = index.get(key);
     const ts = parseInt(row.ts);
     if (arr) arr.push(ts);
-    else index.set(row.name, [ts]);
+    else index.set(key, [ts]);
   }
   for (const arr of index.values()) arr.sort((a, b) => a - b);
   log.info(`índice de dedup: ${rows.length} plays, ${index.size} tracks`);

@@ -1,5 +1,5 @@
 // versión snapshot (formato minecraft: YYwWWx)
-export const VERSION = '26w51c';
+export const VERSION = '26w51d';
 
 // scheme del deep link de la app android (oauth móvil): debe coincidir con el
 // intent-filter de AndroidManifest.xml y con el listener del cliente web
@@ -123,6 +123,12 @@ export const LASTFM_PAGE_LIMIT = 200;
 
 // espaciado mínimo entre requests (~4 req/s, bajo el límite de last.fm)
 export const LASTFM_REQUEST_SPACING_MS = 260;
+
+// reintentos al leer scrobbles: el backfill son miles de páginas y una sola que falle lo
+// tiraba entero. la espera crece con cada intento
+export const LASTFM_READ_ATTEMPTS = 4;
+export const LASTFM_RETRY_BACKOFF_MS = 2_000;
+export const LASTFM_MAX_RETRY_WAIT_MS = 30_000;
 
 // tope de páginas por tick del sync incremental (el backfill no lo usa). un hueco mayor
 // entra en varios ticks, de lo más antiguo a lo más nuevo
