@@ -63,6 +63,17 @@ describe('findNewScrobbles', () => {
     expect(fresh([scrobble(200, 'next')], [ended(0)])).toEqual([0]);
   });
 
+  it('menos de medio tema no es una escucha, si se sabe cuánto dura', () => {
+    // sin medir, para que no lo descarte antes la regla del play que cubre ese rato
+    const until = T0 + 86_400, after = started(260, 'after');
+    expect([...findNewScrobbles([scrobble(200, 'next')], [ended(0), after], until)]).toEqual([]);
+    expect([...findNewScrobbles([scrobble(200, 'next', null)], [ended(0), after], until)]).toEqual([0]);
+    expect([...findNewScrobbles([scrobble(200, 'next')], [ended(0), ended(320, 'after')], until)]).toEqual([0]);
+    // arranque deducido de un play sin medir, o desmentido por su propio scrobble: no prueban nada
+    expect([...findNewScrobbles([scrobble(200, 'next')], [ended(0), { ...ended(260, 'after'), measured: false }], until)]).toEqual([0]);
+    expect([...findNewScrobbles([scrobble(200, 'next'), scrobble(370, 'after')], [ended(0), ended(290, 'after')], until)]).toEqual([0]);
+  });
+
   it('el último tema antes de un silencio cuenta si spotify no estaba registrando', () => {
     const until = T0 + 86_400;
     expect([...findNewScrobbles([scrobble(0)], [], until)]).toEqual([0]);

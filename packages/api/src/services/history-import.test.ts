@@ -4,7 +4,7 @@ import { drizzle, type BetterSQLite3Database } from 'drizzle-orm/better-sqlite3'
 import { sql } from 'drizzle-orm';
 import * as schema from '../db/schema.js';
 import { applyLegacyDdl } from '../db/legacy-ddl.js';
-import { planDuplicatePlays } from '../db/queries/sweeps.js';
+import { planCrossTrackDuplicates, planDuplicatePlays } from '../db/queries/sweeps.js';
 import { importHistory } from './history-import.js';
 import { insertPlay } from './ingestion/upsert.js';
 import type { SpotifyPlayHistoryItem } from '../types/spotify.js';
@@ -88,5 +88,27 @@ describe('un tema en bucle', () => {
     } as unknown as SpotifyPlayHistoryItem;
     expect(insertPlay(item, USER)).toBe(true);
     expect(times().map(t => t.source)).toEqual(['lastfm', 'spotify']);
+  });
+});
+
+describe('otra versión del mismo tema (cleanCrossTrackDuplicates)', () => {
+  const play = (track: string, at: string, source: string, ms: number | null) =>
+    db.run(sql`INSERT INTO listening_history (track_id, played_at, user_id, source, duration_played_ms) VALUES (${track}, ${at}, ${USER}, ${source}, ${ms})`);
+
+  beforeEach(() => {
+    db.run(sql`DELETE FROM listening_history`);
+    db.run(sql`INSERT INTO tracks (spotify_id, name, duration_ms, updated_at) VALUES ('import:og', 'CUIDAO POR AHÍ (OG)', 180000, ${PLAYED_AT})`);
+    db.run(sql`INSERT INTO track_artists (track_id, artist_id, position) VALUES ('import:og', 'artist1', 0)`);
+    play('track1', PLAYED_AT, 'spotify', 180_000);
+  });
+
+  it('la que arranca al acabar la otra es una escucha más', () => {
+    play('import:og', '2026-01-01T12:00:01.000Z', 'lastfm', null);
+    expect(planCrossTrackDuplicates(db)).toEqual([]);
+  });
+
+  it('la que arranca a la vez que la otra es la misma', () => {
+    play('import:og', '2026-01-01T11:57:00.000Z', 'lastfm', null);
+    expect(planCrossTrackDuplicates(db)).toHaveLength(1);
   });
 });

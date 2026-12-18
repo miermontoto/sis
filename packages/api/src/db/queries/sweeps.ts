@@ -231,13 +231,24 @@ interface DuplicatePair {
   bTs: number; bSource: string | null; bMs: number | null;
 }
 
-// sin duración no hay ventana que comparar: se queda en duplicado, como siempre
-function isLoopSeam({ trackId, trackMs, ...p }: DuplicatePair): boolean {
-  const aStarts = marksStart(trackId, p.aSource), bStarts = marksStart(trackId, p.bSource);
-  if (aStarts === bStarts) return false;
-  const [startTs, endTs, endMs] = aStarts ? [p.aTs, p.bTs, p.bMs] : [p.bTs, p.aTs, p.aMs];
-  return Math.abs(startTs - (endTs - Math.max(endMs ?? trackMs ?? 0, 0) / 1000)) > DEDUP_WINDOW_S;
+interface PlayMark { trackId: string; source: string | null; ts: number; durationS: number }
+
+// dos marcas pegadas, una de fin y otra de arranque: la segunda escucha empezó al acabar la
+// primera. sin duración no hay ventana que comparar: se queda en duplicado, como siempre
+function isSeam(a: PlayMark, b: PlayMark): boolean {
+  const aStarts = marksStart(a.trackId, a.source);
+  if (aStarts === marksStart(b.trackId, b.source)) return false;
+  const [starting, ending] = aStarts ? [a, b] : [b, a];
+  return Math.abs(starting.ts - (ending.ts - ending.durationS)) > DEDUP_WINDOW_S;
 }
+
+const isLoopSeam = ({ trackId, trackMs, ...p }: DuplicatePair): boolean => {
+  const durationS = (ms: number | null) => Math.max(ms ?? trackMs ?? 0, 0) / 1000;
+  return isSeam(
+    { trackId, source: p.aSource, ts: p.aTs, durationS: durationS(p.aMs) },
+    { trackId, source: p.bSource, ts: p.bTs, durationS: durationS(p.bMs) },
+  );
+};
 
 // duplicados Basic/Extended: el mismo play aparece como entrada Basic (sin duración,
 // timestamp = inicio) y Extended (con duración, timestamp = fin). Se detectan porque el
@@ -306,8 +317,9 @@ export function playWindow(ts: number, durationS: number, source: string | null)
 // por dos vías independientes, y basta con una:
 //
 //   1. MISMO INSTANTE. Dos filas del mismo tema a menos de 2s no pueden ser escuchas
-//      distintas: no se arrancan dos reproducciones a la vez. No depende de ninguna
-//      interpretación de la marca de tiempo, así que es la prueba más fuerte que hay.
+//      distintas: no se arrancan dos reproducciones a la vez. Es la prueba más fuerte que
+//      hay, pero sólo entre marcas de la misma semántica: el fin de una versión y el
+//      arranque de la otra son dos escuchas seguidas (isSeam).
 //   2. SOLAPE. La fila sin medición, si fuese real, ocuparía su ventana; si ésta pisa
 //      PLAY_OVERLAP_PROOF_S segundos la de un play MEDIDO, las dos no pudieron sonar a la vez.
 //
@@ -354,7 +366,12 @@ export function planCrossTrackDuplicates(db: Db): number[] {
         if (b.track_id !== a.track_id) {
           const bm = trackMeta.get(b.track_id);
           if (bm && bm.artist === am.artist && bm.base === am.base) {
-            if (Math.abs(b.ts - a.ts) <= 2) twinInstant = true;
+            if (Math.abs(b.ts - a.ts) <= 2) {
+              twinInstant ||= !isSeam(
+                { trackId: a.track_id, source: a.source, ts: a.ts, durationS: am.durMs / 1000 },
+                { trackId: b.track_id, source: b.source, ts: b.ts, durationS: b.duration_played_ms / 1000 },
+              );
+            }
             // la fila Basic justo una duración del gemelo por delante
             else if (b.ts > a.ts && Math.abs((b.ts - a.ts) - b.duration_played_ms / 1000) <= 3) twinOffset = true;
           }

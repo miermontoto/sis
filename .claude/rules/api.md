@@ -194,7 +194,7 @@ Los scrobbles no pasan por la ventana de ±300s del import: se emparejan **uno a
 
 **Last.fm trae fantasmas.** Spotify le manda el tema que arranca justo al parar la música: medido sobre 317k scrobbles, tras un play entero lo siguiente empieza a su hora el 90% de las veces, y tras un scrobble de un tema de spotify que sis no tenía, el 5% (más del 80% acaba en silencio). Por eso que a sis le falte un scrobble **no prueba** que falte una escucha. `observedUntil` los descarta: silencio detrás, y spotify registrando en esa hora (tema de spotify) o arranque pegado al fin de otro (archivo local). `listenbrainz` no se juzga: el cliente empuja antes de saber qué suena después.
 
-Dos marcas del mismo tema a <30s de **semántica opuesta** son la costura de un bucle (fin de una, arranque de la siguiente), no un duplicado: `planDuplicatePlays` (`isLoopSeam`) y `insertPlay` lo distinguen. Sin ello el barrido nocturno borraba las repeticiones. Un cambio aquí se prueba contra una copia de prod **y pasando después los barridos**.
+Dos marcas del mismo tema a <30s de **semántica opuesta** son la costura de un bucle (fin de una, arranque de la siguiente), no un duplicado: `planDuplicatePlays` (`isLoopSeam`) y `insertPlay` lo distinguen. Sin ello el barrido nocturno borraba las repeticiones. `planCrossTrackDuplicates` aplica lo mismo entre versiones (`isSeam`): "mismo instante" sólo prueba algo entre marcas de la misma semántica. Ese barrido borraba de paso fantasmas, así que el emparejado exige además medio tema por delante (`isCutShort`, la regla de last.fm). Un cambio aquí se prueba contra una copia de prod **y pasando después los barridos**.
 
 ## History import
 

@@ -41,6 +41,9 @@ const DEFAULT_DURATION_S = 180;
 const MAX_PLAY_S = 30 * 60;
 // sin nada más sonando en este múltiplo de su duración, tras el scrobble hubo silencio
 const SILENCE_RATIO = 2;
+// last.fm cuenta una escucha a partir de medio tema, o de 4 minutos
+const HEARD_RATIO = 0.5;
+const HEARD_CAP_S = 4 * 60;
 // radio en el que otro play de spotify prueba que spotify estaba registrando
 const SPOTIFY_ACTIVE_S = 60 * 60;
 
@@ -148,12 +151,24 @@ export function findNewScrobbles(scrobbles: ScrobbleEvent[], plays: KnownPlay[],
     return hasWithin(spotifyEnds, s.ts, isSyntheticId(s.trackId) ? SAME_START_S : SPOTIFY_ACTIVE_S);
   };
 
+  // antes de medio tema ya sonaba otra cosa: no llegó a ser una escucha. sólo con la
+  // duración conocida, que la de por defecto descartaría los temas cortos, y sólo contra
+  // arranques registrados: el de un play sin medir se deduce del tema entero, y si se cortó
+  // cae antes de tiempo. el de uno que ya responde por un scrobble es el del scrobble
+  const clocked = byStart.filter(p => p.measured || (!p.marksEnd && !p.ambiguous));
+  const isCutShort = (s: ScrobbleEvent, gap: number) => {
+    if (observedUntil === null || s.durationS === null) return false;
+    const needed = Math.min(HEARD_RATIO * s.durationS, HEARD_CAP_S);
+    return gap < needed || startingWithin(clocked, s.ts + SAME_START_S + 1, s.ts + needed - 1)
+      .some(p => (claimed.get(p)?.ts ?? p.start) < s.ts + needed);
+  };
+
   const position = new Map(order.map((i, at) => [i, at]));
   return new Set(unpaired.filter(i => {
     const s = scrobbles[i], at = position.get(i)!;
     const next = scrobbles[order[at + 1]], previous = scrobbles[order[at - 1]];
     const gap = next ? next.ts - s.ts : Infinity;
-    if (gap < SKIPPED_S || isPhantom(s, gap)) return false;
+    if (gap < SKIPPED_S || isCutShort(s, gap) || isPhantom(s, gap)) return false;
 
     const double = Math.min(DOUBLE_SCROBBLE_S, duration(s) / 2);
     if (previous?.title === s.title && s.ts - previous.ts < double) return false;
