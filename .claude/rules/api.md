@@ -189,6 +189,13 @@ Desde el 2026-12-01 last.fm exige que el **dueño de la api key** tenga Pro para
 
 El backfill pide miles de páginas: `getRecentTracks` reintenta lo transitorio (`LASTFM_READ_ATTEMPTS`; red, 5xx, 429 y los errores 8/11/16/29), y el resto de métodos no, que en una caída cada tema pendiente sumaría sus esperas. El `LOWER` de sqlite es sólo ascii y el `toLowerCase` de js no: comparar uno con otro hacía que "CUIDAO POR AHÍ" no casase consigo mismo (2040 duplicados en un backfill simulado sobre prod). Los dos lados de una comparación se bajan en el mismo sitio.
 
+### Qué scrobble es una escucha nueva (`ingestion/scrobble-match.ts`)
+Los scrobbles no pasan por la ventana de ±300s del import: se emparejan **uno a uno** con los plays por cuándo arrancó cada uno (primero los que arrancan a la vez, después los que una pausa retrasó). Con "hay algo parecido cerca" un bucle contaba una vez. El que arranca en el segundo en que acaba otro tema choca con el UNIQUE de `played_at` y se aparta de ms en ms. Que arranquen a la vez con otro título es la misma escucha renombrada, no otra.
+
+**Last.fm trae fantasmas.** Spotify le manda el tema que arranca justo al parar la música: medido sobre 317k scrobbles, tras un play entero lo siguiente empieza a su hora el 90% de las veces, y tras un scrobble de un tema de spotify que sis no tenía, el 5% (más del 80% acaba en silencio). Por eso que a sis le falte un scrobble **no prueba** que falte una escucha. `observedUntil` los descarta: silencio detrás, y spotify registrando en esa hora (tema de spotify) o arranque pegado al fin de otro (archivo local). `listenbrainz` no se juzga: el cliente empuja antes de saber qué suena después.
+
+Dos marcas del mismo tema a <30s de **semántica opuesta** son la costura de un bucle (fin de una, arranque de la siguiente), no un duplicado: `planDuplicatePlays` (`isLoopSeam`) y `insertPlay` lo distinguen. Sin ello el barrido nocturno borraba las repeticiones. Un cambio aquí se prueba contra una copia de prod **y pasando después los barridos**.
+
 ## History import
 
 `POST /api/import` — multipart/form-data with `.json` files from Spotify data export.

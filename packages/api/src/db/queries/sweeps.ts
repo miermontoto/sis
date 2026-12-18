@@ -4,6 +4,7 @@
 // en el main thread y cada arranque lo congelaba ~7s (medido sobre prod, 2026-12-05).
 import { sql, type SQL } from 'drizzle-orm';
 import type { Db } from './helpers.js';
+import { isSyntheticId } from '../../services/ids.js';
 import { DEDUP_WINDOW_S, TRACK_DEDUP_DURATION_TOLERANCE_MS, PLAY_OVERLAP_PROOF_S, CROSS_TRACK_TWIN_RADIUS_S, BASIC_EXTENDED_WINDOW_S } from '../../constants.js';
 
 // etiqueta de la clase background del pool (dbReadBackground) para todos los planes
@@ -202,7 +203,8 @@ const playBandTo = (col: SQL, offsetS: SQL) => sql`strftime('%Y-%m-%dT%H:%M:%SZ'
 // el ID a eliminar en cada par de duplicados (mismo track, ±DEDUP_WINDOW_S): se conserva
 // el que tenga duración; si ambos iguales, el más antiguo (id menor). La banda sólo acota
 // (contiene la ventana con margen): decide la condición exacta de siempre, y el resultado
-// es el mismo fila a fila (20s → 0.9s sobre prod)
+// es el mismo fila a fila (20s → 0.9s sobre prod). Dos marcas pegadas de semántica opuesta
+// no son un duplicado sino un bucle: el fin de una escucha y el arranque de la siguiente
 export function planDuplicatePlays(db: Db): number[] {
   const band = DEDUP_WINDOW_S + PLAY_BAND_MARGIN_S;
   return (db.all(sql`
@@ -210,13 +212,31 @@ export function planDuplicatePlays(db: Db): number[] {
       WHEN a.duration_played_ms IS NOT NULL AND b.duration_played_ms IS NULL THEN b.id
       WHEN b.duration_played_ms IS NOT NULL AND a.duration_played_ms IS NULL THEN a.id
       ELSE b.id
-    END as id
+    END as id,
+    a.track_id AS trackId, t.duration_ms AS trackMs,
+    CAST(strftime('%s', a.played_at) AS INTEGER) AS aTs, a.source AS aSource, a.duration_played_ms AS aMs,
+    CAST(strftime('%s', b.played_at) AS INTEGER) AS bTs, b.source AS bSource, b.duration_played_ms AS bMs
     FROM listening_history a
     JOIN listening_history b ON a.user_id = b.user_id AND a.track_id = b.track_id AND a.id < b.id
       AND b.played_at >= ${playBandFrom(sql`a.played_at`, sql`${`-${band} seconds`}`)}
       AND b.played_at <= ${playBandTo(sql`a.played_at`, sql`${`+${band} seconds`}`)}
+    JOIN tracks t ON t.spotify_id = a.track_id
     WHERE abs(strftime('%s', a.played_at) - strftime('%s', b.played_at)) <= ${DEDUP_WINDOW_S}
-  `) as { id: number }[]).map(r => r.id);
+  `) as DuplicatePair[]).filter(p => !isLoopSeam(p)).map(p => p.id);
+}
+
+interface DuplicatePair {
+  id: number; trackId: string; trackMs: number | null;
+  aTs: number; aSource: string | null; aMs: number | null;
+  bTs: number; bSource: string | null; bMs: number | null;
+}
+
+// sin duración no hay ventana que comparar: se queda en duplicado, como siempre
+function isLoopSeam({ trackId, trackMs, ...p }: DuplicatePair): boolean {
+  const aStarts = marksStart(trackId, p.aSource), bStarts = marksStart(trackId, p.bSource);
+  if (aStarts === bStarts) return false;
+  const [startTs, endTs, endMs] = aStarts ? [p.aTs, p.bTs, p.bMs] : [p.bTs, p.aTs, p.aMs];
+  return Math.abs(startTs - (endTs - Math.max(endMs ?? trackMs ?? 0, 0) / 1000)) > DEDUP_WINDOW_S;
 }
 
 // duplicados Basic/Extended: el mismo play aparece como entrada Basic (sin duración,
@@ -263,11 +283,15 @@ const playBaseName = (s: string) =>
 // scrobbles a mano ('manual'). 'spotify' marca el FIN en los plays de recently-played,
 // pero insertLocalPlay (archivos locales) la escribe al arranque; el import antiguo,
 // source NULL, marca el FIN
-const START_STAMPED_SOURCES = new Set(['import', 'lastfm', 'listenbrainz', 'manual']);
+export const START_STAMPED_SOURCES = new Set(['import', 'lastfm', 'listenbrainz', 'manual']);
+
+// un sintético también: insertLocalPlay escribe el archivo local al arranque
+const marksStart = (trackId: string, source: string | null) =>
+  isSyntheticId(trackId) || (source !== null && START_STAMPED_SOURCES.has(source));
 
 // ventana [inicio, fin] que ocupó un play según la semántica de su fuente. Medido, no
 // supuesto: ver el comentario de planCrossTrackDuplicates.
-function playWindow(ts: number, durationS: number, source: string | null): [number, number] {
+export function playWindow(ts: number, durationS: number, source: string | null): [number, number] {
   return source && START_STAMPED_SOURCES.has(source) ? [ts, ts + durationS] : [ts - durationS, ts];
 }
 

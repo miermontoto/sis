@@ -4,7 +4,10 @@ import { drizzle, type BetterSQLite3Database } from 'drizzle-orm/better-sqlite3'
 import { sql } from 'drizzle-orm';
 import * as schema from '../db/schema.js';
 import { applyLegacyDdl } from '../db/legacy-ddl.js';
+import { planDuplicatePlays } from '../db/queries/sweeps.js';
 import { importHistory } from './history-import.js';
+import { insertPlay } from './ingestion/upsert.js';
+import type { SpotifyPlayHistoryItem } from '../types/spotify.js';
 
 vi.hoisted(() => {
   process.env.DATABASE_PATH = `${process.env.TMPDIR ?? '/tmp'}/sis-history-import-test/sis.db`;
@@ -47,5 +50,43 @@ describe('importHistory con mayúsculas acentuadas', () => {
     expect(result).toMatchObject({ duplicates: 1, imported: MASSIVE + 1 });
     expect(db.all(sql`SELECT DISTINCT track_id FROM listening_history WHERE track_id NOT IN (SELECT track_id FROM track_artists WHERE artist_id != 'artist1')`)).toEqual([{ track_id: 'track1' }]);
     expect(db.all(sql`SELECT spotify_id FROM artists WHERE name LIKE '%LVARO%'`)).toEqual([{ spotify_id: 'artist1' }]);
+  });
+});
+
+describe('importHistory con scrobbles pegados a otro play', () => {
+  it('el que arranca en el segundo en que acaba el anterior entra, y repetir el import no lo duplica', () => {
+    const uts = Date.parse(PLAYED_AT) / 1000;
+    const feed = [scrobble('After', 'Artist', uts + 180), scrobble('Next Song', 'Artist', uts), scrobble('CUIDAO POR AHÍ', 'ÁLVARO DÍAZ', uts - 180)];
+    expect(importHistory(feed, USER, 'lastfm')).toMatchObject({ imported: 2, duplicates: 1 });
+    expect(db.all(sql`SELECT played_at FROM listening_history ORDER BY played_at`))
+      .toEqual([{ played_at: PLAYED_AT }, { played_at: '2026-01-01T12:00:00.001Z' }, { played_at: '2026-01-01T12:03:00.000Z' }]);
+    expect(importHistory(feed, USER, 'lastfm')).toMatchObject({ imported: 0, duplicates: 3 });
+  });
+});
+
+describe('un tema en bucle', () => {
+  const uts = Date.parse(PLAYED_AT) / 1000;
+  const loop = scrobble('CUIDAO POR AHÍ', 'ÁLVARO DÍAZ', uts);
+  const times = () => (db.all(sql`SELECT played_at AS at, source FROM listening_history ORDER BY played_at`) as { at: string; source: string }[]);
+
+  it('la repetición entra y el barrido nocturno no la toma por duplicada', () => {
+    expect(importHistory([loop, scrobble('After', 'Artist', uts + 180)], USER, 'lastfm').imported).toBe(2);
+    expect(planDuplicatePlays(db)).toEqual([]);
+  });
+
+  it('dos marcas de fin pegadas siguen siendo un duplicado', () => {
+    db.run(sql`INSERT INTO listening_history (track_id, played_at, user_id, source) VALUES ('track1', '2026-01-01T12:00:10.000Z', ${USER}, 'spotify')`);
+    expect(planDuplicatePlays(db)).toHaveLength(1);
+  });
+
+  it('el play de spotify que llega después del scrobble de la repetición no se pierde', () => {
+    db.run(sql`DELETE FROM listening_history`);
+    importHistory([loop], USER, 'lastfm');
+    const item = {
+      played_at: '2026-01-01T12:00:01.500Z', context: null,
+      track: { id: 'track1', name: 'CUIDAO POR AHÍ', duration_ms: 180_000, artists: [{ id: 'artist1', name: 'ÁLVARO DÍAZ' }], album: { id: 'album1', name: 'Album', images: [], artists: [] } },
+    } as unknown as SpotifyPlayHistoryItem;
+    expect(insertPlay(item, USER)).toBe(true);
+    expect(times().map(t => t.source)).toEqual(['lastfm', 'spotify']);
   });
 });

@@ -1,3 +1,4 @@
+import { START_STAMPED_SOURCES } from '../../db/queries/sweeps.js';
 import { sql } from 'drizzle-orm';
 import { getDb } from '../../db/connection.js';
 import { artists, albums, tracks, trackArtists, listeningHistory } from '../../db/schema.js';
@@ -445,14 +446,18 @@ export function reassignHidden(db: ReturnType<typeof getDb>, type: 'track' | 'al
   db.run(sql`DELETE FROM hidden_entities WHERE hidden_type = ${type} AND hidden_id = ${sourceId}`);
 }
 
-function findNearbyPlay(db: ReturnType<typeof getDb>, trackId: string, playedAt: string, userId: number) {
+function findNearbyPlay(db: ReturnType<typeof getDb>, trackId: string, playedAt: string, userId: number, only = sql``) {
   return db.get(sql`
     SELECT id, duration_played_ms FROM listening_history
     WHERE user_id = ${userId} AND track_id = ${trackId}
-      AND abs(strftime('%s', played_at) - strftime('%s', ${playedAt})) <= ${DEDUP_WINDOW_S}
+      AND abs(strftime('%s', played_at) - strftime('%s', ${playedAt})) <= ${DEDUP_WINDOW_S} ${only}
     LIMIT 1
   `) as { id: number; duration_played_ms: number | null } | undefined;
 }
+
+// recently-played marca el FIN: un scrobble pegado a esa marca es el arranque de la
+// repetición siguiente, no este play
+const END_STAMPED = sql`AND (source IS NULL OR source NOT IN (${sql.join([...START_STAMPED_SOURCES].map(s => sql`${s}`), sql`, `)}))`;
 
 // Inserción local sobre un tema conocido: archivos locales y scrobbles a mano
 // marcan el ARRANQUE, las repeticiones recuperadas de Spotify el FIN (ver playWindow).
@@ -495,7 +500,7 @@ export function insertPlay(item: SpotifyPlayHistoryItem, userId: number, duratio
     durationPlayedMs = Math.min(durationPlayedMs, item.track.duration_ms);
   }
 
-  const existing = findNearbyPlay(db, item.track.id, item.played_at, userId);
+  const existing = findNearbyPlay(db, item.track.id, item.played_at, userId, END_STAMPED);
   if (existing) {
     if (existing.duration_played_ms === null && durationPlayedMs) {
       db.run(sql`UPDATE listening_history SET duration_played_ms = ${durationPlayedMs} WHERE id = ${existing.id}`);

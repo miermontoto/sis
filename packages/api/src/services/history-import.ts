@@ -1,7 +1,9 @@
 import { sql } from 'drizzle-orm';
 import { getDb } from '../db/connection.js';
-import { syntheticId } from './ids.js';
+import { isSyntheticId, syntheticId } from './ids.js';
 import { sourceNameIs } from './entity-names.js';
+import { findNewScrobbles, scrobbleTitle, type KnownPlay } from './ingestion/scrobble-match.js';
+import { START_STAMPED_SOURCES, playWindow } from '../db/queries/sweeps.js';
 import { MIN_PLAY_MS } from '../constants.js';
 import { createLogger } from './logger.js';
 
@@ -198,10 +200,12 @@ const MIN_PLAYED_MS = MIN_PLAY_MS;
 const BATCH_SIZE = 500;
 const DEDUP_WINDOW_S = 300;
 
-// dedup de scrobbles: el play equivalente de spotify llega hasta una duración
-// de track después del timestamp del scrobble — se mira hacia delante hasta
-// este tope para no duplicar tracks más largos que DEDUP_WINDOW_S
-const SCROBBLE_FORWARD_S = 20 * 60;
+// plays que se cargan a cada lado de un lote de scrobbles para emparejarlos
+const SCROBBLE_CONTEXT_S = 60 * 60;
+
+// played_at es único por usuario y un scrobble puede arrancar en el segundo en que acabó el
+// tema anterior: la escucha nueva se aparta de milisegundo en milisegundo hasta este tope
+const MAX_INSTANT_SHIFT_MS = 20;
 
 // umbral de entradas a partir del cual compensa construir el índice completo
 // de plays en memoria; por debajo (ticks del sync) se consulta por SQL
@@ -485,6 +489,48 @@ export function importListenEvents(events: ListenEvent[], userId: number, source
   return ingestNormalized(entries, userId, source, events.length);
 }
 
+// scrobbles del lote que no están ya en el historial (ver scrobble-match.ts)
+function newScrobbles(entries: NormalizedEntry[], userId: number, source: PlaySource): Set<NormalizedEntry> {
+  if (entries.length === 0) return new Set();
+  const db = getDb();
+  const at = entries.map(e => Math.floor(Date.parse(e.playedAt) / 1000));
+  const [from, to] = at.reduce(([lo, hi], ts) => [Math.min(lo, ts), Math.max(hi, ts)], [Infinity, -Infinity]);
+  const rows = db.all(sql`
+    SELECT lh.track_id AS id, COALESCE(t.original_name, t.name) AS name, lh.source, t.duration_ms AS trackMs,
+           lh.duration_played_ms AS playedMs, CAST(strftime('%s', lh.played_at) AS INTEGER) AS ts
+    FROM listening_history lh JOIN tracks t ON t.spotify_id = lh.track_id
+    WHERE lh.user_id = ${userId}
+      AND lh.played_at >= ${new Date((from - SCROBBLE_CONTEXT_S) * 1000).toISOString()}
+      AND lh.played_at <= ${new Date((to + SCROBBLE_CONTEXT_S) * 1000).toISOString()}
+  `) as { id: string; name: string; source: string | null; trackMs: number | null; playedMs: number | null; ts: number }[];
+
+  const titles = new Map<string, string>();
+  const titleOf = (name: string) => {
+    const known = titles.get(name);
+    if (known !== undefined) return known;
+    const title = scrobbleTitle(name);
+    titles.set(name, title);
+    return title;
+  };
+  const durations = new Map<string, number>();
+  const plays = rows.map((r): KnownPlay => {
+    const title = titleOf(r.name);
+    if (r.trackMs && r.trackMs > 0) {
+      durations.set(r.id, r.trackMs / 1000);
+      if (!durations.has(title)) durations.set(title, r.trackMs / 1000);
+    }
+    const lengthS = Math.max(r.playedMs ?? r.trackMs ?? 0, 0) / 1000;
+    // un archivo local (insertLocalPlay) marca el inicio aunque su fuente sea spotify
+    const [start, end] = isSyntheticId(r.id) ? [r.ts, r.ts + lengthS] : playWindow(r.ts, lengthS, r.source);
+    return { ts: r.ts, start, end, marksEnd: !isSyntheticId(r.id) && !START_STAMPED_SOURCES.has(r.source ?? ''), measured: r.playedMs !== null, ambiguous: r.source === null && r.playedMs === null, title, trackId: r.id };
+  });
+  const fresh = findNewScrobbles(entries.map((e, i) => {
+    const title = titleOf(e.trackName);
+    return { ts: at[i], title, trackId: e.trackId, durationS: durations.get(e.trackId) ?? durations.get(title) ?? null };
+  }), plays, source === 'listenbrainz' ? null : Math.floor(Date.now() / 1000));
+  return new Set(entries.filter((_, i) => fresh.has(i)));
+}
+
 // núcleo compartido de ingesta: dedup temporal + upsert de entidades + insert de
 // plays sobre entradas ya normalizadas/resueltas. `total` son las entradas crudas
 // de la fuente (para reportar como skipped lo que la normalización descartó).
@@ -493,7 +539,8 @@ function ingestNormalized(entries: NormalizedEntry[], userId: number, source: Pl
 
   // por debajo del umbral las consultas puntuales indexadas ganan de largo al
   // escaneo completo; por encima (imports masivos) el índice se amortiza
-  const playIndex = entries.length > INDEX_BUILD_THRESHOLD ? buildPlayIndex(userId) : null;
+  const fresh = newScrobbles(entries.filter(e => e.isScrobble), userId, source);
+  const playIndex = !entries[0]?.isScrobble && entries.length > INDEX_BUILD_THRESHOLD ? buildPlayIndex(userId) : null;
   const hasPlay = (name: string, fromS: number, toS: number): boolean =>
     playIndex ? hasPlayInRange(playIndex, name, fromS, toS) : hasPlayInRangeSql(userId, name, fromS, toS);
 
@@ -506,13 +553,7 @@ function ingestNormalized(entries: NormalizedEntry[], userId: number, source: Pl
     db.transaction((tx) => {
       for (const entry of batch) {
         const playedAtS = Math.floor(new Date(entry.playedAt).getTime() / 1000);
-        if (hasPlay(entry.trackName, playedAtS - DEDUP_WINDOW_S, playedAtS + DEDUP_WINDOW_S)) {
-          result.duplicates++;
-          continue;
-        }
-        // scrobble (ts de inicio) vs play de spotify (ts de fin): el play
-        // equivalente cae hasta una duración de track por delante
-        if (entry.isScrobble && hasPlay(entry.trackName, playedAtS + DEDUP_WINDOW_S, playedAtS + SCROBBLE_FORWARD_S)) {
+        if (entry.isScrobble ? !fresh.has(entry) : hasPlay(entry.trackName, playedAtS - DEDUP_WINDOW_S, playedAtS + DEDUP_WINDOW_S)) {
           result.duplicates++;
           continue;
         }
@@ -570,13 +611,14 @@ function ingestNormalized(entries: NormalizedEntry[], userId: number, source: Pl
 
         insertPrimaryArtistIfMissing(tx, entry.trackId, entry.artistId);
 
-        const insertResult = tx.run(sql`
+        const insertAt = (playedAt: string) => tx.run(sql`
           INSERT INTO listening_history (track_id, played_at, user_id, duration_played_ms, source)
-          VALUES (${entry.trackId}, ${entry.playedAt}, ${userId}, ${entry.msPlayed}, ${source})
+          VALUES (${entry.trackId}, ${playedAt}, ${userId}, ${entry.msPlayed}, ${source})
           ON CONFLICT (user_id, played_at) DO NOTHING
-        `);
+        `).changes > 0;
+        const shifts = Array.from({ length: entry.isScrobble ? MAX_INSTANT_SHIFT_MS : 1 }, (_, ms) => ms);
 
-        if (insertResult.changes > 0) {
+        if (shifts.some(ms => insertAt(ms ? new Date(Date.parse(entry.playedAt) + ms).toISOString() : entry.playedAt))) {
           result.imported++;
         } else {
           result.duplicates++;
