@@ -307,6 +307,9 @@ export const lastfmAccounts = sqliteTable('lastfm_accounts', {
   sessionKey: text('session_key'),
   lastScrobbleUts: integer('last_scrobble_uts'),
   backfillDone: integer('backfill_done', { mode: 'boolean' }).notNull().default(false),
+  // último sync que last.fm respondió, y el error del último intento (NULL = fue bien)
+  lastSyncAt: text('last_sync_at'),
+  lastSyncError: text('last_sync_error'),
   createdAt: text('created_at').notNull().$defaultFn(() => new Date().toISOString()),
   updatedAt: text('updated_at').notNull().$defaultFn(() => new Date().toISOString()),
 });

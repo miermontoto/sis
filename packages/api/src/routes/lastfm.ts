@@ -18,6 +18,8 @@ lastfm.get('/', (c) => {
       ? {
           username: account.username,
           lastScrobbleUts: account.lastScrobbleUts,
+          lastSyncAt: account.lastSyncAt,
+          lastSyncError: account.lastSyncError,
           backfillDone: account.backfillDone,
           backfill: getBackfillProgress(userId),
         }

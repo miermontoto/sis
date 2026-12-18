@@ -21,6 +21,8 @@ export interface LastfmAccount {
   sessionKey: string | null;
   lastScrobbleUts: number | null;
   backfillDone: boolean;
+  lastSyncAt: string | null;
+  lastSyncError: string | null;
 }
 
 function mapAccount(row: typeof lastfmAccounts.$inferSelect): LastfmAccount {
@@ -30,6 +32,8 @@ function mapAccount(row: typeof lastfmAccounts.$inferSelect): LastfmAccount {
     sessionKey: row.sessionKey,
     lastScrobbleUts: row.lastScrobbleUts,
     backfillDone: !!row.backfillDone,
+    lastSyncAt: row.lastSyncAt,
+    lastSyncError: row.lastSyncError,
   };
 }
 
@@ -53,7 +57,8 @@ export function getAllLastfmAccounts(): LastfmAccount[] {
   // resto de columnas ya llegan con el nombre del DTO por los alias del SELECT
   return db.all(sql`
     SELECT la.user_id AS userId, la.username, la.session_key AS sessionKey,
-           la.last_scrobble_uts AS lastScrobbleUts, la.backfill_done AS backfillDone
+           la.last_scrobble_uts AS lastScrobbleUts, la.backfill_done AS backfillDone,
+           la.last_sync_at AS lastSyncAt, la.last_sync_error AS lastSyncError
     FROM lastfm_accounts la
     JOIN users u ON u.id = la.user_id
     WHERE u.is_active = 1
@@ -94,6 +99,15 @@ function updateCursor(userId: number, uts: number): void {
   const db = getDb();
   db.update(lastfmAccounts)
     .set({ lastScrobbleUts: uts, updatedAt: new Date().toISOString() })
+    .where(eq(lastfmAccounts.userId, userId))
+    .run();
+}
+
+// resultado del último sync, para que settings no diga "connected" con el feed caído
+function recordSync(userId: number, error: string | null): void {
+  const db = getDb();
+  db.update(lastfmAccounts)
+    .set(error ? { lastSyncError: error } : { lastSyncError: null, lastSyncAt: new Date().toISOString() })
     .where(eq(lastfmAccounts.userId, userId))
     .run();
 }
@@ -162,17 +176,27 @@ export async function syncRecentScrobbles(userId: number): Promise<number> {
 
   const collected: LastfmRecentTrack[] = [];
   let nowPlaying: LastfmRecentTrack | null = null;
-  let page = 1;
-  let totalPages = 1;
 
-  do {
-    const res = await getRecentTracks(account.username, { from, to, page });
+  try {
+    const first = await getRecentTracks(account.username, { from, to, page: 1 });
     // el track nowplaying (sin date) viene al principio de la página 1
-    if (page === 1) nowPlaying = res.tracks.find(t => t['@attr']?.nowplaying === 'true') ?? null;
-    collected.push(...res.tracks.filter(t => t.date?.uts));
-    totalPages = Math.min(res.totalPages, LASTFM_SYNC_MAX_PAGES);
-    page++;
-  } while (page <= totalPages);
+    nowPlaying = first.tracks.find(t => t['@attr']?.nowplaying === 'true') ?? null;
+    // last.fm pagina de nuevo a viejo y el cursor salta al máximo de lo importado: si el
+    // hueco no cabe en el tope se traen las páginas MÁS ANTIGUAS, y el resto en los
+    // siguientes ticks. al revés, lo que quedaba detrás del tope no entraba nunca
+    const oldestFirst = Array.from(
+      { length: Math.min(first.totalPages, LASTFM_SYNC_MAX_PAGES) },
+      (_, i) => first.totalPages - i,
+    );
+    for (const page of oldestFirst) {
+      const res = page === 1 ? first : await getRecentTracks(account.username, { from, to, page });
+      collected.push(...res.tracks.filter(t => t.date?.uts));
+    }
+    recordSync(userId, null);
+  } catch (err) {
+    recordSync(userId, err instanceof Error ? err.message : String(err));
+    throw err;
+  }
 
   // now-playing solo para usuarios solo-last.fm (los híbridos lo tienen vía spotify)
   if (!hasSpotify) updateNowPlaying(userId, nowPlaying);

@@ -1012,7 +1012,9 @@
                 <div class="pref-label lastfm-label"><IconLastfm size={16} /> Last.fm</div>
                 <div class="pref-desc">
                   {#if lastfmStatus.account}
-                    Connected as <strong>{lastfmStatus.account.username}</strong> — scrobbles sync every few minutes and fill gaps Spotify polling misses
+                    Connected as <strong>{lastfmStatus.account.username}</strong> — {lastfmStatus.account.lastSyncError
+                      ? 'but scrobbles are not syncing'
+                      : 'scrobbles sync every few minutes and fill gaps Spotify polling misses'}
                   {:else}
                     Sync your scrobbles as a second source — fills gaps Spotify polling misses
                   {/if}
@@ -1038,6 +1040,11 @@
                 {/if}
               </div>
             </div>
+            {#if lastfmStatus.account?.lastSyncError}
+              <div class="import-error">
+                Sync failed: {lastfmStatus.account.lastSyncError}{#if lastfmStatus.account.lastSyncAt}. Last successful sync: {formatDate(lastfmStatus.account.lastSyncAt)}{/if}
+              </div>
+            {/if}
             {#if lastfmStatus.account?.backfill?.phase === 'done'}
               <div class="lastfm-note">Backfill complete: {formatNumber(lastfmStatus.account.backfill.imported)} plays imported.</div>
             {/if}

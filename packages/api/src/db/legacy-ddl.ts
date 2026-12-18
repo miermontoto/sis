@@ -435,6 +435,13 @@ export function applyLegacyDdl(sqlite: Database.Database): void {
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     )`);
   } catch {}
+  // en las cuentas que ya había, updated_at es el último avance del cursor: se siembra con
+  // él una sola vez (en el siguiente boot el primer ALTER ya falla)
+  try {
+    sqlite.exec('ALTER TABLE lastfm_accounts ADD COLUMN last_sync_error TEXT');
+    sqlite.exec('ALTER TABLE lastfm_accounts ADD COLUMN last_sync_at TEXT');
+    sqlite.exec('UPDATE lastfm_accounts SET last_sync_at = updated_at');
+  } catch {}
 
   // tokens de scrobbling (API compatible listenbrainz): un token por usuario,
   // regenerable; los clientes (pano scrobbler, web scrobbler, navidrome…) lo

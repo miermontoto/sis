@@ -23,6 +23,9 @@ export interface LastfmStatus {
   account: {
     username: string;
     lastScrobbleUts: number | null;
+    lastSyncAt: string | null;
+    // error del último intento de sync (null = fue bien)
+    lastSyncError: string | null;
     backfillDone: boolean;
     backfill: LastfmBackfillProgress | null;
   } | null;
