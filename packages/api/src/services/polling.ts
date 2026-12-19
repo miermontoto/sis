@@ -3,9 +3,9 @@ import { runJob, type JobContext, type JobOptions } from '@platform/observabilit
 import { getDb } from '../db/connection.js';
 import { pollingState } from '../db/schema.js';
 import { spotifyFetch, SpotifyUnavailableError } from './spotify-client.js';
-import { insertPlay, insertLocalPlay, upsertTrack, enrichArtistMetadata, enrichAlbumMetadata, fixVideoCovers, recoverSingleCovers, enrichLocalAlbumCovers, enrichImportTrackDurations, resolveLocalFileIds, resolveDuplicateTrackId, resolveImportArtists, resolveImportAlbums, fixTrackAlbumAssignments, fixTrackArtistAssociations, deduplicateTracks, deduplicateAlbums, deduplicateAlbumShells, deduplicateEmptyAlbumShells, deduplicateLocalAlbums, deduplicateSyntheticTracks, pruneOrphanSearchIndex, cleanOrphanImports, cleanDuplicatePlays, cleanBasicExtendedDuplicates, cleanCrossTrackDuplicates, cleanStartEndTwins, cleanStaleShortDurations, mergeImportTracks, cleanNonMusicImports, harvestTrackIsrcs, enrichImportTrackIdentity, mergeTracksByIdentity, mergeDuplicateTracksByIsrc } from './ingestion.js';
+import { insertPlay, insertLocalPlay, upsertTrack, creditGuests, enrichArtistMetadata, enrichAlbumMetadata, fixVideoCovers, recoverSingleCovers, enrichLocalAlbumCovers, enrichImportTrackDurations, resolveLocalFileIds, resolveDuplicateTrackId, resolveImportArtists, resolveImportAlbums, fixTrackAlbumAssignments, fixTrackArtistAssociations, deduplicateTracks, deduplicateAlbums, deduplicateAlbumShells, deduplicateEmptyAlbumShells, deduplicateLocalAlbums, deduplicateSyntheticTracks, pruneOrphanSearchIndex, cleanOrphanImports, cleanDuplicatePlays, cleanBasicExtendedDuplicates, cleanCrossTrackDuplicates, cleanStartEndTwins, cleanStaleShortDurations, mergeImportTracks, cleanNonMusicImports, harvestTrackIsrcs, enrichImportTrackIdentity, mergeTracksByIdentity, mergeDuplicateTracksByIsrc } from './ingestion.js';
 import { getStoredTokens } from './token-manager.js';
-import { getAllActiveUsersWithTokens, getUserById } from './user-manager.js';
+import { getAllActiveUsersWithTokens, getAllUsers, getUserById } from './user-manager.js';
 import { checkPeriodClosings, checkDailyEvents } from './notification-events.js';
 import {
   CURRENTLY_PLAYING_INTERVAL_MS,
@@ -34,7 +34,7 @@ import {
 import { syncAllUsersPlaylists } from './playlist-sync.js';
 import { syncAllUsersLikedTracks } from './liked-sync.js';
 import { runDueRegenerations } from './playlist-auto-regenerate.js';
-import { bakeRecordsForAllUsers } from './records-cache.js';
+import { bakeRecordsForAllUsers, invalidateRecordsCacheForUser } from './records-cache.js';
 import { warmAllLatestReports } from './report-cache.js';
 import { foldSinglesForAllUsers } from './single-fold.js';
 import { sweepUpcoming } from './upcoming-albums.js';
@@ -619,6 +619,14 @@ const task = (name: string, run: () => Promise<unknown>, logger: ReturnType<type
   void runJob(name, (job) => run().catch(failInto(job, logger, 'error:')));
 
 export function startPolling() {
+  // temas anteriores a que se leyesen los invitados del título. los records persistidos no
+  // lo notan solos: cambiar créditos no mueve su marca de agua (MAX(played_at))
+  try {
+    if (creditGuests() > 0) getAllUsers().forEach(u => invalidateRecordsCacheForUser(u.id));
+  } catch (err) {
+    logResolve.error('error acreditando invitados:', err);
+  }
+
   // arranca aunque no haya usuarios spotify: las cuentas last.fm van aparte
   startLastfmPolling();
 

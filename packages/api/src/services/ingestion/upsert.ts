@@ -5,6 +5,7 @@ import { artists, albums, tracks, trackArtists, listeningHistory } from '../../d
 import { syntheticId, syntheticIdPredicate, syntheticPreference } from '../ids.js';
 import { sourceNameIs, upsertName, upsertOriginalName } from '../entity-names.js';
 import { rewriteMergeRules } from './merge-rules.js';
+import { creditGuests, hasGuests } from './guest-credits.js';
 import { TRACK_DEDUP_DURATION_TOLERANCE_MS, DEDUP_WINDOW_S } from '../../constants.js';
 import type { SpotifyTrack, SpotifyPlayHistoryItem, SpotifyImage } from '../../types/spotify.js';
 import type { SongEvidence } from '../../db/queries/playlist-library.js';
@@ -206,8 +207,12 @@ export function upsertTrack(track: SpotifyTrack) {
     db.run(sql`INSERT OR IGNORE INTO album_covers (album_id, image_url, source) VALUES (${track.album.id}, ${albumCover}, 'spotify')`);
   }
 
+  // un archivo local ya repartido conserva sus créditos: volver a acreditar lo que manda la
+  // fuente devolvería el artista compuesto ("Daft Punk, Giorgio Moroder")
+  const guestsCredited = !!track.is_local && hasGuests(track.id);
+
   // upsert artistas (ignorar nombres vacíos)
-  for (const artist of track.artists) {
+  for (const artist of guestsCredited ? [] : track.artists) {
     if (!artist.name) continue;
     db.insert(artists)
       .values({
@@ -274,7 +279,11 @@ export function upsertTrack(track: SpotifyTrack) {
       .run();
   });
 
-  if (track.is_local) accreteCredits();
+  if (track.is_local) {
+    if (guestsCredited) return;
+    accreteCredits();
+    creditGuests([track.id]);
+  }
   else if (!redirected) reconcileTrackArtists(db, track.id, creditIds);
   else if (!db.get(sql`SELECT 1 FROM track_artists WHERE track_id = ${track.id} LIMIT 1`)) accreteCredits();
 }

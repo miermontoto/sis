@@ -4,6 +4,7 @@ import { dbReadBackground } from '../../db/read-pool.js';
 import { CATALOG_SWEEP_TAG } from '../../db/queries/sweeps.js';
 import { artists, albums, trackArtists } from '../../db/schema.js';
 import { spotifyFetch, isRateLimited } from '../spotify-client.js';
+import { syntheticIdPredicate } from '../ids.js';
 import { reassignTrackRefs, reassignFavouriteItems, reassignHidden } from './upsert.js';
 import { rewriteMergeRules, dropOrphanMergeRules } from './merge-rules.js';
 import type { SpotifyTrack, SpotifySearchArtistResult, SpotifySearchAlbumResult } from '../../types/spotify.js';
@@ -33,12 +34,13 @@ const ANNOTATED_ARTIST = sql.raw(`spotify_id IN (SELECT artist_id FROM concerts
   UNION SELECT artist_a FROM artist_relations
   UNION SELECT artist_b FROM artist_relations)`);
 
-// eliminar entidades import: huérfanas (tracks/track_artists ya re-apuntados)
+// eliminar entidades import: huérfanas (tracks/track_artists ya re-apuntados). los artistas,
+// también los local:: creditGuests deja sin temas al compuesto que reparte
 export function cleanOrphanImports() {
   const db = getDb();
   db.run(
     sql`DELETE FROM artist_images WHERE artist_id IN (
-      SELECT spotify_id FROM artists WHERE spotify_id LIKE 'import:%'
+      SELECT spotify_id FROM artists WHERE ${syntheticIdPredicate('spotify_id')}
         AND spotify_id NOT IN (SELECT DISTINCT artist_id FROM track_artists)
         AND NOT ${ANNOTATED_ARTIST}
         AND spotify_id NOT IN (SELECT artist_id FROM credit_overrides))`
@@ -46,7 +48,7 @@ export function cleanOrphanImports() {
   // un artista que sólo nombra una lista de créditos corregidos sigue referenciado:
   // borrarlo dejaría esa lista contando escuchas para un id sin fila
   const orphanArtists = db.run(
-    sql`DELETE FROM artists WHERE spotify_id LIKE 'import:%'
+    sql`DELETE FROM artists WHERE ${syntheticIdPredicate('spotify_id')}
       AND spotify_id NOT IN (SELECT DISTINCT artist_id FROM track_artists)
       AND NOT ${ANNOTATED_ARTIST}
       AND spotify_id NOT IN (SELECT artist_id FROM credit_overrides)`
@@ -238,7 +240,7 @@ export async function resolveImportAlbums(userId: number) {
   const db = getDb();
   const pending = db.all(
     sql`SELECT a.spotify_id, a.name,
-      (SELECT ar.name FROM artists ar JOIN track_artists ta ON ta.artist_id = ar.spotify_id
+      (SELECT ar.name FROM artists ar JOIN track_artists ta ON ta.artist_id = ar.spotify_id AND ta.position = 0
        JOIN tracks t ON t.spotify_id = ta.track_id WHERE t.album_id = a.spotify_id LIMIT 1) as artist_name
     FROM albums a WHERE a.spotify_id LIKE 'import:%' AND a.image_url IS NULL
       AND a.spotify_id IN (SELECT DISTINCT album_id FROM tracks WHERE album_id IS NOT NULL)

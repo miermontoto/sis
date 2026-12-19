@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import { getDb } from '../db/connection.js';
 import { isSyntheticId, syntheticId } from './ids.js';
 import { sourceNameIs } from './entity-names.js';
+import { creditGuests } from './ingestion/guest-credits.js';
 import { findNewScrobbles, scrobbleTitle, type KnownPlay } from './ingestion/scrobble-match.js';
 import { START_STAMPED_SOURCES, playWindow } from '../db/queries/sweeps.js';
 import { MIN_PLAY_MS } from '../constants.js';
@@ -180,6 +181,7 @@ export function upsertScrobbleTrack(track: {
     WHERE tracks.mbid IS NULL AND excluded.mbid IS NOT NULL
   `);
   insertPrimaryArtistIfMissing(db, trackId, artistId);
+  creditGuests([trackId]);
   return trackId;
 }
 
@@ -630,6 +632,8 @@ function ingestNormalized(entries: NormalizedEntry[], userId: number, source: Pl
       log.info(`progreso: ${Math.min(i + BATCH_SIZE, entries.length)}/${entries.length}`);
     }
   }
+
+  creditGuests(entries.map(e => e.trackId));
 
   log.info(`total: ${result.total}, importados: ${result.imported}, duplicados: ${result.duplicates}, omitidos: ${result.skipped}`);
   return result;

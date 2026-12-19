@@ -403,7 +403,7 @@ export async function enrichLocalAlbumCovers() {
     SELECT al.spotify_id, al.name, a.name AS artist_name
     FROM albums al
     JOIN tracks t ON t.album_id = al.spotify_id
-    JOIN track_artists ta ON ta.track_id = t.spotify_id
+    JOIN track_artists ta ON ta.track_id = t.spotify_id AND ta.position = 0
     JOIN artists a ON a.spotify_id = ta.artist_id
     WHERE al.image_url IS NULL AND ${syntheticIdPredicate('al.spotify_id')}
     GROUP BY al.spotify_id
