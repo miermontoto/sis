@@ -6,7 +6,7 @@ import { syntheticId, syntheticIdPredicate, syntheticPreference } from '../ids.j
 import { sourceNameIs, upsertName, upsertOriginalName } from '../entity-names.js';
 import { rewriteMergeRules } from './merge-rules.js';
 import { creditGuests, hasGuests } from './guest-credits.js';
-import { TRACK_DEDUP_DURATION_TOLERANCE_MS, DEDUP_WINDOW_S } from '../../constants.js';
+import { TRACK_DEDUP_DURATION_TOLERANCE_MS, DEDUP_WINDOW_S, REPLAY_TOLERANCE_MS } from '../../constants.js';
 import type { SpotifyTrack, SpotifyPlayHistoryItem, SpotifyImage } from '../../types/spotify.js';
 import type { SongEvidence } from '../../db/queries/playlist-library.js';
 
@@ -498,6 +498,19 @@ export function insertLocalPlay(trackId: string, playedAt: string, userId: numbe
   }
 }
 
+// un play sin medir cuenta como el tema entero, pero no pudo empezar antes de que acabase el
+// anterior: si el hueco es menor que el tema, sonó como mucho el hueco. null = cabe entero.
+// sólo contra marcas de spotify: un scrobble marca el arranque, quizá el de la vuelta siguiente
+function boundByPreviousPlay(db: ReturnType<typeof getDb>, playedAt: string, trackMs: number, userId: number): number | null {
+  const previous = db.get(sql`
+    SELECT played_at FROM listening_history
+    WHERE user_id = ${userId} AND played_at < ${playedAt} AND source = 'spotify'
+    ORDER BY played_at DESC LIMIT 1
+  `) as { played_at: string } | undefined;
+  const gap = previous ? Date.parse(playedAt) - Date.parse(previous.played_at) : Infinity;
+  return gap < trackMs - REPLAY_TOLERANCE_MS ? gap : null;
+}
+
 // insertar entrada en el historial, retorna true si se insertó (no duplicado)
 export function insertPlay(item: SpotifyPlayHistoryItem, userId: number, durationPlayedMs?: number): boolean {
   const db = getDb();
@@ -525,7 +538,7 @@ export function insertPlay(item: SpotifyPlayHistoryItem, userId: number, duratio
         userId,
         contextType: item.context?.type ?? null,
         contextUri: item.context?.uri ?? null,
-        durationPlayedMs: durationPlayedMs ?? null,
+        durationPlayedMs: durationPlayedMs ?? boundByPreviousPlay(db, item.played_at, item.track.duration_ms, userId),
         source: 'spotify',
       })
       .run();

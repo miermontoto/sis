@@ -7,6 +7,7 @@ import { applyLegacyDdl } from '../db/legacy-ddl.js';
 import { planCrossTrackDuplicates, planDuplicatePlays } from '../db/queries/sweeps.js';
 import { importHistory } from './history-import.js';
 import { insertPlay } from './ingestion/upsert.js';
+import { addCompletedPlay } from './play-measure.js';
 import type { SpotifyPlayHistoryItem } from '../types/spotify.js';
 
 vi.hoisted(() => {
@@ -88,6 +89,21 @@ describe('un tema en bucle', () => {
     } as unknown as SpotifyPlayHistoryItem;
     expect(insertPlay(item, USER)).toBe(true);
     expect(times().map(t => t.source)).toEqual(['lastfm', 'spotify']);
+    // la marca del scrobble es el arranque de otra vuelta: no recorta ésta
+    expect(db.get(sql`SELECT duration_played_ms AS ms FROM listening_history WHERE source = 'spotify'`)).toEqual({ ms: null });
+  });
+});
+
+describe('un play a medias que sólo trae last.fm', () => {
+  it('cuenta lo que midió el poller, y el siguiente del mismo tema no hereda esa medición', () => {
+    const start = Date.now() - 30 * 60_000, uts = Math.floor(start / 1000);
+    addCompletedPlay(USER, {
+      trackId: 'track1', durationMs: 180_000, lastProgressMs: 60_000, lastSeenAt: start + 60_000, isPlaying: true,
+      progressMs: 110_000, endedAt: start + 110_000, replayCandidate: false,
+    });
+    importHistory([scrobble('CUIDAO POR AHÍ', 'ÁLVARO DÍAZ', uts), scrobble('CUIDAO POR AHÍ', 'ÁLVARO DÍAZ', uts + 600)], USER, 'lastfm');
+    expect(db.all(sql`SELECT duration_played_ms AS ms FROM listening_history WHERE source = 'lastfm' ORDER BY played_at`))
+      .toEqual([{ ms: 110_000 }, { ms: null }]);
   });
 });
 

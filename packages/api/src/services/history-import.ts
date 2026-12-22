@@ -3,6 +3,7 @@ import { getDb } from '../db/connection.js';
 import { isSyntheticId, syntheticId } from './ids.js';
 import { sourceNameIs } from './entity-names.js';
 import { creditGuests } from './ingestion/guest-credits.js';
+import { claimByStart } from './play-measure.js';
 import { findNewScrobbles, scrobbleTitle, type KnownPlay } from './ingestion/scrobble-match.js';
 import { START_STAMPED_SOURCES, playWindow } from '../db/queries/sweeps.js';
 import { MIN_PLAY_MS } from '../constants.js';
@@ -613,9 +614,12 @@ function ingestNormalized(entries: NormalizedEntry[], userId: number, source: Pl
 
         insertPrimaryArtistIfMissing(tx, entry.trackId, entry.artistId);
 
+        // spotify no publicó este play, pero el poller pudo verlo: sin su medición, uno a
+        // medias contaría como el tema entero
+        const msPlayed = entry.msPlayed ?? (entry.isScrobble ? claimByStart(userId, entry.trackId, entry.playedAt) : null);
         const insertAt = (playedAt: string) => tx.run(sql`
           INSERT INTO listening_history (track_id, played_at, user_id, duration_played_ms, source)
-          VALUES (${entry.trackId}, ${playedAt}, ${userId}, ${entry.msPlayed}, ${source})
+          VALUES (${entry.trackId}, ${playedAt}, ${userId}, ${msPlayed}, ${source})
           ON CONFLICT (user_id, played_at) DO NOTHING
         `).changes > 0;
         const shifts = Array.from({ length: entry.isScrobble ? MAX_INSTANT_SHIFT_MS : 1 }, (_, ms) => ms);

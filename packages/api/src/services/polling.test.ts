@@ -142,3 +142,44 @@ describe('repeticiones que Spotify omite de recently-played', () => {
     expect(history()).toEqual([play(FIRST_END)]);
   });
 });
+
+describe('escuchas parciales', () => {
+  const NEXT = 'next', SHORT = 40_000;
+  const rows = () => db.all(sql`SELECT track_id, duration_played_ms FROM listening_history ORDER BY played_at`);
+  // `ends`: qué publica recently-played, de nuevo a viejo como spotify, y cuándo aparece
+  const feed = (ends: { id: string; end: number; visible?: number }[]) => {
+    const current = vi.mocked(spotifyFetch).getMockImplementation()!;
+    vi.mocked(spotifyFetch).mockImplementation(async (endpoint, opts) => {
+      if (endpoint === '/me/player/currently-playing') return current(endpoint, opts);
+      const after = Number(opts.params?.after ?? 0);
+      const items = ends.filter(e => (e.visible ?? e.end) <= Date.now() && e.end > after).sort((a, b) => b.end - a.end);
+      return {
+        items: items.map(e => ({ track: { ...track, id: e.id }, played_at: iso(e.end), context: null })),
+        cursors: items.length ? { after: String(items[0].end) } : null,
+      };
+    });
+  };
+
+  it('mide el skip cuya fila llega antes de que un poll vea el cambio', async () => {
+    const skippedAt = RESTART + SHORT;
+    live = now => now < skippedAt ? playing(now - RESTART) : playing(now - skippedAt, NEXT);
+    feed([{ id: track.id, end: FIRST_END }, { id: 'song', end: skippedAt }]);
+    await until(RESTART);
+    triggerCurrentlyPlayingPoll(USER);
+    await until(skippedAt + 300_000);
+    const last = rows().at(-1) as { duration_played_ms: number };
+    expect(last.duration_played_ms).toBeGreaterThan(SHORT - 5_000);
+    expect(last.duration_played_ms).toBeLessThanOrEqual(SHORT);
+  });
+
+  it('un tema que el reproductor nunca enseñó cuenta como mucho lo que cabe tras el anterior', async () => {
+    live = () => playing(DURATION);
+    feed([{ id: track.id, end: FIRST_END }, { id: 'unseen', end: FIRST_END + SHORT }, { id: 'whole', end: FIRST_END + SHORT + DURATION }]);
+    await until(FIRST_END + SHORT + DURATION + 300_000);
+    expect(rows()).toEqual([
+      { track_id: track.id, duration_played_ms: DURATION },
+      { track_id: 'unseen', duration_played_ms: SHORT },
+      { track_id: 'whole', duration_played_ms: null },
+    ]);
+  });
+});
