@@ -1,6 +1,6 @@
 // cuánto sonó cada tema según los polls de currently-playing, hasta que lo reclame su fila:
 // la de recently-played (marca el fin) o, si spotify la omite, su scrobble (marca el arranque)
-import { CURRENTLY_PLAYING_MAX_MS, LASTFM_POLL_INTERVAL_MS, LASTFM_SYNC_GRACE_MS, MIN_PLAY_MS, REPLAY_TOLERANCE_MS } from '../constants.js';
+import { CURRENTLY_PLAYING_MAX_MS, FULL_PLAY_TOLERANCE_MS, LASTFM_POLL_INTERVAL_MS, LASTFM_SYNC_GRACE_MS, MIN_PLAY_MS, REPLAY_TOLERANCE_MS } from '../constants.js';
 
 /** Última lectura de un tema: una muestra del progreso y cuándo se tomó, no un acumulador */
 export interface PlaySample {
@@ -38,8 +38,8 @@ export function progressAt(sample: PlaySample, at: number): number {
   return sample.durationMs > 0 ? Math.min(progress, sample.durationMs) : progress;
 }
 
-// un final a menos de la deriva del reloj de lo máximo posible sonó hasta ahí
-const upTo = (progress: number, max: number) => progress < max - REPLAY_TOLERANCE_MS ? progress : max;
+// un final a menos del crossfade de lo máximo posible sonó hasta ahí
+const upTo = (progress: number, max: number) => progress < max - FULL_PLAY_TOLERANCE_MS ? progress : max;
 
 // saca de la lista la medición del tema más cercana según `distance` (null = no es ésa)
 function claim(userId: number, trackId: string, distance: (play: CompletedPlay) => number | null): CompletedPlay | null {

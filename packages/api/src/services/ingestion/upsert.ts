@@ -6,7 +6,7 @@ import { syntheticId, syntheticIdPredicate, syntheticPreference } from '../ids.j
 import { sourceNameIs, upsertName, upsertOriginalName } from '../entity-names.js';
 import { rewriteMergeRules } from './merge-rules.js';
 import { creditGuests, hasGuests } from './guest-credits.js';
-import { TRACK_DEDUP_DURATION_TOLERANCE_MS, DEDUP_WINDOW_S, REPLAY_TOLERANCE_MS } from '../../constants.js';
+import { TRACK_DEDUP_DURATION_TOLERANCE_MS, DEDUP_WINDOW_S, FULL_PLAY_TOLERANCE_MS } from '../../constants.js';
 import type { SpotifyTrack, SpotifyPlayHistoryItem, SpotifyImage } from '../../types/spotify.js';
 import type { SongEvidence } from '../../db/queries/playlist-library.js';
 
@@ -508,7 +508,7 @@ function boundByPreviousPlay(db: ReturnType<typeof getDb>, playedAt: string, tra
     ORDER BY played_at DESC LIMIT 1
   `) as { played_at: string } | undefined;
   const gap = previous ? Date.parse(playedAt) - Date.parse(previous.played_at) : Infinity;
-  return gap < trackMs - REPLAY_TOLERANCE_MS ? gap : null;
+  return gap < trackMs - FULL_PLAY_TOLERANCE_MS ? gap : null;
 }
 
 // insertar entrada en el historial, retorna true si se insertó (no duplicado)

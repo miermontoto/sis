@@ -1,5 +1,5 @@
 // versión snapshot (formato minecraft: YYwWWx)
-export const VERSION = '26w52a';
+export const VERSION = '26w52b';
 
 // scheme del deep link de la app android (oauth móvil): debe coincidir con el
 // intent-filter de AndroidManifest.xml y con el listener del cliente web
@@ -32,6 +32,9 @@ export const HISTORY_FLUSH_DELAYS_MS = [8_000, 25_000, 75_000];
 export const HISTORY_FLUSH_GRACE_MS = HISTORY_FLUSH_DELAYS_MS.reduce((total, delay) => total + delay, 0);
 // margen entre el reloj del reproductor y el de los polls para confirmar una repetición
 export const REPLAY_TOLERANCE_MS = 5_000;
+// con crossfade el tema siguiente arranca antes de que acabe éste: que falten hasta estos ms
+// es haberlo oído entero (medido contra los arranques de last.fm: hasta 7s, 65 de 65 enteros)
+export const FULL_PLAY_TOLERANCE_MS = 7_000;
 
 // límites de la API de spotify
 export const RECENTLY_PLAYED_LIMIT = 50;

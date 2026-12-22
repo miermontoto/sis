@@ -174,12 +174,12 @@ describe('escuchas parciales', () => {
 
   it('un tema que el reproductor nunca enseñó cuenta como mucho lo que cabe tras el anterior', async () => {
     live = () => playing(DURATION);
-    feed([{ id: track.id, end: FIRST_END }, { id: 'unseen', end: FIRST_END + SHORT }, { id: 'whole', end: FIRST_END + SHORT + DURATION }]);
+    feed([{ id: track.id, end: FIRST_END }, { id: 'unseen', end: FIRST_END + SHORT }, { id: 'crossfaded', end: FIRST_END + SHORT + DURATION - 6_000 }]);
     await until(FIRST_END + SHORT + DURATION + 300_000);
     expect(rows()).toEqual([
       { track_id: track.id, duration_played_ms: DURATION },
       { track_id: 'unseen', duration_played_ms: SHORT },
-      { track_id: 'whole', duration_played_ms: null },
+      { track_id: 'crossfaded', duration_played_ms: null },
     ]);
   });
 });
